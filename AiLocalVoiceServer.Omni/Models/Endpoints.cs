@@ -1,0 +1,129 @@
+using System.Text.Json.Serialization;
+
+namespace AiLocalVoiceServer.Models;
+
+public class ModelInfo
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [JsonPropertyName("object")]
+    public string Object { get; set; } = "model";
+
+    [JsonPropertyName("created")]
+    public long Created { get; set; } = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+    [JsonPropertyName("owned_by")]
+    public string OwnedBy { get; set; } = "local-ai-server";
+}
+
+public class ModelsListResponse
+{
+    [JsonPropertyName("object")]
+    public string Object { get; set; } = "list";
+
+    [JsonPropertyName("data")]
+    public List<ModelInfo> Data { get; set; } = new();
+}
+
+public class TranscriptionResponse
+{
+    [JsonPropertyName("text")]
+    public string Text { get; set; } = string.Empty;
+
+    [JsonPropertyName("success")]
+    public bool Success { get; set; } = true;
+
+    [JsonPropertyName("language")]
+    public string Language { get; set; } = "auto";
+
+    [JsonPropertyName("duration")]
+    public double DurationMs { get; set; }
+}
+
+public class SpeechRequest
+{
+    [JsonPropertyName("model")]
+    public string Model { get; set; } = string.Empty;
+
+    [JsonPropertyName("input")]
+    public string Input { get; set; } = string.Empty;
+
+    [JsonPropertyName("voice")]
+    public string Voice { get; set; } = string.Empty;
+
+    [JsonPropertyName("language")]
+    public string? Language { get; set; }
+
+    [JsonPropertyName("response_format")]
+    public string ResponseFormat { get; set; } = "wav";
+
+    [JsonPropertyName("speed")]
+    public float Speed { get; set; } = 1.0f;
+}
+
+public class VoiceboxProfile
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string VoiceFile { get; set; } = string.Empty;
+    public string Language { get; set; } = "en";
+    public string Provider { get; set; } = "kokoro";
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public class GenerateRequest
+{
+    public string Text { get; set; } = string.Empty;
+    public string? ProfileId { get; set; }
+    public string? Language { get; set; }
+    public string Format { get; set; } = "wav";
+}
+
+public class GenerateResponse
+{
+    public bool Success { get; set; }
+    public string AudioBase64 { get; set; } = string.Empty;
+    public string MimeType { get; set; } = "audio/wav";
+    public int SampleRate { get; set; } = 24000;
+    public int DurationMs { get; set; }
+    public string? Transcript { get; set; }
+}
+
+public class TranscribeResponse
+{
+    public bool Success { get; set; }
+    public string Text { get; set; } = string.Empty;
+    public string Language { get; set; } = string.Empty;
+    public double DurationMs { get; set; }
+}
+
+public class HealthResponse
+{
+    public string Status { get; set; } = "ok";
+    public string Version { get; set; } = "1.0.0";
+    public DateTime Uptime { get; set; }
+    public HardwareTelemetry Hardware { get; set; } = new();
+    public List<ModelTelemetry> Models { get; set; } = new();
+}
+
+public class HardwareTelemetry
+{
+    public string LlmMode { get; set; } = "CPU";
+    public string SttMode { get; set; } = "CPU";
+    public string TtsMode { get; set; } = "CPU";
+    public bool GpuAvailable { get; set; }
+    public string GpuName { get; set; } = string.Empty;
+    public long VramTotalMb { get; set; }
+    public long VramFreeMb { get; set; }
+    public int CpuThreads { get; set; }
+}
+
+public class ModelTelemetry
+{
+    public string Name { get; set; } = string.Empty;
+    public string Type { get; set; } = string.Empty;
+    public string Provider { get; set; } = string.Empty;
+    public bool Loaded { get; set; }
+    public string Status { get; set; } = "ready";
+}
