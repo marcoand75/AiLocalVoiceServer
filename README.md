@@ -108,11 +108,29 @@ tar -xjf parakeet.tar.bz2 -C models\stt
 | TTS | `Models:Tts:Provider` | `cpu` (default) / `cuda` |
 
 - **STT su GPU**: funziona (`Parakeet STT loaded: provider=cuda`).
-- **TTS su GPU**: l'encoder di Supertonic usa una ConvNeXt depthwise che richiede **cuDNN**
-  (`cudnn64_9.dll` + `cudnn_*64_9.dll` accanto a `onnxruntime_providers_cuda.dll`). Senza
-  cuDNN il server **rileva il problema alla partenza** (una sintesi di prova) e riparte da solo
-  sulla CPU: `The TTS on the GPU does not work (...): the processor is used`.
-- Per riattivare il TTS su GPU: installa cuDNN 9 per CUDA 12 e metti `Models:Tts:Provider = cuda`.
+- **TTS su GPU**: l'encoder di Supertonic usa una ConvNeXt depthwise che richiede **cuDNN**.
+  Con cuDNN 9 installato il server lo usa e la sintesi passa da ~3,9 s a **~0,4 s** per una
+  risposta di 11 s (`Supertonic TTS loaded: ... provider=cuda`). Il server **verifica il
+  motore alla partenza** (una sintesi di prova): se la GPU non funziona riparte da solo sulla
+  CPU e lo scrive nel log (`The TTS on the GPU does not work (...): the processor is used`).
+
+**Installare cuDNN senza Python.** Il wheel su PyPI è un archivio: si scarica e si
+estraggono le DLL, senza pip.
+
+```pwsh
+# 1. scarica il wheel (656 MB) e copialo come .zip
+curl.exe -L -o cudnn.whl https://files.pythonhosted.org/packages/<...>/nvidia_cudnn_cu12-9.28.1.4-py3-none-win_amd64.whl
+Copy-Item cudnn.whl cudnn.zip
+Expand-Archive cudnn.zip -DestinationPath extracted
+# 2. copia le DLL accanto a onnxruntime_providers_cuda.dll
+Copy-Item extracted\nvidia\cudnn\bin\*.dll AiLocalVoiceServer\bin\Release\net10.0\runtimes\win-x64\native\
+```
+
+Le DLL di cuDNN stanno nella cartella di ONNX Runtime, che il processo aggiunge al `PATH`
+all'avvio (`onnxruntime: native folder on the PATH (...)`): senza quel PATH il provider CUDA
+non trova `cudnn64_9.dll` e il TTS ricade sulla CPU.
+
+Per tornare alla CPU basta `Models:Tts:Provider = "cpu"`.
 
 ### 3. TTS — Kokoro-82M (v0.19 inglese)
 

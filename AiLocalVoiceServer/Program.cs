@@ -13,6 +13,20 @@ var builder = WebApplication.CreateBuilder(args);
 // With both the CPU and the CUDA backend packages the library that wins is decided by the
 // order of the initializers, so the choice is made here, explicitly.
 var llamacppDir = LlamaNative.FindNativeDir(builder.Configuration["Models:Llm:NativeLibDir"] ?? "llamacpp");
+
+// ONNX Runtime (STT and TTS) loads onnxruntime_providers_cuda.dll with the standard search
+// path, and that provider needs cuDNN: the libraries (cudnn64_9.dll and the cudnn_*64_9.dll)
+// are in the same folder, which is not searched. It goes on the PATH of this process.
+var ortNative = Path.Combine(AppContext.BaseDirectory, "runtimes", "win-x64", "native");
+if (Directory.Exists(ortNative))
+{
+    var path = Environment.GetEnvironmentVariable("PATH") ?? "";
+    if (!path.Split(';').Contains(ortNative, StringComparer.OrdinalIgnoreCase))
+    {
+        Environment.SetEnvironmentVariable("PATH", ortNative + ";" + path);
+        Console.WriteLine($"onnxruntime: native folder on the PATH ({ortNative})");
+    }
+}
 var llamacppDll = llamacppDir != null ? Path.Combine(llamacppDir, "llama.dll") : null;
 try
 {

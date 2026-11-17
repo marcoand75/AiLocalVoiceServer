@@ -32,6 +32,7 @@ public class TextToSpeechService : ITextToSpeechService
     private int _sampleRate = 24000;
     private int _numSpeakers = 1;
     private string _provider = "cpu";
+    private int TtsSteps = 8;  // the flow-matching steps of Supertonic (Models:Tts:Supertonic:NumSteps)
     private bool _disposed;
 
     public Task<bool> IsLoaded => Task.FromResult(_tts != null);
@@ -87,6 +88,9 @@ public class TextToSpeechService : ITextToSpeechService
                 try
                 {
                     var threads = sup["NumThreads"] is { } nt && int.TryParse(nt, out var n) ? n : 2;
+                    // The flow-matching steps: 8 is the quality of the model, fewer steps
+                // are faster (the encoder runs once per step). 6 is a good compromise.
+                var steps = sup["NumSteps"] is { } ns && int.TryParse(ns, out var nsteps) ? nsteps : 8;
                     // The provider comes from the configuration (Models:Tts:Provider): with
                     // "cuda" the synthesis runs on the GPU with ONNX Runtime. If the CUDA
                     // provider cannot be loaded (missing cudart/cudnn), sherpa-onnx falls
@@ -106,6 +110,7 @@ public class TextToSpeechService : ITextToSpeechService
                     config.Model.Provider = _provider;
                     config.Model.Debug = 0;
                     var ttsEng = new OfflineTts(config);
+                    TtsSteps = steps;
                     // The provider is not enough: the CUDA one can be missing a piece and
                     // fail at the first inference. Supertonic needs cuDNN (cudnn64_9.dll),
                     // and without it the native code throws an SEHException that would kill
@@ -274,7 +279,7 @@ public class TextToSpeechService : ITextToSpeechService
         {
             var genConfig = new OfflineTtsGenerationConfig();
             genConfig.Sid = ResolveSpeakerId(voice, _numSpeakers);
-            genConfig.NumSteps = 8;
+            genConfig.NumSteps = TtsSteps;
             genConfig.Speed = Math.Clamp(speed, 0.1f, 5.0f);
             genConfig.SilenceScale = 0.2f;
             var lang = string.IsNullOrWhiteSpace(language) ? "en" : language!.Trim().ToLowerInvariant();
