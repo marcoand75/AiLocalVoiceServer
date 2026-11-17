@@ -32,3 +32,6 @@ secrets.json
 Thumbs.db
 desktop.ini
 .DS_Store
+# The llama.cpp build (CUDA binaries, some GB): not in git, only its README
+llamacpp/*
+!llamacpp/README.md
