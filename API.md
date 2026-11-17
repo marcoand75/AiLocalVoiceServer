@@ -381,9 +381,14 @@ chiede una voce/una lingua/una velocità. Sopravvivono al riavvio (sezione `Defa
   "ttsLanguage": "it",
   "ttsSpeed": 1.0,
   "sttLanguage": "auto",
-  "chatMaxTokens": 256
+  "chatMaxTokens": 256,
+  "systemPrompt": "Sei Vocat, l'assistente vocale di un piccolo robot portatile…"
 }
 ```
+
+| Campo | Tipo | Note |
+|---|---|---|
+| `systemPrompt` | string | Il carattere dell'assistente: nome, regole, lingua. Viene messo davanti a ogni richiesta; se il client manda già un proprio `system`, quello vince. Vuoto = nessun prompt di sistema. Max 4000 caratteri. |
 
 | Campo | Tipo | Note |
 |---|---|---|

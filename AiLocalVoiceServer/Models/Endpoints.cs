@@ -89,6 +89,10 @@ public class ServerDefaults
     /// <summary>The maximum number of tokens of the chat answer.</summary>
     [JsonPropertyName("chatMaxTokens")]
     public int ChatMaxTokens { get; set; } = 256;
+
+    /// <summary>The system prompt of the assistant: its character, name and rules.</summary>
+    [JsonPropertyName("systemPrompt")]
+    public string SystemPrompt { get; set; } = "";
 }
 
 public class VoiceboxProfile

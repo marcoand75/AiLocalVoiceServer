@@ -52,6 +52,7 @@ public class DefaultsService : IDefaultsService
             TtsSpeed = Math.Clamp(request.TtsSpeed <= 0 ? 1.0f : request.TtsSpeed, 0.1f, 5.0f),
             SttLanguage = NormalizeLanguage(request.SttLanguage, SttLanguages, "auto"),
             ChatMaxTokens = Math.Clamp(request.ChatMaxTokens <= 0 ? 256 : request.ChatMaxTokens, 16, 4096),
+            SystemPrompt = NormalizeSystemPrompt(request.SystemPrompt),
         };
 
         Persist(d);
@@ -61,8 +62,8 @@ public class DefaultsService : IDefaultsService
             _current = d;
         }
         ApplyToConfig(d);
-        _logger.LogInformation("Defaults saved: voice={Voice} lang={Lang} speed={Speed} stt={Stt} tokens={Tokens}",
-            d.TtsVoice, d.TtsLanguage, d.TtsSpeed, d.SttLanguage, d.ChatMaxTokens);
+        _logger.LogInformation("Defaults saved: voice={Voice} lang={Lang} speed={Speed} stt={Stt} tokens={Tokens} prompt={Chars} chars",
+            d.TtsVoice, d.TtsLanguage, d.TtsSpeed, d.SttLanguage, d.ChatMaxTokens, d.SystemPrompt.Length);
         return Clone(d);
     }
 
@@ -79,6 +80,8 @@ public class DefaultsService : IDefaultsService
         var stt = _config["Defaults:SttLanguage"];
         if (!string.IsNullOrWhiteSpace(stt)) d.SttLanguage = stt.Trim().ToLowerInvariant();
         if (int.TryParse(_config["Defaults:ChatMaxTokens"], out var mt) && mt > 0) d.ChatMaxTokens = mt;
+        var sys = _config["Defaults:SystemPrompt"];
+        if (!string.IsNullOrWhiteSpace(sys)) d.SystemPrompt = sys.Trim();
 
         // The file wins over the in-memory configuration: it is what was saved.
         var path = SettingsFilePath();
@@ -98,6 +101,8 @@ public class DefaultsService : IDefaultsService
                     if (!string.IsNullOrWhiteSpace(sl)) d.SttLanguage = sl.Trim().ToLowerInvariant();
                     var mt2 = def["ChatMaxTokens"]?.GetValue<int>();
                     if (mt2.HasValue && mt2.Value > 0) d.ChatMaxTokens = mt2.Value;
+                    var sp2 = def["SystemPrompt"]?.GetValue<string>();
+                    if (!string.IsNullOrWhiteSpace(sp2)) d.SystemPrompt = sp2.Trim();
                 }
             }
             catch (Exception ex)
@@ -125,6 +130,7 @@ public class DefaultsService : IDefaultsService
             def["TtsSpeed"] = d.TtsSpeed;
             def["SttLanguage"] = d.SttLanguage;
             def["ChatMaxTokens"] = d.ChatMaxTokens;
+            def["SystemPrompt"] = d.SystemPrompt;
             root["Defaults"] = def;
 
             var tmp = path + ".tmp";
@@ -146,6 +152,8 @@ public class DefaultsService : IDefaultsService
         _config["Defaults:TtsSpeed"] = d.TtsSpeed.ToString(System.Globalization.CultureInfo.InvariantCulture);
         _config["Defaults:SttLanguage"] = d.SttLanguage;
         _config["Defaults:ChatMaxTokens"] = d.ChatMaxTokens.ToString();
+        // The LLM reads it at every request, so the new character is active immediately.
+        _config["Defaults:SystemPrompt"] = d.SystemPrompt;
     }
 
     /// <summary>The appsettings.json of the running server (the content root, then the working directory).</summary>
@@ -182,5 +190,18 @@ public class DefaultsService : IDefaultsService
         TtsSpeed = d.TtsSpeed,
         SttLanguage = d.SttLanguage,
         ChatMaxTokens = d.ChatMaxTokens,
+        SystemPrompt = d.SystemPrompt,
     };
+
+    /// <summary>
+    /// The system prompt: at most 4000 characters (the prompt is prepended to every
+    /// request, and a long one wastes tokens). An empty prompt means "no character": the
+    /// model answers as it is, without a system message.
+    /// </summary>
+    public static string NormalizeSystemPrompt(string? prompt)
+    {
+        var p = (prompt ?? "").Replace("\r\n", "\n").Trim();
+        if (p.Length > 4000) p = p[..4000];
+        return p;
+    }
 }

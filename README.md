@@ -83,6 +83,37 @@ llama-server.exe -m <modello.gguf> -ngl 99 -c 4096 -t 4 --host 127.0.0.1 --port 
 **Per la GPU (NVIDIA)**: la build deve essere quella CUDA (default su Windows: `llama-bXXXX-bin-win-cuda-x64`),
 non quella CPU. Con `nvidia-smi` si vede la VRAM occupata da `llama-server.exe`.
 
+#### System prompt (il carattere dell'assistente)
+
+Il LLM riceve un prompt di sistema prima di ogni richiesta: gli dà un nome, gli spiega che il
+testo arriva da un audio trascritto e che le sue risposte saranno pronunciate da una voce e
+mostrate su un piccolo schermo. Si modifica dalla **dashboard** (Configurazione →
+"System prompt") e si salva con `PUT /api/defaults`; resta in `appsettings.json`
+(sezione `Defaults` → `SystemPrompt`) e si applica subito, senza riavvio.
+
+Se il client che chiama `/v1/chat/completions` manda già un proprio messaggio `system`, quello
+vince: il prompt del server non lo sovrascrive.
+
+Il testo predefinito:
+
+> Sei Vocat, l'assistente vocale di un piccolo robot portatile con schermo touch.
+>
+> Il testo che ricevi NON è scritto da una persona: arriva dal microfono del robot ed è
+> trascritto da un motore di riconoscimento vocale. Può quindi contenere errori di
+> trascrizione, parole tronche, accenti sbagliati o punteggiatura strana: intendi sempre il
+> senso della frase, non correggere tutto.
+>
+> Anche le tue risposte non vengono lette su uno schermo normale: sono trasformate in voce e
+> mostrate sul piccolo display del robot mentre parla. Quindi scrivi come parleresti: niente
+> elenchi, tabelle, markdown, grassetti, emoji, link o simboli. Frasi brevi e scorrevoli.
+>
+> Rispondi in italiano, con precisione e cortesia, in due o tre frasi. Se la richiesta è
+> ambigua fai una sola domanda breve di chiarimento. Non inventare nulla: se non sai, dillo
+> con semplicità.
+
+Il prompt è in italiano; cambiando nome, lingua o regole nella dashboard cambia il
+comportamento dell'assistente.
+
 ### 2. STT — Parakeet TDT (INT8, 25 lingue europee)
 
 | Campo | Valore |

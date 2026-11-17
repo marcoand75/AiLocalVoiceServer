@@ -32,6 +32,7 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
     private int _port;
     private bool _loaded;
     private bool _disposed;
+    private readonly StringBuilder _mark = new();  // a ChatML marker split between two chunks
 
     public Task<bool> IsLoaded => Task.FromResult(_loaded);
 
@@ -149,7 +150,30 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
     {
         var sb = new StringBuilder();
         await foreach (var token in StreamAsync(req, ct)) sb.Append(token);
-        return sb.ToString();
+        // The models that end with a marker can leave the backslash that preceded it, or a
+        // fragment of the marker itself: none of that is part of the answer, and the device
+        // would read it out loud.
+        var text = sb.ToString();
+        var cut = MarkerIndex(text);
+        if (cut >= 0) text = text[..cut];
+        return text.TrimEnd('\\', ' ', '\t', '\r', '\n', '|', '>');
+    }
+
+    /// <summary>
+    /// Where the end marker of the answer begins (the standard ChatML one, or the fragment
+    /// that some models write as plain text): -1 when there is none.
+    /// </summary>
+    private static int MarkerIndex(string text)
+    {
+        var cut = text.LastIndexOf("<|", StringComparison.Ordinal);
+        // Some models write the end token as text without the opening: the tail is still
+        // a marker, not an answer.
+        foreach (var tail in new[] { "|>", "end|>" })
+        {
+            var k = text.LastIndexOf(tail, StringComparison.Ordinal);
+            if (k >= 0 && k + tail.Length >= text.Length - 2 && (cut < 0 || k < cut)) cut = k;
+        }
+        return cut;
     }
 
     public async IAsyncEnumerable<string> StreamAsync(ChatCompletionRequest req, CancellationToken ct = default)
@@ -170,6 +194,9 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
                 ["repeat_penalty"] = 1.1,
                 ["seed"] = Environment.TickCount,
                 ["cache_prompt"] = true,
+                // The prompt is ChatML: the answer ends at the end token. Without this the
+                // model can write it as text and it ends up in the balloon.
+                ["stop"] = new[] { "⍰", "<|im_start|>" },
                 ["stream"] = true
             };
 
@@ -189,6 +216,7 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
             using var reader = new StreamReader(stream, Encoding.UTF8);
             var think = new ThinkFilter();
             int dropped = 0;
+            bool ended = false;  // the end marker arrived: the answer is over
             while (!ct.IsCancellationRequested)
             {
                 var line = await reader.ReadLineAsync(ct);
@@ -209,16 +237,28 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
                 }
                 catch (JsonException) { continue; }
 
+                // The ChatML end marker written as text: everything from it on is not part
+                // of the answer. The marker can be split between two chunks, so once it
+                // appears the rest of the stream is ignored.
                 if (delta is { Length: > 0 })
                 {
-                    var clean = think.Filter(delta);
+                    // The end marker: everything from it on is not part of the answer. Some
+                    // models write it as text without the opening (or split in two chunks),
+                    // so the tail of the chunk counts too, and the stream ends there.
+                    var marker = MarkerIndex(delta);
+                    if (marker >= 0)
+                    {
+                        delta = delta[..marker];
+                        ended = true;
+                    }
+                    var clean = think.Filter(CleanMarkers(delta));
                     if (clean.Length > 0)
                     {
                         if (think.WasFiltering) dropped++;
                         yield return clean;
                     }
                 }
-                if (stop) break;
+                if (stop || ended) break;
             }
             var tail = think.Flush();
             if (tail.Length > 0) yield return tail;
@@ -228,6 +268,53 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
         {
             _semaphore.Release();
         }
+    }
+
+    /// <summary>
+    /// The ChatML markers must never reach the client: llama.cpp can write them as text
+    // (the stop sequence is the first defence, this is the second). A marker split between
+    /// two chunks is held back until the next one, like the reasoning filter.
+    /// </summary>
+    private string CleanMarkers(string text)
+    {
+        if (text.Length == 0) return string.Empty;
+        var s = _mark.Append(text).ToString();
+        _mark.Clear();
+
+        var sb = new StringBuilder(s.Length);
+        int i = 0;
+        while (i < s.Length)
+        {
+            int start = s.IndexOf("<|", i, StringComparison.Ordinal);
+            if (start < 0)
+            {
+                sb.Append(s, i, s.Length - i);
+                break;
+            }
+            int end = s.IndexOf("|>", start + 2, StringComparison.Ordinal);
+            if (end < 0)
+            {
+                // The marker is not complete yet (it can be split in two chunks): what is
+                // before it is text, the rest waits for the next chunk.
+                sb.Append(s, i, start - i);
+                _mark.Append(s, start, s.Length - start);
+                break;
+            }
+            sb.Append(s, i, start - i);
+            i = end + 2;
+        }
+
+        // A "<" at the very end can be the beginning of a marker: it waits too.
+        if (_mark.Length == 0)
+        {
+            var t = sb.ToString();
+            if (t.EndsWith("<"))
+            {
+                _mark.Append("<");
+                sb.Length -= 1;
+            }
+        }
+        return sb.ToString();
     }
 
     public async Task SwitchModelAsync(string fileName, CancellationToken ct = default)
@@ -301,14 +388,26 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
         }
     }
 
-    private static string BuildPrompt(List<ChatMessage> messages)
+    private string BuildPrompt(List<ChatMessage> messages)
     {
         var sb = new StringBuilder();
+        // The character of the assistant: the prompt of the server (the web page writes it
+        // in the defaults). A client that sends its own system message wins: it asked for
+        // something precise and it must not be overwritten.
+        var system = SystemPrompt;
+        var hasSystem = messages.Exists(m => string.Equals(m.Role, "system", StringComparison.OrdinalIgnoreCase));
+        if (!hasSystem && !string.IsNullOrWhiteSpace(system))
+            sb.Append("<|im_start|>system\n").Append(system).Append("<|im_end|>\n");
+
         foreach (var m in messages)
             sb.Append($"<|im_start|>{m.Role}\n{m.Content}<|im_end|>\n");
         sb.Append("<|im_start|>assistant\n");
         return sb.ToString();
     }
+
+    /// <summary>The system prompt of the server, read at every request (the defaults save it).</summary>
+    private string SystemPrompt =>
+        (_config["Defaults:SystemPrompt"] ?? _config["Models:Llm:SystemPrompt"] ?? "").Trim();
 
     public async ValueTask DisposeAsync()
     {

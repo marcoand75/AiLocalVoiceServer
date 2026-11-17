@@ -99,6 +99,12 @@
     <label>Max tokens chat</label>
     <input id="cfgMaxTokens" type="number" value="256" />
   </div>
+  <div style="margin-top:10px;">
+    <label>System prompt (il carattere dell'assistente: nome, regole, lingua)</label>
+    <textarea id="cfgSystemPrompt" rows="7" style="width:100%;box-sizing:border-box;font-family:var(--mono);font-size:12px;"
+      placeholder="Come deve rispondere l'assistente…"></textarea>
+    <span style="color:var(--muted);font-size:11px;">Si applica a ogni richiesta: se il client manda già un suo system, quello vince.</span>
+  </div>
   <div style="margin-top:8px;">
     <button onclick="saveCfg()">Salva preferenze</button>
     <span id="cfgMsg" style="color:var(--muted);font-size:12px;margin-left:8px;"></span>
@@ -216,7 +222,8 @@ const cfg = {
   ttsLang: localStorage.getItem('cfgTtsLang') || 'it',
   speed: parseFloat(localStorage.getItem('cfgSpeed') || '1.0') || 1.0,
   lang: localStorage.getItem('cfgLang') || 'auto',
-  maxTokens: parseInt(localStorage.getItem('cfgMaxTokens') || '256', 10)
+  maxTokens: parseInt(localStorage.getItem('cfgMaxTokens') || '256', 10),
+  systemPrompt: localStorage.getItem('cfgSystemPrompt') || ''
 };
 
 function cacheCfg() {
@@ -225,6 +232,7 @@ function cacheCfg() {
   localStorage.setItem('cfgSpeed', String(cfg.speed));
   localStorage.setItem('cfgLang', cfg.lang);
   localStorage.setItem('cfgMaxTokens', String(cfg.maxTokens));
+  localStorage.setItem('cfgSystemPrompt', cfg.systemPrompt);
 }
 
 function fillSelect(sel, values, current) {
@@ -282,6 +290,7 @@ async function loadDefaults() {
     cfg.speed = d.ttsSpeed || 1.0;
     cfg.lang = d.sttLanguage || 'auto';
     cfg.maxTokens = d.chatMaxTokens || 256;
+    cfg.systemPrompt = d.systemPrompt || '';
     cacheCfg();
     initCfgUI();
   } catch (e) { /* the server is not reachable: the cache stays */ }
@@ -293,6 +302,7 @@ function initCfgUI() {
   if ($('cfgSpeed')) $('cfgSpeed').value = cfg.speed;
   if ($('cfgLang')) $('cfgLang').value = cfg.lang;
   if ($('cfgMaxTokens')) $('cfgMaxTokens').value = cfg.maxTokens;
+  if ($('cfgSystemPrompt')) $('cfgSystemPrompt').value = cfg.systemPrompt;
   if ($('ttsVoice')) $('ttsVoice').value = cfg.voice;
   if ($('ttsLang')) $('ttsLang').value = cfg.ttsLang;
   if ($('ttsSpeed')) $('ttsSpeed').value = cfg.speed;
@@ -308,7 +318,8 @@ async function saveCfg() {
     ttsLanguage: $('cfgTtsLang').value,
     ttsSpeed: parseFloat($('cfgSpeed').value) || 1.0,
     sttLanguage: $('cfgLang').value,
-    chatMaxTokens: parseInt($('cfgMaxTokens').value, 10) || 256
+    chatMaxTokens: parseInt($('cfgMaxTokens').value, 10) || 256,
+    systemPrompt: $('cfgSystemPrompt').value
   };
   try {
     const saved = await fetchJson('/api/defaults', {
@@ -321,6 +332,7 @@ async function saveCfg() {
     cfg.speed = saved.ttsSpeed;
     cfg.lang = saved.sttLanguage;
     cfg.maxTokens = saved.chatMaxTokens;
+    cfg.systemPrompt = saved.systemPrompt || '';
     cacheCfg();
     initCfgUI();
     msg.textContent = 'Salvato sul server.';
