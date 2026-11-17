@@ -6,7 +6,8 @@
 **/artifacts/
 
 # Models: several GB of ONNX/GGUF, downloaded outside git (see README.md)
-models/
+# only the root models (several GB of ONNX/GGUF), not AiLocalVoiceServer/Models
+/models/
 
 # Runtime data
 *.db
