@@ -1,0 +1,34 @@
+# Build output
+**/bin/
+**/obj/
+**/out/
+**/TestResults/
+**/artifacts/
+
+# Models: several GB of ONNX/GGUF, downloaded outside git (see README.md)
+models/
+
+# Runtime data
+*.db
+*.db-shm
+*.db-wal
+voicebox.db
+*.log
+
+# Local configuration and secrets
+appsettings.*.local.json
+secrets.json
+*.env
+*.env.local
+
+# IDE / editor
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+
+# OS
+Thumbs.db
+desktop.ini
+.DS_Store

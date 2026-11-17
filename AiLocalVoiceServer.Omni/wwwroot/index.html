@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AiLocalVoiceServer Omni — Service Manager</title>
+<style>
+  :root { --bg:#0f1115; --panel:#181b22; --border:#262a33; --text:#e6e8ec; --muted:#9aa0a6; --accent:#4f8cff; --ok:#3ddc84; --warn:#ffb020; --err:#ff5a5a; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Segoe UI", system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; justify-content:space-between; padding:16px 24px; border-bottom:1px solid var(--border); background:var(--panel); }
+  header h1 { margin:0; font-size:18px; }
+  header .meta { color:var(--muted); font-size:13px; }
+  main { padding:24px; max-width:1280px; margin:0 auto; }
+  .grid { display:grid; gap:16px; grid-template-columns: repeat(auto-fit, minmax(260px,1fr)); }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:16px; }
+  .card h2 { margin:0 0 12px; font-size:15px; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; }
+  .status { display:flex; align-items:center; gap:8px; font-size:14px; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--muted); }
+  .dot.ok { background:var(--ok); box-shadow:0 0 8px var(--ok); }
+  .dot.err { background:var(--err); }
+  .kv { display:grid; grid-template-columns: 120px 1fr; gap:4px 8px; font-size:13px; margin-top:8px; }
+  .kv div:nth-child(odd) { color:var(--muted); }
+  button { background:var(--accent); color:#fff; border:none; padding:6px 12px; border-radius:6px; cursor:pointer; font-size:13px; }
+  button:hover { filter:brightness(1.1); }
+  button.secondary { background:#2a2f3a; }
+  button.danger { background:var(--err); }
+  .tabs { display:flex; gap:8px; margin:16px 0; }
+  .tab { padding:8px 14px; background:#2a2f3a; border-radius:6px; cursor:pointer; font-size:13px; }
+  .tab.active { background:var(--accent); }
+  .panel { display:none; }
+  .panel.active { display:block; }
+  textarea, input, select { width:100%; background:#0f1115; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:8px; font-family:inherit; font-size:13px; }
+  textarea { min-height:80px; resize:vertical; }
+  .row { display:grid; gap:12px; grid-template-columns: 1fr 1fr; }
+  .log { font-family: monospace; font-size:12px; background:#0a0c10; border:1px solid var(--border); border-radius:6px; padding:10px; max-height:260px; overflow:auto; }
+  .log div { padding:2px 0; border-bottom:1px solid #1a1d24; }
+  .log .ok { color:var(--ok); } .log .err { color:var(--err); }
+  .spinner { display:inline-block; width:12px; height:12px; border:2px solid #555; border-top-color:var(--accent); border-radius:50%; animation:spin .8s linear infinite; vertical-align:middle; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .audio { width:100%; margin-top:8px; }
+  h3 { font-size:14px; margin:16px 0 8px; color:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>AiLocalVoiceServer — Service Manager</h1>
+    <div class="meta" id="meta">Caricamento…</div>
+  </div>
+  <div>
+    <button class="secondary" onclick="refreshAll()">Aggiorna</button>
+  </div>
+</header>
+<main>
+
+<section class="grid" id="statusGrid"></section>
+
+<section class="card" style="margin-top:16px;">
+  <h2>Attività recente</h2>
+  <div class="log" id="activityLog">Nessuna attività.</div>
+</section>
+
+<section class="card" style="margin-top:16px;">
+  <h2>Configurazione</h2>
+  <div class="kv" id="configKv"></div>
+  <h3>Default client</h3>
+  <div class="row">
+    <div>
+      <label>Voce TTS default</label>
+      <select id="cfgVoice">
+        <option value="0">0 — af</option><option value="1">1 — af_bella</option>
+        <option value="2">2 — af_nicole</option><option value="3">3 — af_sarah</option>
+        <option value="4">4 — af_sky</option><option value="5">5 — am_adam</option>
+        <option value="6">6 — am_michael</option><option value="7">7 — bf_emma</option>
+        <option value="8">8 — bf_isabella</option><option value="9">9 — bm_george</option>
+        <option value="10">10 — bm_lewis</option>
+      </select>
+    </div>
+    <div>
+      <label>Lingua STT default</label>
+      <select id="cfgLang">
+        <option value="auto">auto</option><option value="en">en</option>
+        <option value="it">it</option><option value="de">de</option>
+        <option value="fr">fr</option><option value="es">es</option>
+      </select>
+    </div>
+  </div>
+  <div style="margin-top:8px;">
+    <label>Max tokens chat default</label>
+    <input id="cfgMaxTokens" type="number" value="256" />
+  </div>
+  <div style="margin-top:8px;">
+    <button onclick="saveCfg()">Salva preferenze</button>
+    <span id="cfgMsg" style="color:var(--muted);font-size:12px;margin-left:8px;"></span>
+  </div>
+</section>
+
+<section class="card" style="margin-top:16px;">
+  <h2>Playground</h2>
+  <div class="tabs">
+    <div class="tab active" data-tab="chat">Chat</div>
+    <div class="tab" data-tab="tts">Text-to-Speech</div>
+    <div class="tab" data-tab="stt">Speech-to-Text</div>
+    <div class="tab" data-tab="api">API / Endpoints</div>
+  </div>
+
+  <div class="panel active" id="panel-chat">
+    <textarea id="chatInput" placeholder="Scrivi un messaggio…">Hello, who are you?</textarea>
+    <div style="margin-top:8px;display:flex;gap:8px;">
+      <button onclick="runChat(false)">Invia</button>
+      <button class="secondary" onclick="runChat(true)">Stream</button>
+      <span id="chatStatus"></span>
+    </div>
+    <h3>Risposta</h3>
+    <div class="log" id="chatOut"></div>
+  </div>
+
+  <div class="panel" id="panel-tts">
+    <textarea id="ttsInput" placeholder="Testo da sintetizzare…">Hello world, this is a local AI server test.</textarea>
+    <div class="row" style="margin-top:8px;">
+      <div>
+        <label>Voce</label>
+        <select id="ttsVoice">
+          <option value="0">0 — af</option><option value="1">1 — af_bella</option>
+          <option value="2">2 — af_nicole</option><option value="3">3 — af_sarah</option>
+          <option value="4">4 — af_sky</option><option value="5">5 — am_adam</option>
+          <option value="6">6 — am_michael</option><option value="7">7 — bf_emma</option>
+          <option value="8">8 — bf_isabella</option><option value="9">9 — bm_george</option>
+          <option value="10">10 — bm_lewis</option>
+        </select>
+      </div>
+      <div>
+        <label>Lingua</label>
+        <select id="ttsLang">
+          <option value="en">en (Kokoro)</option>
+          <option value="it">it (Windows SAPI)</option>
+        </select>
+      </div>
+    </div>
+    <div class="row" style="margin-top:8px;">
+      <div>
+        <label>Velocità</label>
+        <input id="ttsSpeed" type="number" step="0.1" value="1.0" />
+      </div>
+    </div>
+    <div style="margin-top:8px;">
+      <button onclick="runTts()">Sintetizza</button>
+      <span id="ttsStatus"></span>
+    </div>
+    <audio id="ttsAudio" class="audio" controls></audio>
+  </div>
+
+  <div class="panel" id="panel-stt">
+    <input type="file" id="sttFile" accept="audio/*" />
+    <div style="margin-top:8px;">
+      <label>Lingua</label>
+      <select id="sttLang">
+        <option value="auto">auto</option><option value="en">en</option>
+        <option value="it">it</option><option value="de">de</option>
+        <option value="fr">fr</option><option value="es">es</option>
+      </select>
+    </div>
+    <div style="margin-top:8px;">
+      <button onclick="runStt()">Trascrivi</button>
+      <span id="sttStatus"></span>
+    </div>
+    <h3>Trascrizione</h3>
+    <div class="log" id="sttOut"></div>
+  </div>
+
+  <div class="panel" id="panel-api">
+    <h3>Endpoint disponibili</h3>
+    <div class="log" style="max-height:none;">
+      <table style="width:100%;border-collapse:collapse;font-size:12px;">
+        <thead><tr style="color:var(--muted);"><th style="text-align:left;padding:4px;">Metodo</th><th style="text-align:left;padding:4px;">Path</th><th style="text-align:left;padding:4px;">Descrizione</th></tr></thead>
+        <tbody>
+          <tr><td>GET</td><td>/</td><td>Dashboard Service Manager (questa pagina)</td></tr>
+          <tr><td>GET</td><td>/health</td><td>Stato server, hardware, modelli caricati</td></tr>
+          <tr><td>GET</td><td>/v1/models</td><td>Elenco modelli (local-llm, parakeet-ultra, kokoro-82m)</td></tr>
+          <tr><td>POST</td><td>/v1/chat/completions</td><td>Chat (JSON o SSE se stream:true). Body: {model,messages,max_tokens,temperature,stream}</td></tr>
+          <tr><td>POST</td><td>/v1/audio/speech</td><td>TTS → WAV. Body: {model,input,voice,language?,speed,response_format}</td></tr>
+          <tr><td>POST</td><td>/v1/audio/transcriptions</td><td>STT multipart (file,model,response_format,language,prompt)</td></tr>
+          <tr><td>POST</td><td>/v1/audio/translations</td><td>Alias transcriptions (OpenAI-compatible)</td></tr>
+          <tr><td>GET</td><td>/profiles</td><td>Elenco profili Voicebox (SQLite)</td></tr>
+          <tr><td>POST</td><td>/generate</td><td>Genera audio + salva. Body: {text,profileId,language,format}</td></tr>
+          <tr><td>POST</td><td>/transcribe</td><td>STT multipart (file) → {success,text,language,durationMs}</td></tr>
+          <tr><td>GET</td><td>/api/services</td><td>Stato servizi (loaded, provider, threads)</td></tr>
+          <tr><td>POST</td><td>/api/services/{name}/reload</td><td>Ricarica un servizio (llm|stt|tts)</td></tr>
+          <tr><td>GET</td><td>/api/activity</td><td>Attività recente (query: take)</td></tr>
+          <tr><td>GET</td><td>/api/config</td><td>Configurazione server (modelli, hardware)</td></tr>
+          <tr><td>GET</td><td>/api/info</td><td>Info servizio</td></tr>
+          <tr><td>GET</td><td>/openapi/v1.json</td><td>Schema OpenAPI</td></tr>
+        </tbody>
+      </table>
+      <h3 style="margin-top:12px;">Esempi minimi</h3>
+      <div class="log">
+        <div><b>Chat:</b> curl -X POST /v1/chat/completions -H "Content-Type: application/json" -d '{"model":"local-llm","messages":[{"role":"user","content":"Hi"}],"max_tokens":32}'</div>
+        <div><b>TTS (en):</b> curl -X POST /v1/audio/speech -H "Content-Type: application/json" -d '{"model":"kokoro-82m","input":"Hello","voice":"0","language":"en"}' -o speech.wav</div>
+        <div><b>TTS (it, Windows SAPI):</b> curl -X POST /v1/audio/speech -H "Content-Type: application/json" -d '{"model":"kokoro-82m","input":"Ciao","language":"it"}' -o speech.wav</div>
+        <div><b>STT:</b> curl -X POST /v1/audio/transcriptions -F "file=@speech.wav" -F "model=parakeet-ultra"</div>
+        <div><b>Health:</b> curl /health</div>
+      </div>
+      <p style="color:var(--muted);font-size:12px;margin-top:8px;">Nota: TTS in italiano usa Windows SAPI (richiede una voce italiana installata in Windows Settings → Time & Language → Speech). Kokoro è solo inglese.</p>
+    </div>
+  </div>
+
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const cfg = { voice: localStorage.getItem('cfgVoice') || '0', lang: localStorage.getItem('cfgLang') || 'auto', maxTokens: parseInt(localStorage.getItem('cfgMaxTokens') || '256', 10) };
+
+function initCfgUI() {
+  $('cfgVoice').value = cfg.voice;
+  $('cfgLang').value = cfg.lang;
+  $('cfgMaxTokens').value = cfg.maxTokens;
+  $('ttsVoice').value = cfg.voice;
+  $('sttLang').value = cfg.lang;
+}
+initCfgUI();
+
+function saveCfg() {
+  cfg.voice = $('cfgVoice').value;
+  cfg.lang = $('cfgLang').value;
+  cfg.maxTokens = parseInt($('cfgMaxTokens').value, 10) || 256;
+  localStorage.setItem('cfgVoice', cfg.voice);
+  localStorage.setItem('cfgLang', cfg.lang);
+  localStorage.setItem('cfgMaxTokens', cfg.maxTokens);
+  $('cfgMsg').textContent = 'Salvato.';
+  setTimeout(() => $('cfgMsg').textContent = '', 2000);
+}
+
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(x => x.classList.remove('active'));
+  t.classList.add('active');
+  $('panel-' + t.dataset.tab).classList.add('active');
+}));
+
+async function fetchJson(url, opts) {
+  const r = await fetch(url, opts);
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+async function refreshStatus() {
+  try {
+    const h = await fetchJson('/health');
+    const svc = await fetchJson('/api/services');
+    const startupMap = Object.fromEntries(svc.map(s => [s.name, s.startup]));
+    $('meta').textContent = `v${h.version} — uptime ${new Date(h.uptime).toLocaleString()} — ${h.hardware.cpuThreads} thread CPU — GPU: ${h.hardware.gpuAvailable ? h.hardware.gpuName : 'no'} — Device: ${h.hardware.llmMode}`;
+    const grid = $('statusGrid');
+    grid.innerHTML = '';
+    const services = [
+      { key: 'llm', name: 'LLM (GGUF)', model: h.models[0], startup: startupMap.llm || 'auto' },
+      { key: 'stt', name: 'Parakeet (STT)', model: h.models[1], startup: startupMap.stt || 'auto' },
+      { key: 'tts', name: 'Kokoro (TTS)', model: h.models[2], startup: startupMap.tts || 'auto' },
+    ];
+    for (const s of services) {
+      const m = s.model;
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = `
+        <h2>${s.name}</h2>
+        <div class="status"><span class="dot ${m.loaded ? 'ok' : 'err'}"></span>${m.loaded ? 'Caricato / pronto' : 'Non caricato'}</div>
+        <div class="kv">
+          <div>Provider</div><div>${m.provider}</div>
+          <div>Tipo</div><div>${m.type}</div>
+          <div>Status</div><div>${m.status}</div>
+          <div>Avvio</div><div>
+            <select onchange="changeStartup('${s.key}', this.value)" style="width:auto;padding:2px 6px;">
+              <option value="auto" ${s.startup==='auto'?'selected':''}>auto</option>
+              <option value="manual" ${s.startup==='manual'?'selected':''}>manual</option>
+              <option value="disabled" ${s.startup==='disabled'?'selected':''}>disabled</option>
+            </select>
+          </div>
+        </div>
+        <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">
+          ${m.loaded ? `<button class="secondary" onclick="stopSvc('${s.key}', this)">Stop</button>` : `<button onclick="startSvc('${s.key}', this)">Start</button>`}
+          <button class="secondary" onclick="reloadSvc('${s.key}', this)">Ricarica</button>
+        </div>`;
+      grid.appendChild(card);
+    }
+  } catch (e) {
+    $('meta').textContent = 'Errore: ' + e.message;
+  }
+}
+
+async function startSvc(name, btn) {
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>';
+  try { await fetchJson(`/api/services/${name}/start`, { method: 'POST' }); await refreshStatus(); }
+  catch (e) { alert(e.message); }
+  finally { btn.disabled = false; btn.textContent = 'Start'; }
+}
+async function stopSvc(name, btn) {
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>';
+  try { await fetchJson(`/api/services/${name}/stop`, { method: 'POST' }); await refreshStatus(); }
+  catch (e) { alert(e.message); }
+  finally { btn.disabled = false; btn.textContent = 'Stop'; }
+}
+async function changeStartup(name, type) {
+  try { await fetchJson(`/api/services/${name}/startup`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type }) }); }
+  catch (e) { alert(e.message); }
+}
+
+async function refreshActivity() {
+  try {
+    const ops = await fetchJson('/api/activity?take=30');
+    const log = $('activityLog');
+    if (!ops.length) { log.innerHTML = 'Nessuna attività.'; return; }
+    log.innerHTML = ops.map(o => {
+      const cls = (o.statusCode >= 200 && o.statusCode < 400) ? 'ok' : 'err';
+      const dur = o.completedAt ? (new Date(o.completedAt) - new Date(o.startedAt)) + ' ms' : '…';
+      return `<div class="${cls}">${new Date(o.startedAt).toLocaleTimeString()} ${o.method} ${o.path} → ${o.statusCode ?? '…'} (${dur})${o.error ? ' ERR: ' + o.error : ''}</div>`;
+    }).join('');
+  } catch (e) { /* ignore */ }
+}
+
+async function refreshConfig() {
+  try {
+    const c = await fetchJson('/api/config');
+    const kv = $('configKv');
+    kv.innerHTML = '';
+    const flat = (obj, prefix = '') => {
+      for (const [k, v] of Object.entries(obj || {})) {
+        if (v && typeof v === 'object' && !Array.isArray(v)) flat(v, prefix + k + '.');
+        else { kv.insertAdjacentHTML('beforeend', `<div>${prefix}${k}</div><div>${v}</div>`); }
+      }
+    };
+    flat(c);
+  } catch (e) { /* ignore */ }
+}
+
+async function runChat(stream) {
+  const status = $('chatStatus');
+  const out = $('chatOut');
+  status.innerHTML = '<span class="spinner"></span>';
+  out.textContent = '';
+  const body = { model: 'local-llm', messages: [{ role: 'user', content: $('chatInput').value }], max_tokens: cfg.maxTokens, temperature: 0.7, stream };
+  try {
+    if (!stream) {
+      const r = await fetchJson('/v1/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      out.textContent = r.choices?.[0]?.message?.content ?? JSON.stringify(r);
+    } else {
+      const r = await fetch('/v1/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const reader = r.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const lines = buf.split('\n'); buf = lines.pop();
+        for (const line of lines) {
+          if (!line.startsWith('data:')) continue;
+          const data = line.slice(5).trim();
+          if (data === '[DONE]') continue;
+          try {
+            const j = JSON.parse(data);
+            const c = j.choices?.[0]?.delta?.content;
+            if (c) out.textContent += c;
+          } catch {}
+        }
+      }
+    }
+  } catch (e) { out.textContent = 'Errore: ' + e.message; }
+  status.textContent = '';
+  refreshActivity();
+}
+
+async function runTts() {
+  const status = $('ttsStatus');
+  status.innerHTML = '<span class="spinner"></span>';
+  try {
+    const r = await fetch('/v1/audio/speech', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: 'kokoro-82m', input: $('ttsInput').value, voice: $('ttsVoice').value, language: $('ttsLang').value, speed: parseFloat($('ttsSpeed').value), response_format: 'wav' })
+    });
+    if (!r.ok) throw new Error(await r.text());
+    const blob = await r.blob();
+    const url = URL.createObjectURL(blob);
+    const a = $('ttsAudio');
+    a.src = url; a.load();
+  } catch (e) { alert(e.message); }
+  status.textContent = '';
+  refreshActivity();
+}
+
+async function runStt() {
+  const status = $('sttStatus');
+  const out = $('sttOut');
+  status.innerHTML = '<span class="spinner"></span>';
+  out.textContent = '';
+  const f = $('sttFile').files[0];
+  if (!f) { status.textContent = 'Seleziona un file.'; return; }
+  const fd = new FormData();
+  fd.append('file', f);
+  fd.append('model', 'parakeet-ultra');
+  fd.append('language', $('sttLang').value);
+  fd.append('response_format', 'json');
+  try {
+    const r = await fetch('/v1/audio/transcriptions', { method: 'POST', body: fd });
+    const j = await r.json();
+    if (!r.ok) throw new Error(JSON.stringify(j));
+    out.textContent = j.text || JSON.stringify(j);
+  } catch (e) { out.textContent = 'Errore: ' + e.message; }
+  status.textContent = '';
+  refreshActivity();
+}
+
+async function refreshAll() {
+  await Promise.all([refreshStatus(), refreshActivity(), refreshConfig()]);
+}
+refreshAll();
+setInterval(refreshStatus, 5000);
+setInterval(refreshActivity, 5000);
+</script>
+</body>
+</html>

@@ -1,0 +1,89 @@
+using System.Text.Json;
+using AiLocalVoiceServer.Models;
+using AiLocalVoiceServer.Services;
+
+namespace AiLocalVoiceServer;
+
+public static class VoiceboxEndpoints
+{
+    public static void MapVoiceboxEndpoints(this WebApplication app)
+    {
+        var group = app.MapGroup("").WithTags("Voicebox");
+
+        group.MapGet("/profiles", async (IVoiceboxStore store, CancellationToken ct) =>
+        {
+            var profiles = await store.ListProfilesAsync(ct);
+            return Results.Ok(profiles);
+        })
+        .Produces<List<VoiceboxProfile>>();
+
+        group.MapPost("/generate", async (GenerateRequest req, ITextToSpeechService tts,
+            IVoiceboxStore store, CancellationToken ct) =>
+        {
+            byte[] wav;
+            try
+            {
+                wav = await tts.SynthesizeToWavAsync(req.Text, req.ProfileId, req.Language, 1.0f, ct);
+            }
+            catch (ModelNotLoadedException ex)
+            {
+                return Results.Problem(ex.Message, statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+
+            var durationMs = (int)(wav.Length * 1000.0 / (24000 * 2));
+
+            var resp = new GenerateResponse
+            {
+                Success = true,
+                AudioBase64 = Convert.ToBase64String(wav),
+                MimeType = "audio/wav",
+                SampleRate = 24000,
+                DurationMs = durationMs,
+                Transcript = req.Text
+            };
+
+            await store.SaveGenerationAsync(resp, req.Text, req.ProfileId ?? "default", ct);
+            return Results.Ok(resp);
+        })
+        .Produces<GenerateResponse>();
+
+        group.MapPost("/transcribe", async (HttpRequest request, ISpeechToTextService stt,
+            IAudioConverterService audio, CancellationToken ct) =>
+        {
+            var file = request.Form.Files.FirstOrDefault();
+            if (file == null)
+            {
+                return Results.BadRequest(new { error = "file is required" });
+            }
+
+            await using var ms = new MemoryStream();
+            await file.CopyToAsync(ms, ct);
+            ms.Position = 0;
+
+            TranscriptionResponse result;
+            try
+            {
+                var pcm = await audio.ToPcm16kMonoAsync(ms, file.FileName, ct);
+                result = await stt.TranscribeAsync(pcm, ct: ct);
+            }
+            catch (ModelNotLoadedException ex)
+            {
+                return Results.Problem(ex.Message, statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+
+            return Results.Ok(new TranscribeResponse
+            {
+                Success = true,
+                Text = result.Text,
+                Language = result.Language,
+                DurationMs = result.DurationMs
+            });
+        })
+        .Accepts<IFormFile>("multipart/form-data")
+        .Produces<TranscribeResponse>();
+    }
+}

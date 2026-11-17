@@ -1,0 +1,187 @@
+# AiLocalVoiceServer
+
+Server AI multimodale **100% self-hosted**, interamente in C#/.NET (nessuna dipendenza Python), CPU-first con accelerazione CUDA opzionale. Espone due API:
+
+- **OpenAI-compatible** su `/v1/*` (chat, transcrizioni, speech)
+- **Voicebox-compatible** su `/profiles`, `/generate`, `/transcribe`, `/health`
+
+Componenti: LLM via `LLamaSharp` (GGUF), STT via `sherpa-onnx` con **Parakeet** (non Whisper), TTS via `Kokoro` (CPU, phonemizer espeak) , audio via `NAudio` (PCM 16 kHz/16-bit/mono + chunking VAD Silero), persistenza profili/storico via SQLite. Documentazione API completa in [`API.md`](API.md).
+
+> ⚠️ La libreria `org.k2fsa.sherpa.onnx` è fissata a **1.13.8**: da sherpa-onnx 2.0 il phonemizer espeak (`--kokoro-data-dir`) è stato rimosso e `kokoro-en-v0_19` non ha un lexicon ufficiale — con 2.x la sintesi Kokoro produrrebbe zero audio. L'API C# usata nel codice è identica nelle due versioni.
+
+---
+
+## Modelli necessari
+
+### Struttura directory
+
+```
+models/                      ← cartella alla RADICE del repo (accanto ad AiLocalVoiceServer/)
+├── llm/
+│   └── qwen2.5-0.5b-instruct-q4_k_m.gguf    (o un altro GGUF compatibile LLama)
+├── stt/
+│   ├── silero_vad.onnx                      (Voice Activity Detection)
+│   └── sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/
+│       ├── encoder.int8.onnx
+│       ├── decoder.int8.onnx
+│       ├── joiner.int8.onnx
+│       └── tokens.txt
+└── tts/
+    └── kokoro-en-v0_19/
+        ├── model.onnx
+        ├── voices.bin
+        ├── tokens.txt
+        └── espeak-ng-data/                  (incluse nell'archivio)
+```
+
+I percorsi sono configurabili in `AiLocalVoiceServer/appsettings.json` (sezioni `Models:*`). Il `Models:BasePath` di default è `../models`, risolto rispetto alla directory di contenuto (`AiLocalVoiceServer/`), alla directory dell'eseguibile e alla directory corrente: la prima esistente vince.
+
+### 1. LLM (formato GGUF)
+
+| Campo | Valore |
+|---|---|
+| Dove | `models/llm/` |
+| File atteso da default | `qwen2.5-0.5b-instruct-q4_k_m.gguf` |
+| Se non scaricato, il server parte lo stesso | Sì (chat risponde 503, gli altri endpoint funzionano) |
+
+Download consigliati (sceglierne uno, la dimensione dipende dalla RAM/VRAM):
+
+- **Qwen2.5 0.5B Instruct** (default, leggero, ~380 MB):
+  - https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf
+- **Qwen2.5 1.5B / 3B / 7B** (più qualità): rispettivamente
+  - https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF
+  - https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF
+  - https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF
+- Catalogo alternativo quantizzato: https://huggingface.co/bartowski (cerca `*-GGUF`)
+
+Nota: se il nome del file scaricato differisce, rinominalo o aggiorna `Models:Llm:FileName`.
+
+### 2. STT — Parakeet TDT (INT8, 25 lingue europee)
+
+| Campo | Valore |
+|---|---|
+| Dove | `models/stt/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/` |
+| File | `encoder.int8.onnx`, `decoder.int8.onnx`, `joiner.int8.onnx`, `tokens.txt` |
+| Download (~465 MB) | https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2 |
+| Pagina modello | https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3 |
+| VAD Silero | `models/stt/silero_vad.onnx` → https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx |
+
+```pwsh
+curl -L -o parakeet.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2
+tar -xjf parakeet.tar.bz2 -C models\stt
+```
+
+⚠️ Usa **solo** l'archivio pacchettizzato `sherpa-onnx-nemo-parakeet-*` di k2-fsa. Le esportazioni generiche (`encoder-int8.onnx` + `encoder-int8.onnx.data` + `decoder_joint-int8.onnx` + `vocab.txt`) funzionano in sherpa-onnx ma i nomi file non corrispondono alla configurazione di default.
+
+### 3. TTS — Kokoro-82M (v0.19 inglese)
+
+| Campo | Valore |
+|---|---|
+| Dove | `models/tts/kokoro-en-v0_19/` |
+| File | `model.onnx`, `voices.bin`, `tokens.txt`, `espeak-ng-data/` |
+| Download (~305 MB) | https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-en-v0_19.tar.bz2 |
+
+```pwsh
+curl -L -o kokoro.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-en-v0_19.tar.bz2
+tar -xjf kokoro.tar.bz2 -C models\tts
+```
+
+⚠️ **Non** scaricare i pesi originali da https://huggingface.co/hexgrad/Kokoro-82M: il file `kokoro-v1_0.pth` è PyTorch e non è leggibile da sherpa-onnx. Serve l'archivio pre-esportato ONNX di k2-fsa (link sopra), che include anche `espeak-ng-data` per la fonetizzazione.
+
+Nota: se non è presente alcuna voce TTS, gli endpoint speech rispondono con **503** esplicito; chat e STT restano operativi. Le voci si selezionano via `voice` (`0` = af, `1` = af_bella, `2` = af_nicole, … `10` = bm_lewis).
+
+---
+
+## Configurazione (`AiLocalVoiceServer/appsettings.json`)
+
+```json
+{
+  "Server": { "Host": "0.0.0.0", "Port": 17493, "AuthEnabled": false, "ApiKey": "local-dev-key-change-me" },
+  "Models": {
+    "BasePath": "../models",
+    "Llm":   { "FileName": "llm/qwen2.5-0.5b-instruct-q4_k_m.gguf", "ContextSize": 4096, "Threads": 4 },
+    "Stt":   { "Parakeet": { "Language": "it", "NumThreads": 2, "Provider": "cpu" }, "Vad": { "Model": "silero_vad.onnx" } },
+    "Tts":   { "Kokoro": { "Model": "tts/kokoro-en-v0_19/model.onnx", "DataDir": "tts/kokoro-en-v0_19/espeak-ng-data", "NumThreads": 2 } }
+  },
+  "Hardware": { "ForceCpuOnly": true, "VramHeadroomMb": 512, "ProbeCuda": true },
+  "Database": { "Path": "./voicebox.db" }
+}
+```
+
+- **Forzare CPU**: `Hardware:ForceCpuOnly=true` (default). Con `false`, il server sonda CUDA via `nvcuda` e assegna automaticamente i layer GPU lasciando ≥512 MB di VRAM libera.
+- **Auth**: `Server:AuthEnabled=true` richiede `Authorization: Bearer <ApiKey>` su `/v1/*` e `X-API-Key` sulle rotte Voicebox. Disattivarla solo per uso esclusivamente locale.
+
+---
+
+## Avvio rapido
+
+```pwsh
+cd AiLocalVoiceServer
+dotnet build -c Release
+dotnet run -c Release
+# il server risponde su http://0.0.0.0:17493
+```
+
+## Esempi curl
+
+```pwsh
+# health
+curl http://localhost:17493/health
+
+# modelli disponibili
+curl http://localhost:17493/v1/models
+
+# chat completion (non-streaming)
+curl http://localhost:17493/v1/chat/completions `
+  -H "Content-Type: application/json" `
+  -d '{ "model": "local", "stream": false, "messages": [ { "role": "user", "content": "Ciao!" } ] }'
+
+# chat completion (streaming SSE)
+curl http://localhost:17493/v1/chat/completions `
+  -H "Content-Type: application/json" `
+  -d '{ "model": "local", "stream": true, "messages": [ { "role": "user", "content": "Raccontami una barzelletta" } ] }'
+
+# speech-to-text (file WAV/PCM 16 kHz mono)
+curl http://localhost:17493/v1/audio/transcriptions -F "file=@voce.wav"
+
+# text-to-speech (ritorna audio WAV)
+curl http://localhost:17493/v1/audio/speech `
+  -H "Content-Type: application/json" `
+  -d '{ "input": "Ciao, come stai?", "voice": "kokoro-82m" }' -o out.wav
+```
+
+Voicebox:
+
+```pwsh
+curl http://localhost:17493/profiles
+curl http://localhost:17493/generate -H "Content-Type: application/json" -d '{ "text": "Ciao", "profile": "default" }'
+curl http://localhost:17493/transcribe -F "file=@voce.wav"
+```
+
+---
+
+## Sintesi vocale multilingua
+
+- **Inglese**: Kokoro (sherpa-onnx, CPU) — voci `0`–`10`.
+- **Italiano e altre lingue**: Windows SAPI (`System.Speech.Synthesis`). Richiede una voce installata per la lingua (Impostazioni Windows → Ora e lingua → Voce → Aggiungi voci). Se nessuna voce è installata, l'endpoint TTS risponde `503` con messaggio guida.
+- La selezione avviene tramite il campo `language` (`/v1/audio/speech`, `/generate`) o il selettore in dashboard.
+
+### Roadmap TTS (voce clonata / modelli Qwen)
+
+- **Qwen3-TTS** e **CosyVoice2** supportano il voice cloning da audio di riferimento e il multilinguismo (italiano incluso), ma sono attualmente distribuiti come modelli PyTorch/transformers. L'integrazione in questo server (puro C#/.NET, senza Python) richiede l'esportazione ONNX del modello, del tokenizer e del codec audio, non ancora disponibile in modo stabile. La base LLM (LLamaSharp) è già presente e pronta per ospitare un modello TTS basato su LLM una volta disponibile l'export ONNX.
+
+```pwsh
+dotnet test AiLocalVoiceServer.Tests -c Release
+```
+
+La suite copre: health, elenco modelli, chat non-streaming e streaming SSE, STT WAV, TTS base64 e **round-trip TTS→WAV→STT**. I test sono condizionali: con i modelli presenti esercitano i motori reali (sherpa-onnx + LLamaSharp), senza modelli verificano la degradazione controllata (503).
+
+## Stato attuale
+
+- Target: **net10.0** (retarget da net9: `LLamaSharp 0.30` dipende da `Microsoft.Extensions.*` 10.x, incompatibile con la DI del framework 9).
+- Build Release: 0 errori.
+- ✅ STT reale: `OfflineRecognizer` (Parakeet TDT int8 via sherpa-onnx), PCM→float, greedy decoding.
+- ✅ TTS reale: `OfflineTts` + Kokoro v0.19 (CPU, espeak-ng-data per la fonetizzazione), float→PCM16→WAV.
+- ✅ LLM reale: `LLamaSharp` StatelessExecutor + `DefaultSamplingPipeline` (temperature/top-p/top-k/repeat-penalty), prompt chat Qwen.
+- ✅ Degradazione controllata: modelli mancanti → risposta 503 esplicita, gli altri endpoint restano operativi.
+- ✅ Endpoints `/v1` + Voicebox, SSE streaming, SQLite, VAD/chunking, hardware probing con fallback CPU silenzioso.
