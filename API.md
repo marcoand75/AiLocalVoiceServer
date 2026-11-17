@@ -58,6 +58,13 @@ Chat completion con supporto streaming SSE.
 | `temperature` | float | no | 0.7 | Temperatura sampling |
 | `stream` | bool | no | false | Se true, risposta SSE |
 
+**Nota — il ragionamento non esce.** I modelli che "pensano ad alta voce" scrivono il
+ragionamento in un blocco separato prima della risposta reale. Il server lo
+**rimuove** (Recognize/ThinkFilter): la `content` contiene **solo la chat vera**, sia in
+non-streaming sia in streaming, e la stessa cosa vale per `/v1/voice/chat` (che quel
+testo lo legge). Se il modello non chiude il blocco, tutto quello che segue viene
+scartato; se la risposta è vuota dopo la rimozione, la `content` è vuota.
+
 **Response 200 (non-streaming):**
 ```json
 {
