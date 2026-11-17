@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Speech.Synthesis;
 using System.Globalization;
+using System.Text;
 using AiLocalVoiceServer.Models;
 using NAudio.Wave;
 using SherpaOnnx;
@@ -175,6 +176,14 @@ public class TextToSpeechService : ITextToSpeechService
     {
         if (string.IsNullOrWhiteSpace(text))
             throw new InvalidOperationException("TTS input text must not be empty.");
+
+        // The text of the answer is JSON (UTF-8) end to end: .NET keeps it as UTF-16 and the
+        // sherpa-onnx binding marshals it to UTF-8 for the model, so an accent arrives as one
+        // character. NFC is the safe form: with a decomposed sequence ("e" + U+0301) the
+        // unicode indexer of Supertonic could see two characters and skip the accent, while
+        // the punctuation is left untouched (the model handles it natively, no pre-processing
+        // is needed and none must be added: "perché" stays "perché").
+        text = text.Normalize(NormalizationForm.FormC);
 
         // Supertonic handles all 31 languages natively.
         if (_tts != null && _isSupertonic)
