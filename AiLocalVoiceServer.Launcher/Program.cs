@@ -17,7 +17,7 @@ internal static class Program
 
 public class MainForm : Form
 {
-    private readonly WebView2 webView = new() { Dock = DockStyle.Fill };
+    private readonly WebView2 webView = new();
     private Process? serverProcess;
     private string? serverExe;
     private readonly string url = "http://localhost:17500/";
@@ -28,8 +28,9 @@ public class MainForm : Form
         Width = 1280;
         Height = 800;
         StartPosition = FormStartPosition.CenterScreen;
+        MinimumSize = new Size(900, 600);
 
-        var toolbar = new ToolStrip();
+        var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
         var btnStart = new ToolStripButton("Avvia server");
         var btnStop = new ToolStripButton("Arresta server");
         var status = new ToolStripLabel("Pronto");
@@ -40,9 +41,24 @@ public class MainForm : Form
         toolbar.Items.Add(new ToolStripSeparator());
         toolbar.Items.Add(status);
 
-        Controls.Add(webView);
-        Controls.Add(toolbar);
-        toolbar.BringToFront();
+        // The dashboard must stay BELOW the buttons: a plain Dock=Fill WebView2 is
+        // positioned before the toolbar exists and ends up hidden under it. A two-row
+        // table layout makes the split explicit and keeps it correct on every resize.
+        var layout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 2,
+        };
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+
+        webView.Dock = DockStyle.Fill;
+        // A little air below the buttons: the dashboard must never touch the toolbar.
+        webView.Margin = new Padding(0, 6, 0, 0);
+        layout.Controls.Add(toolbar, 0, 0);
+        layout.Controls.Add(webView, 0, 1);
+        Controls.Add(layout);
 
         StartServer(status);
         _ = InitWebViewAsync();
@@ -70,15 +86,19 @@ public class MainForm : Form
     {
         if (serverProcess != null && !serverProcess.HasExited) return;
         var dir = AppContext.BaseDirectory;
-        // try to find server exe next to launcher or in the build output
+        // 1) the exe next to the launcher, 2) the shared Release output, 3) the dev path
         var candidates = new[]
         {
-            @"E:\Projects\AiLocalVoiceServer\AiLocalVoiceServer\bin\Release\net10.0\AiLocalVoiceServer.exe",
             Path.Combine(dir, "AiLocalVoiceServer.exe"),
+            Path.GetFullPath(Path.Combine(dir, "..", "..", "..", "AiLocalVoiceServer", "bin", "Release", "net10.0", "AiLocalVoiceServer.exe")),
+            @"E:\Projects\AiLocalVoiceServer\AiLocalVoiceServer\bin\Release\net10.0\AiLocalVoiceServer.exe",
         };
         serverExe = candidates.FirstOrDefault(File.Exists) ?? candidates[0];
-        File.AppendAllText(@"%LOCALAPPDATA%\AppData\Local\Temp\opencode\launcher2.log", $"found: {serverExe}, exists: {File.Exists(serverExe)}\n");
-        if (!File.Exists(serverExe)) { status.Text = "Server exe non trovato"; File.AppendAllText(@"%LOCALAPPDATA%\AppData\Local\Temp\opencode\launcher2.log", "NOT FOUND\n"); return; }
+        if (!File.Exists(serverExe))
+        {
+            status.Text = "Server exe non trovato";
+            return;
+        }
         var psi = new ProcessStartInfo(serverExe)
         {
             WorkingDirectory = Path.GetDirectoryName(serverExe)!,
@@ -86,7 +106,6 @@ public class MainForm : Form
             CreateNoWindow = false,
         };
         serverProcess = Process.Start(psi);
-        File.AppendAllText(@"%LOCALAPPDATA%\AppData\Local\Temp\opencode\launcher2.log", $"started pid={serverProcess?.Id}\n");
         status.Text = "Server in avvio...";
     }
 

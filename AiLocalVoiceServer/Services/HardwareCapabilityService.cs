@@ -9,6 +9,8 @@ public class HardwareCapabilityService : IHardwareCapabilityService
     private readonly ILogger<HardwareCapabilityService> _logger;
     private readonly IConfiguration _config;
     private bool _cudaChecked;
+    private string? _probedDeviceMode;
+    private bool _probedForceCpuOnly;
     private bool _cudaAvailable;
     private string _gpuName = "NVIDIA GPU";
     private long _vramTotalMb;
@@ -38,6 +40,17 @@ public class HardwareCapabilityService : IHardwareCapabilityService
 
     public Task<HardwareTelemetry> ProbeAsync(CancellationToken ct = default)
     {
+        var deviceMode = DeviceMode;
+        var forceCpuOnly = ForceCpuOnly;
+        if (_cudaChecked && (_probedDeviceMode != deviceMode || _probedForceCpuOnly != forceCpuOnly))
+        {
+            _logger.LogInformation("The device mode changed to {Device}; hardware is probed again", deviceMode);
+            _cudaChecked = false;
+            _cudaAvailable = false;
+            _vramTotalMb = 0;
+            _vramFreeMb = 0;
+        }
+
         if (!_cudaChecked)
         {
             _cudaChecked = true;
@@ -50,6 +63,8 @@ public class HardwareCapabilityService : IHardwareCapabilityService
                 _cudaAvailable = false;
                 _logger.LogInformation("CPU-only mode forced by configuration");
             }
+            _probedDeviceMode = deviceMode;
+            _probedForceCpuOnly = forceCpuOnly;
         }
 
         var telemetry = new HardwareTelemetry

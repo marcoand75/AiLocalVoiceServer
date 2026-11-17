@@ -5,9 +5,16 @@
 **/TestResults/
 **/artifacts/
 
-# Models: several GB of ONNX/GGUF, downloaded outside git (see README.md)
-# only the root models (several GB of ONNX/GGUF), not AiLocalVoiceServer/Models
+# Models: several GB of ONNX/GGUF, downloaded outside git (see README.md).
+# Only the root models/ tree is excluded; AiLocalVoiceServer/Models contains C# source.
 /models/
+**/*.gguf
+**/*.onnx
+**/*.safetensors
+**/*.ckpt
+**/*.pt
+**/*.pth
+**/*.engine
 
 # Runtime data
 *.db
@@ -17,6 +24,8 @@ voicebox.db
 *.log
 
 # Local configuration and secrets
+/settings.json
+/AiLocalVoiceServer/settings.json
 appsettings.*.local.json
 secrets.json
 *.env

@@ -11,6 +11,12 @@ namespace AiLocalVoiceServer.Tests;
 
 public class TestWebApplicationFactory : WebApplicationFactory<Program>
 {
+    // The settings store must never touch the user's real file
+    // (%LOCALAPPDATA%\AiLocalVoiceServer\settings.json): every test gets its own temporary
+    // file, seeded from the configuration below, and deleted on dispose.
+    private readonly string _settingsPath = Path.Combine(
+        Path.GetTempPath(), "ailocalserver-tests", $"settings-{Guid.NewGuid():N}.json");
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         // Resolve the repo-root models directory. NEVER use AiLocalVoiceServer/models:
@@ -30,8 +36,23 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
                 ["Models:Llm:FileName"] = "llm/qwen2.5-0.5b-instruct-q4_k_m.gguf",
                 ["Hardware:ForceCpuOnly"] = "true",
                 ["Hardware:ProbeCuda"] = "false",
+                ["Settings:Path"] = _settingsPath,
                 ["Database:Path"] = ":memory:"
             });
         });
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (!disposing) return;
+        try
+        {
+            if (File.Exists(_settingsPath)) File.Delete(_settingsPath);
+        }
+        catch
+        {
+            // A leftover temp file is not a test failure.
+        }
     }
 }

@@ -90,9 +90,13 @@ public class ServerDefaults
     [JsonPropertyName("chatMaxTokens")]
     public int ChatMaxTokens { get; set; } = 256;
 
-    /// <summary>The system prompt of the assistant: its character, name and rules.</summary>
+    /// <summary>
+    /// The system prompt of the assistant: its character, name and rules. When the value
+    /// is null (not sent by the client) the current one is kept: a partial update must
+    /// not wipe the character of the assistant.
+    /// </summary>
     [JsonPropertyName("systemPrompt")]
-    public string SystemPrompt { get; set; } = "";
+    public string? SystemPrompt { get; set; }
 }
 
 public class VoiceboxProfile

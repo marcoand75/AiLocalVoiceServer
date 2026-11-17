@@ -22,11 +22,10 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
     private readonly ILogger<LlamaServerInferenceService> _logger;
     private readonly IConfiguration _config;
     private readonly IHardwareCapabilityService _hw;
+    private readonly IAppSettingsStore _settings;
     private readonly IWebHostEnvironment? _env;
     private readonly SemaphoreSlim _semaphore = new(1, 1);
     private readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
-    private string _modelFileName;
-
     private Process? _process;
     private string _baseUrl = "";
     private int _port;
@@ -37,14 +36,24 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
     public Task<bool> IsLoaded => Task.FromResult(_loaded);
 
     public LlamaServerInferenceService(ILogger<LlamaServerInferenceService> logger, IConfiguration config,
-        IHardwareCapabilityService hw, IWebHostEnvironment? env = null)
+        IHardwareCapabilityService hw, IAppSettingsStore settings, IWebHostEnvironment? env = null)
     {
         _logger = logger;
         _config = config;
         _hw = hw;
+        _settings = settings;
         _env = env;
-        _modelFileName = config["Models:Llm:FileName"] ?? "llm/qwen2.5-0.5b-instruct-q4_k_m.gguf";
     }
+
+    /// <summary>
+    /// The LLM model file name. It is read from the live settings at every load, so a model
+    /// changed from the dashboard is used by the next Start/Restart without rebuilding the
+    /// service (the DI singletons are created once at startup).
+    /// </summary>
+    private string ModelFileName =>
+        _settings.Current.Engines?.Llm?.FileName
+        ?? _config["Models:Llm:FileName"]
+        ?? "llm/qwen2.5-0.5b-instruct-q4_k_m.gguf";
 
     /// <summary>The folder of the llama.cpp build (the one with llama-server.exe).</summary>
     private string? NativeDir => LlamaNative.FindNativeDir(_config["Models:Llm:NativeLibDir"] ?? "llamacpp");
@@ -58,7 +67,7 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
 
             var llm = _config.GetSection("Models:Llm");
             var basePath = ModelPaths.ResolveBasePath(_config, _env);
-            var modelPath = Path.Combine(basePath, _modelFileName);
+            var modelPath = Path.Combine(basePath, ModelFileName);
             if (!File.Exists(modelPath))
             {
                 _logger.LogWarning("LLM model not found at {Path}; chat disabled", modelPath);
@@ -319,10 +328,10 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
 
     public async Task SwitchModelAsync(string fileName, CancellationToken ct = default)
     {
+        // Persist and validate first: a failed engine start must not leave the dashboard
+        // showing a selection that was never saved.
+        _settings.SetLlmModel(fileName);
         await StopAsync(ct);
-        _modelFileName = fileName;
-        _config["Models:Llm:FileName"] = fileName;
-        PersistModelChoice(fileName);
         await LoadAsync(ct);
     }
 
@@ -331,38 +340,6 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
     {
         await StopAsync(ct);
         await LoadAsync(ct);
-    }
-
-    private void PersistModelChoice(string fileName)
-    {
-        var path = _env != null ? Path.Combine(_env.ContentRootPath, "appsettings.json") : "appsettings.json";
-        if (!File.Exists(path)) path = Path.GetFullPath("appsettings.json");
-        if (!File.Exists(path)) return;
-        try
-        {
-            var node = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path)) as System.Text.Json.Nodes.JsonObject
-                       ?? new System.Text.Json.Nodes.JsonObject();
-            if (node["Models"] is not System.Text.Json.Nodes.JsonObject models)
-            {
-                models = new System.Text.Json.Nodes.JsonObject();
-                node["Models"] = models;
-            }
-            if (models["Llm"] is not System.Text.Json.Nodes.JsonObject llm)
-            {
-                llm = new System.Text.Json.Nodes.JsonObject();
-                models["Llm"] = llm;
-            }
-            llm["FileName"] = fileName;
-            var tmp = path + ".tmp";
-            File.WriteAllText(tmp, node.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
-            File.Copy(tmp, path, overwrite: true);
-            File.Delete(tmp);
-            _logger.LogInformation("The LLM model is now {FileName} (saved in {Path})", fileName, path);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "The LLM model choice cannot be saved in {Path}", path);
-        }
     }
 
     public async Task StopAsync(CancellationToken ct = default)

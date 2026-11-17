@@ -7,11 +7,72 @@ using LLama.Native;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddOpenApi();
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient();
+builder.Services.AddControllers();
+builder.Services.AddCors(options =>
+{
+    options.AddDefaultPolicy(p =>
+    {
+        var origins = builder.Configuration.GetSection("Server:CorsOrigins").Get<List<string>>() ?? new List<string>();
+        if (origins.Count > 0)
+        {
+            p.WithOrigins(origins.ToArray())
+             .AllowAnyHeader()
+             .AllowAnyMethod();
+        }
+        else
+        {
+            // Self-hosted local server: allow any origin so browser-based
+            // clients (e.g. Voicebox web UI) can call the API directly.
+            p.AllowAnyOrigin()
+             .AllowAnyHeader()
+             .AllowAnyMethod();
+        }
+    });
+});
+
+builder.Services.Configure<JsonSerializerOptions>(o =>
+{
+    o.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+    o.WriteIndented = true;
+});
+
+builder.Services.AddSingleton<IHardwareCapabilityService, HardwareCapabilityService>();
+builder.Services.AddSingleton<IAudioConverterService, AudioConverterService>();
+builder.Services.AddSingleton<IVoiceboxStore, VoiceboxStore>();
+    // The LLM runs in llama-server.exe (the build in the "llamacpp" folder): the version
+    // of the library does not have to match this project, and CUDA is used if the build
+    // has it. ChatInferenceService (LLamaSharp, in-process) is kept for reference.
+    builder.Services.AddSingleton<IChatInferenceService, LlamaServerInferenceService>();
+builder.Services.AddSingleton<ChatCompletionService>();
+builder.Services.AddSingleton<ISpeechToTextService, SpeechToTextService>();
+builder.Services.AddSingleton<ITextToSpeechService, TextToSpeechService>();
+builder.Services.AddSingleton<IOperationTracker, OperationTracker>();
+builder.Services.AddSingleton<IChatSessionStore, ChatSessionStore>();
+builder.Services.AddSingleton<IAppSettingsStore, AppSettingsStore>();
+builder.Services.AddSingleton<IDefaultsService, DefaultsService>();
+builder.Services.AddHostedService<StartupLoader>();
+
+var host = builder.Configuration["Server:Host"] ?? "0.0.0.0";
+var port = builder.Configuration["Server:Port"] ?? "17493";
+builder.WebHost.UseUrls($"http://{host}:{port}");
+
+var app = builder.Build();
+
+// Resolve the local settings store before the hosted services start. The constructor reads
+// (or creates) the local JSON file and applies its values to the live configuration.
+app.Services.GetRequiredService<IAppSettingsStore>();
+
 // llama.cpp: choose the native library BEFORE any model is loaded.
 // 1) the "llamacpp" folder (a build with CUDA support, independent of this project);
 // 2) the backend that ships with LLamaSharp (runtimes/win-x64/native/cuda12).
 // With both the CPU and the CUDA backend packages the library that wins is decided by the
 // order of the initializers, so the choice is made here, explicitly.
+// This runs after the local settings have been applied, so a custom
+// Models:Llm:NativeLibDir chosen in the dashboard is respected.
 var llamacppDir = LlamaNative.FindNativeDir(builder.Configuration["Models:Llm:NativeLibDir"] ?? "llamacpp");
 
 // ONNX Runtime (STT and TTS) loads onnxruntime_providers_cuda.dll with the standard search
@@ -78,60 +139,6 @@ catch (Exception ex)
         }
     }
 }
-
-builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddOpenApi();
-builder.Services.AddMemoryCache();
-builder.Services.AddHttpClient();
-builder.Services.AddControllers();
-builder.Services.AddCors(options =>
-{
-    options.AddDefaultPolicy(p =>
-    {
-        var origins = builder.Configuration.GetSection("Server:CorsOrigins").Get<List<string>>() ?? new List<string>();
-        if (origins.Count > 0)
-        {
-            p.WithOrigins(origins.ToArray())
-             .AllowAnyHeader()
-             .AllowAnyMethod();
-        }
-        else
-        {
-            // Self-hosted local server: allow any origin so browser-based
-            // clients (e.g. Voicebox web UI) can call the API directly.
-            p.AllowAnyOrigin()
-             .AllowAnyHeader()
-             .AllowAnyMethod();
-        }
-    });
-});
-
-builder.Services.Configure<JsonSerializerOptions>(o =>
-{
-    o.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
-    o.WriteIndented = true;
-});
-
-builder.Services.AddSingleton<IHardwareCapabilityService, HardwareCapabilityService>();
-builder.Services.AddSingleton<IAudioConverterService, AudioConverterService>();
-builder.Services.AddSingleton<IVoiceboxStore, VoiceboxStore>();
-    // The LLM runs in llama-server.exe (the build in the "llamacpp" folder): the version
-    // of the library does not have to match this project, and CUDA is used if the build
-    // has it. ChatInferenceService (LLamaSharp, in-process) is kept for reference.
-    builder.Services.AddSingleton<IChatInferenceService, LlamaServerInferenceService>();
-builder.Services.AddSingleton<ChatCompletionService>();
-builder.Services.AddSingleton<ISpeechToTextService, SpeechToTextService>();
-builder.Services.AddSingleton<ITextToSpeechService, TextToSpeechService>();
-builder.Services.AddSingleton<IOperationTracker, OperationTracker>();
-builder.Services.AddSingleton<IChatSessionStore, ChatSessionStore>();
-builder.Services.AddSingleton<IDefaultsService, DefaultsService>();
-builder.Services.AddHostedService<StartupLoader>();
-
-var host = builder.Configuration["Server:Host"] ?? "0.0.0.0";
-var port = builder.Configuration["Server:Port"] ?? "17493";
-builder.WebHost.UseUrls($"http://{host}:{port}");
-
-var app = builder.Build();
 
 app.UseCors();
 // Static files served from embedded resource (dashboard.html); no wwwroot on disk needed.
