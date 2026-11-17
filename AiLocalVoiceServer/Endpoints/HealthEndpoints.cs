@@ -25,7 +25,7 @@ public static class HealthEndpoints
             {
                 new() { Name = "LLM (GGUF)", Type = "chat", Provider = hwTelemetry.LlmMode, Loaded = await llm.IsLoaded, Status = "ready" },
                 new() { Name = "Parakeet Ultra", Type = "stt", Provider = hwTelemetry.SttMode, Loaded = await stt.IsLoaded, Status = "ready" },
-                new() { Name = ttsName, Type = "tts", Provider = hwTelemetry.TtsMode, Loaded = await tts.IsLoaded, Status = ttsInfo.OutputSampleRate == ttsInfo.SampleRate ? "ready" : $"ready ({ttsInfo.SampleRate} Hz → {ttsInfo.OutputSampleRate} Hz)" }
+                new() { Name = ttsName, Type = "tts", Provider = ttsInfo.Provider, Loaded = await tts.IsLoaded, Status = ttsInfo.OutputSampleRate == ttsInfo.SampleRate ? "ready" : $"ready ({ttsInfo.SampleRate} Hz → {ttsInfo.OutputSampleRate} Hz)" }
             };
 
             return Results.Ok(new HealthResponse

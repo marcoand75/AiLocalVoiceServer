@@ -50,6 +50,7 @@ public class TextToSpeechService : ITextToSpeechService
                 Languages = _isSupertonic
                     ? new List<string> { "en", "it", "fr", "es", "de" }
                     : new List<string> { "en" },
+                Provider = _provider,
                 Loaded = _tts != null,
             };
         }
