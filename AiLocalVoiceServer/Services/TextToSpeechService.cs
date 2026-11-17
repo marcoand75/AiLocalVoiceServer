@@ -23,6 +23,7 @@ public class TextToSpeechService : ITextToSpeechService
 
     private readonly ILogger<TextToSpeechService> _logger;
     private readonly IConfiguration _config;
+    private readonly IHardwareCapabilityService _hw;
     private readonly IAudioConverterService _audio;
     private readonly IWebHostEnvironment? _env;
     private readonly object _lock = new();
@@ -53,10 +54,11 @@ public class TextToSpeechService : ITextToSpeechService
         }
     }
 
-    public TextToSpeechService(ILogger<TextToSpeechService> logger, IConfiguration config, IAudioConverterService audio, IWebHostEnvironment? env = null)
+    public TextToSpeechService(ILogger<TextToSpeechService> logger, IConfiguration config, IAudioConverterService audio, IHardwareCapabilityService hw, IWebHostEnvironment? env = null)
     {
         _logger = logger;
         _config = config;
+        _hw = hw;
         _audio = audio;
         _env = env;
     }
@@ -85,7 +87,13 @@ public class TextToSpeechService : ITextToSpeechService
                 try
                 {
                     var threads = sup["NumThreads"] is { } nt && int.TryParse(nt, out var n) ? n : 2;
-                    _provider = "cpu";
+                    // The provider comes from the configuration (Models:Tts:Provider): with
+                    // "cuda" the synthesis runs on the GPU with ONNX Runtime. If the CUDA
+                    // provider cannot be loaded (missing cudart/cudnn), sherpa-onnx falls
+                    // back to the processor by itself.
+                    _provider = string.IsNullOrWhiteSpace(_config["Models:Tts:Provider"])
+                        ? (_hw.UseGpu && _hw.CudaAvailable ? "cuda" : "cpu")
+                        : _config["Models:Tts:Provider"]!.Trim().ToLowerInvariant();
                     var config = new OfflineTtsConfig();
                     config.Model.Supertonic.DurationPredictor = dur;
                     config.Model.Supertonic.TextEncoder = te;
@@ -98,11 +106,26 @@ public class TextToSpeechService : ITextToSpeechService
                     config.Model.Provider = _provider;
                     config.Model.Debug = 0;
                     var ttsEng = new OfflineTts(config);
+                    // The provider is not enough: the CUDA one can be missing a piece and
+                    // fail at the first inference. Supertonic needs cuDNN (cudnn64_9.dll),
+                    // and without it the native code throws an SEHException that would kill
+                    // every answer. A short probe here says it before the first user.
+                    if (_provider == "cuda" && !TtsProbeWorks(ttsEng, out var why))
+                    {
+                        _logger.LogWarning(
+                            "The TTS on the GPU does not work ({Why}): the processor is used. " +
+                            "To have it on the GPU, install cuDNN 9 for CUDA 12 (cudnn64_9.dll and the cudnn_*64_9.dll) " +
+                            "next to onnxruntime_providers_cuda.dll.", why);
+                        ttsEng.Dispose();
+                        _provider = "cpu";
+                        config.Model.Provider = "cpu";
+                        ttsEng = new OfflineTts(config);
+                    }
                     _tts = ttsEng;
                     _isSupertonic = true;
                     _sampleRate = ttsEng.SampleRate;
                     _numSpeakers = ttsEng.NumSpeakers;
-                    _logger.LogInformation("Supertonic TTS loaded: sampleRate={Rate} speakers={Speakers}", _sampleRate, _numSpeakers);
+                    _logger.LogInformation("Supertonic TTS loaded: sampleRate={Rate} speakers={Speakers} provider={Provider}", _sampleRate, _numSpeakers, _provider);
                     return Task.CompletedTask;
                 }
                 catch (Exception ex)
@@ -123,7 +146,9 @@ public class TextToSpeechService : ITextToSpeechService
             try
             {
                 var threads = kokoro["NumThreads"] is { } kt && int.TryParse(kt, out var kn) ? kn : 2;
-                _provider = "cpu";
+                _provider = string.IsNullOrWhiteSpace(_config["Models:Tts:Provider"])
+                    ? (_hw.UseGpu && _hw.CudaAvailable ? "cuda" : "cpu")
+                    : _config["Models:Tts:Provider"]!.Trim().ToLowerInvariant();
                 var config = new OfflineTtsConfig();
                 config.Model.Kokoro.Model = model;
                 config.Model.Kokoro.Voices = voices;
@@ -139,11 +164,20 @@ public class TextToSpeechService : ITextToSpeechService
                 config.Model.Provider = _provider;
                 config.Model.Debug = 0;
                 var ttsEng = new OfflineTts(config);
+                // Same probe as Supertonic: the CUDA provider can fail at the first inference.
+                if (_provider == "cuda" && !TtsProbeWorks(ttsEng, out var why))
+                {
+                    _logger.LogWarning("The TTS on the GPU does not work ({Why}): the processor is used.", why);
+                    ttsEng.Dispose();
+                    _provider = "cpu";
+                    config.Model.Provider = "cpu";
+                    ttsEng = new OfflineTts(config);
+                }
                 _tts = ttsEng;
                 _isSupertonic = false;
                 _sampleRate = ttsEng.SampleRate;
                 _numSpeakers = ttsEng.NumSpeakers;
-                _logger.LogInformation("Kokoro TTS loaded: sampleRate={Rate} speakers={Speakers}", _sampleRate, _numSpeakers);
+                _logger.LogInformation("Kokoro TTS loaded: sampleRate={Rate} speakers={Speakers} provider={Provider}", _sampleRate, _numSpeakers, _provider);
                 return Task.CompletedTask;
             }
             catch (Exception ex)
@@ -203,6 +237,33 @@ public class TextToSpeechService : ITextToSpeechService
             throw new ModelNotLoadedException("Speech synthesis model is not loaded. Place Supertonic or Kokoro model files under the configured Models:BasePath.");
 
         return await Task.Run(() => SynthesizeKokoro(text, voice, speed), ct);
+    }
+
+    /// <summary>
+    /// A short synthesis to know whether the engine really works with the chosen provider:
+    /// the CUDA one can be missing a piece (Supertonic needs cuDNN) and then it throws at
+    /// the first inference, not at load — and the exception is an SEHException, which would
+    /// kill every answer. Better to find out here and rebuild on the processor.
+    /// </summary>
+    private static bool TtsProbeWorks(OfflineTts engine, out string? error)
+    {
+        try
+        {
+            var genConfig = new OfflineTtsGenerationConfig();
+            genConfig.Sid = 0;
+            genConfig.NumSteps = 2;
+            genConfig.Speed = 1.0f;
+            genConfig.SilenceScale = 0.2f;
+            genConfig.Extra["lang"] = "en";
+            var audio = engine.GenerateWithConfig("test", genConfig, null);
+            error = audio.NumSamples > 0 ? null : "the synthesis produced no audio";
+            return error == null;
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+            return false;
+        }
     }
 
     private byte[] SynthesizeSupertonic(string text, string? voice, string? language, float speed)

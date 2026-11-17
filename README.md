@@ -100,6 +100,20 @@ tar -xjf parakeet.tar.bz2 -C models\stt
 
 ⚠️ Usa **solo** l'archivio pacchettizzato `sherpa-onnx-nemo-parakeet-*` di k2-fsa. Le esportazioni generiche (`encoder-int8.onnx` + `encoder-int8.onnx.data` + `decoder_joint-int8.onnx` + `vocab.txt`) funzionano in sherpa-onnx ma i nomi file non corrispondono alla configurazione di default.
 
+**Provider (CPU o GPU).** STT e TTS girano su sherpa-onnx / ONNX Runtime e accettano `Provider`:
+
+| Sezione | Chiave | Valore |
+|---|---|---|
+| STT | `Models:Stt:Parakeet:Provider` | `cuda` (default se la GPU c'è) / `cpu` |
+| TTS | `Models:Tts:Provider` | `cpu` (default) / `cuda` |
+
+- **STT su GPU**: funziona (`Parakeet STT loaded: provider=cuda`).
+- **TTS su GPU**: l'encoder di Supertonic usa una ConvNeXt depthwise che richiede **cuDNN**
+  (`cudnn64_9.dll` + `cudnn_*64_9.dll` accanto a `onnxruntime_providers_cuda.dll`). Senza
+  cuDNN il server **rileva il problema alla partenza** (una sintesi di prova) e riparte da solo
+  sulla CPU: `The TTS on the GPU does not work (...): the processor is used`.
+- Per riattivare il TTS su GPU: installa cuDNN 9 per CUDA 12 e metti `Models:Tts:Provider = cuda`.
+
 ### 3. TTS — Kokoro-82M (v0.19 inglese)
 
 | Campo | Valore |
