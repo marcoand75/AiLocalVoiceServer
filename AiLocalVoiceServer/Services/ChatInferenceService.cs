@@ -135,10 +135,22 @@ public class ChatInferenceService : IChatInferenceService
                 SamplingPipeline = pipeline
             };
 
+            // The models that think out loud write the reasoning before the answer: it is
+            // dropped here, so every caller (the chat, the voice chat, the stream) sends
+            // only the real reply - the device would otherwise speak the reasoning.
+            var think = new ThinkFilter();
+            int dropped = 0;
             await foreach (var token in _executor.InferAsync(prompt, inferParams, ct))
             {
-                yield return token;
+                var clean = think.Filter(token);
+                if (clean.Length == 0) continue;
+                if (think.WasFiltering) dropped++;
+                yield return clean;
             }
+            var tail = think.Flush();
+            if (tail.Length > 0) yield return tail;
+            if (dropped > 0)
+                _logger.LogInformation("The reasoning of the model was dropped from the answer ({Chunks} chunks)", dropped);
         }
         finally
         {
