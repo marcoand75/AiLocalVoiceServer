@@ -1,9 +1,69 @@
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using AiLocalVoiceServer;
 using AiLocalVoiceServer.Models;
 using AiLocalVoiceServer.Services;
+using LLama.Native;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// llama.cpp: choose the native library BEFORE any model is loaded.
+// 1) the "llamacpp" folder (a build with CUDA support, independent of this project);
+// 2) the backend that ships with LLamaSharp (runtimes/win-x64/native/cuda12).
+// With both the CPU and the CUDA backend packages the library that wins is decided by the
+// order of the initializers, so the choice is made here, explicitly.
+var llamacppDir = LlamaNative.FindNativeDir(builder.Configuration["Models:Llm:NativeLibDir"] ?? "llamacpp");
+var llamacppDll = llamacppDir != null ? Path.Combine(llamacppDir, "llama.dll") : null;
+try
+{
+    if (llamacppDll != null && File.Exists(llamacppDll))
+    {
+        // The dependencies (ggml*.dll, cudart) are in the same folder: the process must
+        // find them, and the default search path does not include it.
+        var path = Environment.GetEnvironmentVariable("PATH") ?? "";
+        if (!path.Split(';').Contains(llamacppDir!, StringComparer.OrdinalIgnoreCase))
+            Environment.SetEnvironmentVariable("PATH", llamacppDir + ";" + path);
+
+        var mtmd = Path.Combine(llamacppDir!, "mtmd.dll");
+        NativeLibraryConfig.Instance.WithLibrary(llamacppDll, File.Exists(mtmd) ? mtmd : null);
+        NativeApi.llama_empty_call();
+        Console.WriteLine($"llama.cpp: native library from {llamacppDir}");
+    }
+    else
+    {
+        NativeLibraryConfig.All.WithCuda();
+        NativeApi.llama_empty_call();
+        Console.WriteLine("llama.cpp: CUDA backend from the LLamaSharp package");
+    }
+}
+catch (Exception ex)
+{
+    // The details matter: the message of the outer exception says nothing about which
+    // DLL is missing. The inner one does, and the two Load calls below say whether the
+    // library next to the exe and the CUDA one can be loaded at all.
+    Console.Error.WriteLine($"llama.cpp: the CUDA library was not loaded: {ex}");
+    Console.Error.WriteLine($"llama.cpp: inner: {(ex.InnerException?.ToString() ?? "(none)")}");
+    var cudaDir = Path.Combine(AppContext.BaseDirectory, "runtimes", "win-x64", "native", "cuda12");
+    foreach (var (label, probe) in new[]
+             {
+                 ("next to the exe", "llama"),
+                 ("cuda12", Path.Combine(cudaDir, "llama.dll")),
+                 ("cuda12 ggml-cuda", Path.Combine(cudaDir, "ggml-cuda.dll")),
+                 ("llamacpp", llamacppDll ?? "")
+             })
+    {
+        if (string.IsNullOrEmpty(probe)) continue;
+        try
+        {
+            NativeLibrary.Load(probe);
+            Console.Error.WriteLine($"llama.cpp: load {label} ({probe}) -> OK");
+        }
+        catch (Exception e2)
+        {
+            Console.Error.WriteLine($"llama.cpp: load {label} ({probe}) -> {e2.Message}");
+        }
+    }
+}
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddOpenApi();
@@ -41,7 +101,10 @@ builder.Services.Configure<JsonSerializerOptions>(o =>
 builder.Services.AddSingleton<IHardwareCapabilityService, HardwareCapabilityService>();
 builder.Services.AddSingleton<IAudioConverterService, AudioConverterService>();
 builder.Services.AddSingleton<IVoiceboxStore, VoiceboxStore>();
-builder.Services.AddSingleton<IChatInferenceService, ChatInferenceService>();
+    // The LLM runs in llama-server.exe (the build in the "llamacpp" folder): the version
+    // of the library does not have to match this project, and CUDA is used if the build
+    // has it. ChatInferenceService (LLamaSharp, in-process) is kept for reference.
+    builder.Services.AddSingleton<IChatInferenceService, LlamaServerInferenceService>();
 builder.Services.AddSingleton<ChatCompletionService>();
 builder.Services.AddSingleton<ISpeechToTextService, SpeechToTextService>();
 builder.Services.AddSingleton<ITextToSpeechService, TextToSpeechService>();

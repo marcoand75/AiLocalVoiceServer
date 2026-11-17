@@ -12,7 +12,11 @@
 
   <ItemGroup>
     <PackageReference Include="LLamaSharp" Version="0.30.0" />
-    <PackageReference Include="LLamaSharp.Backend.Cpu" Version="0.30.0" />
+    <!-- Only the CUDA 12 backend: with both the CPU and the CUDA package the native
+         library that wins is decided by the order of the initializers, and the CPU one
+         was winning (every layer on the processor, GpuLayerCount ignored). The CUDA
+         package is self-contained and falls back to the processor when the GPU is not
+         there. -->
     <PackageReference Include="LLamaSharp.Backend.Cuda12" Version="0.30.0" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="9.0.0" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.0" />

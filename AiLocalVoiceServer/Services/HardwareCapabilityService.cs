@@ -54,9 +54,13 @@ public class HardwareCapabilityService : IHardwareCapabilityService
 
         var telemetry = new HardwareTelemetry
         {
-            LlmMode = _cudaAvailable ? "CUDA" : "CPU",
-            SttMode = _cudaAvailable ? "CUDA" : "CPU",
-            TtsMode = "CPU",
+        LlmMode = _cudaAvailable ? "CUDA" : "CPU",
+        // The STT is pinned to the processor in appsettings (Models:Stt:Provider = cpu):
+        // the telemetry must say what is really used, not what the GPU could do.
+        SttMode = (_config["Models:Stt:Provider"] ?? "").Equals("cpu", StringComparison.OrdinalIgnoreCase)
+                      ? "CPU"
+                      : (_cudaAvailable ? "CUDA" : "CPU"),
+        TtsMode = "CPU",
             GpuAvailable = _cudaAvailable,
             GpuName = _gpuName,
             VramTotalMb = _vramTotalMb,

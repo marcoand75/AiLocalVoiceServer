@@ -56,6 +56,33 @@ Download consigliati (sceglierne uno, la dimensione dipende dalla RAM/VRAM):
 
 Nota: se il nome del file scaricato differisce, rinominalo o aggiorna `Models:Llm:FileName`.
 
+#### Motore: `llama-server.exe` (cartella `llamacpp/`)
+
+Il LLM **non** gira nel processo: il server avvia `llama-server.exe` (llama.cpp) e gli parla in
+HTTP. La build sta nella cartella **`llamacpp/`** accanto alla cartella del progetto, così è
+**indipendente**: puoi aggiornare llama.cpp senza toccare l'applicazione.
+
+```
+llamacpp/
+  llama-server.exe      (o llama.cpp buildato: llama-bXXXX-bin-win-cuda-x64)
+  llama.dll  ggml.dll  ggml-base.dll  ggml-cuda.dll
+  cudart64_12.dll  cublas64_12.dll  cublasLt64_12.dll   (se la build è dinamica)
+```
+
+Avvio (argomenti in `appsettings.json` → `Models:Llm`):
+
+```
+llama-server.exe -m <modello.gguf> -ngl 99 -c 4096 -t 4 --host 127.0.0.1 --port <libera> --no-webui
+```
+
+- `-ngl 99` = **tutti i layer sulla GPU** (`GpuLayerCount`); con `0` il modello resta sulla CPU;
+- il server aspetta `/health` prima di dichiarare il LLM pronto (fino a 240 s);
+- se la cartella `llamacpp/` manca, il LLM non viene caricato (gli altri motori restano attivi);
+- il percorso è configurabile: `Models:Llm:NativeLibDir`.
+
+**Per la GPU (NVIDIA)**: la build deve essere quella CUDA (default su Windows: `llama-bXXXX-bin-win-cuda-x64`),
+non quella CPU. Con `nvidia-smi` si vede la VRAM occupata da `llama-server.exe`.
+
 ### 2. STT — Parakeet TDT (INT8, 25 lingue europee)
 
 | Campo | Valore |
