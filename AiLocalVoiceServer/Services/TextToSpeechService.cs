@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text;
 using AiLocalVoiceServer.Models;
 using ElBruno.QwenTTS.Models;
+using Microsoft.Data.Sqlite;
 using ElBruno.QwenTTS.Pipeline;
 using ElBruno.QwenTTS.VoiceCloning.Pipeline;
 using Microsoft.ML.OnnxRuntime;
@@ -48,11 +49,34 @@ public class TextToSpeechService : ITextToSpeechService
     private string _qwenDevice = "cuda";
     private string _qwenSpeaker = "ryan";
     private string _qwenReferencesDir = "";
+    private string _qwenVocoderDevice = "cpu";
     private int _qwenCudaDeviceId;
     private List<TtsVoiceInfo> _qwenVoices = new();
     private readonly Dictionary<string, float[]> _qwenEmbeddings = new(StringComparer.OrdinalIgnoreCase);
 
     public Task<bool> IsLoaded => Task.FromResult(_tts != null || _qwenTts != null || _qwenClone != null);
+
+    /// <summary>
+    /// The Qwen3-TTS voices, for the settings page: the nine presets of the model and the
+    /// cloned ones found in the reference folder (one per WAV). It does not need the model
+    /// to be loaded: the presets come from the enumeration, the cloned ones from the disk.
+    /// </summary>
+    public QwenVoicesInfo GetQwenVoices()
+    {
+        var referencesDir = ResolveQwenReferencesDir(_config["Models:Tts:Qwen:ReferencesDir"]);
+
+        var presets = _qwenTts?.Speakers is { Count: > 0 } loaded
+            ? loaded.ToList()
+            : Enum.GetValues<QwenVoicePreset>().Select(preset => preset.ToSpeakerName()).ToList();
+
+        return new QwenVoicesInfo
+        {
+            ReferencesDir = referencesDir,
+            Presets = presets,
+            Cloned = ListQwenCloned(),
+            CloneLoaded = _qwenClone != null,
+        };
+    }
 
     public TtsInfo GetInfo()
     {
@@ -256,6 +280,7 @@ public class TextToSpeechService : ITextToSpeechService
         _qwenSpeaker = string.IsNullOrWhiteSpace(section["Speaker"]) ? "ryan" : section["Speaker"]!.Trim();
         _qwenCudaDeviceId = int.TryParse(_config["Hardware:CudaDeviceId"], out var cudaId) ? cudaId : 0;
         _qwenReferencesDir = ResolveQwenReferencesDir(section["ReferencesDir"]);
+        _qwenVocoderDevice = string.Equals(section["VocoderDevice"], "cuda", StringComparison.OrdinalIgnoreCase) ? "cuda" : "cpu";
 
         var mode = (section["Mode"] ?? "presets").Trim().ToLowerInvariant();
         if (mode is not ("presets" or "clone" or "both")) mode = "presets";
@@ -347,8 +372,8 @@ public class TextToSpeechService : ITextToSpeechService
         {
             try
             {
-                var pipeline = new TtsPipeline(modelDir, CreateQwenCudaOptions, null, variant, 1);
-                _logger.LogInformation("Qwen3-TTS on CUDA (device {Device})", _qwenCudaDeviceId);
+                var pipeline = new TtsPipeline(modelDir, CreateQwenCudaOptions, CreateQwenVocoderOptions, variant, 1);
+                _logger.LogInformation("Qwen3-TTS on CUDA (device {Device}, vocoder {Vocoder})", _qwenCudaDeviceId, _qwenVocoderDevice);
                 return pipeline;
             }
             catch (Exception ex)
@@ -425,6 +450,10 @@ public class TextToSpeechService : ITextToSpeechService
     /// </summary>
     private string ResolveQwenReferencesDir(string? configured)
     {
+        // Cached: the settings page asks for the voice list often, and the fallback
+        // (VoiceBox) must not log a line and rescan the disk on every request.
+        if (!string.IsNullOrWhiteSpace(_qwenReferencesDir)) return _qwenReferencesDir;
+
         var basePath = ModelPaths.ResolveBasePath(_config, _env);
         if (!string.IsNullOrWhiteSpace(configured))
         {
@@ -447,6 +476,17 @@ public class TextToSpeechService : ITextToSpeechService
         return local;
     }
 
+    private Microsoft.ML.OnnxRuntime.SessionOptions CreateQwenVocoderOptions()
+    {
+        // The vocoder is a 2.7 MB model: on the processor it is fast enough and it does
+        // NOT need cuDNN (its Conv nodes would otherwise fail on the CUDA provider when
+        // cudnn64_9.dll is missing). Users who install cuDNN can set
+        // Models:Tts:Qwen:VocoderDevice = "cuda" to keep it on the GPU.
+        // A real (default) SessionOptions is returned even for the CPU: the pipeline
+        // dereferences it, so null would crash the session creation.
+        return _qwenVocoderDevice == "cuda" ? CreateQwenCudaOptions() : new Microsoft.ML.OnnxRuntime.SessionOptions();
+    }
+
     private void BuildQwenVoices()
     {
         var voices = new List<TtsVoiceInfo>();
@@ -457,28 +497,106 @@ public class TextToSpeechService : ITextToSpeechService
                 voices.Add(new TtsVoiceInfo { Id = speaker, Name = speaker, Kind = "preset" });
         }
 
-        if (_qwenClone != null && Directory.Exists(_qwenReferencesDir))
-        {
-            foreach (var file in Directory.GetFiles(_qwenReferencesDir, "*.wav").OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
-            {
-                voices.Add(new TtsVoiceInfo
-                {
-                    Id = "clone:" + Path.GetFileName(file),
-                    Name = Path.GetFileNameWithoutExtension(file),
-                    Kind = "cloned",
-                });
-            }
-        }
+        if (_qwenClone != null)
+            voices.AddRange(ListQwenCloned());
 
         _qwenVoices = voices;
     }
 
+    /// <summary>
+    /// The cloned voices: one per reference WAV, searched recursively (VoiceBox stores them
+    /// in profiles/&lt;id&gt;/&lt;sample&gt;.wav). When the VoiceBox database is readable the friendly
+    /// name of the profile is used instead of the file name.
+    /// </summary>
+    private List<TtsVoiceInfo> ListQwenCloned()
+    {
+        var result = new List<TtsVoiceInfo>();
+        if (string.IsNullOrWhiteSpace(_qwenReferencesDir) || !Directory.Exists(_qwenReferencesDir))
+            return result;
+
+        var profileNames = ReadVoiceBoxProfileNames(_qwenReferencesDir);
+
+        foreach (var file in Directory.GetFiles(_qwenReferencesDir, "*.wav", SearchOption.AllDirectories)
+                     .OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
+        {
+            var relative = Path.GetRelativePath(_qwenReferencesDir, file).Replace('\\', '/');
+            var profileId = Directory.GetParent(file)?.Name ?? string.Empty;
+
+            var name = profileNames != null && profileNames.TryGetValue(profileId, out var profile)
+                       && !string.IsNullOrWhiteSpace(profile.Name)
+                ? profile.Name
+                : Path.GetFileNameWithoutExtension(file);
+
+            result.Add(new TtsVoiceInfo
+            {
+                Id = "clone:" + relative,
+                Name = name,
+                Kind = "cloned",
+            });
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Reads the profile names of VoiceBox (voicebox.db next to the profiles folder) so the
+    /// cloned voices show a real name. Read-only and best effort: any problem (locked file,
+    /// different schema, another app) just means the file names are used.
+    /// </summary>
+    private static Dictionary<string, VoiceBoxProfile>? ReadVoiceBoxProfileNames(string referencesDir)
+    {
+        try
+        {
+            var parent = Directory.GetParent(referencesDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            var dbPath = parent == null ? null : Path.Combine(parent.FullName, "voicebox.db");
+            if (dbPath == null || !File.Exists(dbPath)) return null;
+
+            var map = new Dictionary<string, VoiceBoxProfile>(StringComparer.OrdinalIgnoreCase);
+            using var connection = new SqliteConnection($"Data Source={dbPath};Mode=ReadOnly");
+            connection.Open();
+
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT id, name, language FROM profiles";
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                map[reader.GetString(0)] = new VoiceBoxProfile
+                {
+                    Name = reader.GetString(1),
+                    Language = reader.IsDBNull(2) ? null : reader.GetString(2),
+                };
+            }
+
+            return map.Count > 0 ? map : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private sealed class VoiceBoxProfile
+    {
+        public string Name { get; set; } = string.Empty;
+        public string? Language { get; set; }
+    }
+
+    /// <summary>The reference audio of a cloned voice: the id holds the path relative to the folder.</summary>
     private string ResolveQwenReferencePath(string voiceId)
     {
-        var file = voiceId.StartsWith("clone:", StringComparison.OrdinalIgnoreCase)
+        var relative = voiceId.StartsWith("clone:", StringComparison.OrdinalIgnoreCase)
             ? voiceId["clone:".Length..]
             : voiceId;
-        return Path.Combine(_qwenReferencesDir, file);
+
+        var parts = relative.Replace('\\', '/')
+            .Split('/', StringSplitOptions.RemoveEmptyEntries)
+            .Where(part => part is not ("." or ".."))
+            .ToArray();
+
+        var segments = new string[parts.Length + 1];
+        segments[0] = _qwenReferencesDir;
+        Array.Copy(parts, 0, segments, 1, parts.Length);
+        return Path.Combine(segments);
     }
 
     private (bool Cloned, string Speaker, string ReferencePath) ResolveQwenVoice(string? voice)
@@ -491,29 +609,59 @@ public class TextToSpeechService : ITextToSpeechService
                 v.Kind == "preset" && string.Equals(v.Name, _qwenSpeaker, StringComparison.OrdinalIgnoreCase));
             if (configured != null) return (false, configured.Id, "");
 
+            // The configured default is a cloned voice: without the Base model it cannot be
+            // used, so a real preset is chosen instead of passing an invalid speaker name.
+            if (_qwenSpeaker.StartsWith("clone:", StringComparison.OrdinalIgnoreCase))
+            {
+                var fallback = _qwenVoices.FirstOrDefault(v => v.Kind == "preset")?.Id ?? "ryan";
+                _logger.LogWarning(
+                    "The default Qwen3-TTS voice is cloned but the Base model is not loaded (set Models:Tts:Qwen:Mode to clone or both): the preset '{Fallback}' is used",
+                    fallback);
+                return (false, fallback, "");
+            }
+
             var first = _qwenVoices.FirstOrDefault();
             if (first == null) return (false, _qwenSpeaker, "");
-            return first.Kind == "cloned" ? (true, first.Id, ResolveQwenReferencePath(first.Id)) : (false, first.Id, "");
+            return first.Kind == "cloned" ? ResolveClonedOrFallback(first.Id, first.Name) : (false, first.Id, "");
         }
 
         if (requested.StartsWith("clone:", StringComparison.OrdinalIgnoreCase))
-            return (true, requested, ResolveQwenReferencePath(requested));
+            return ResolveClonedOrFallback(requested, requested);
 
         var match = _qwenVoices.FirstOrDefault(v =>
             string.Equals(v.Name, requested, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(v.Id, requested, StringComparison.OrdinalIgnoreCase));
         if (match != null)
-            return match.Kind == "cloned" ? (true, match.Id, ResolveQwenReferencePath(match.Id)) : (false, match.Id, "");
+            return match.Kind == "cloned"
+                ? ResolveClonedOrFallback(match.Id, match.Name)
+                : (false, match.Id, "");
 
         if (int.TryParse(requested, out var index) && index >= 0 && index < _qwenVoices.Count)
         {
             var voiceInfo = _qwenVoices[index];
             return voiceInfo.Kind == "cloned"
-                ? (true, voiceInfo.Id, ResolveQwenReferencePath(voiceInfo.Id))
+                ? ResolveClonedOrFallback(voiceInfo.Id, voiceInfo.Name)
                 : (false, voiceInfo.Id, "");
         }
 
         return (false, _qwenSpeaker, "");
+    }
+
+    /// <summary>
+    /// A cloned voice needs the Base model: if it is not loaded (mode "presets") the
+    /// request falls back to the configured preset instead of failing the whole sentence.
+    /// </summary>
+    private (bool Cloned, string Speaker, string ReferencePath) ResolveClonedOrFallback(string voiceId, string voiceName)
+    {
+        if (_qwenClone == null)
+        {
+            _logger.LogWarning(
+                "The cloned voice '{Voice}' was requested but the Qwen3-TTS Base model is not loaded (set Models:Tts:Qwen:Mode to clone or both): the preset '{Fallback}' is used",
+                voiceName, _qwenSpeaker);
+            return (false, _qwenSpeaker, "");
+        }
+
+        return (true, voiceId, ResolveQwenReferencePath(voiceId));
     }
 
     /// <summary>The language of the API (it, en, …) becomes the name Qwen3-TTS expects.</summary>

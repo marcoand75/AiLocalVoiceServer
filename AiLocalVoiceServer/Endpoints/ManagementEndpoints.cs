@@ -54,7 +54,10 @@ public static class ManagementEndpoints
                 || beforeEngines.SttThreads != afterEngines.SttThreads;
             var ttsChanged = deviceChanged
                 || beforeEngines.TtsProvider != afterEngines.TtsProvider
-                || beforeEngines.TtsThreads != afterEngines.TtsThreads;
+                || beforeEngines.TtsThreads != afterEngines.TtsThreads
+                || beforeEngines.Qwen?.Mode != afterEngines.Qwen?.Mode
+                || beforeEngines.Qwen?.Variant != afterEngines.Qwen?.Variant
+                || beforeEngines.Qwen?.Device != afterEngines.Qwen?.Device;
 
             var reloaded = new List<string>();
             try
@@ -257,6 +260,10 @@ public static class ManagementEndpoints
 
         // What the TTS engine can do: the web page builds the voice list from it.
         group.MapGet("/tts/info", (ITextToSpeechService tts) => Results.Ok(tts.GetInfo()));
+
+        // The Qwen3-TTS voices: the nine presets plus the cloned ones (reference WAV).
+        // Independent of the loaded engine, so the settings always show the custom voices.
+        group.MapGet("/tts/qwen/voices", (ITextToSpeechService tts) => Results.Ok(tts.GetQwenVoices()));
 
         group.MapGet("/config", (IConfiguration cfg, IAppSettingsStore settings) =>
         {

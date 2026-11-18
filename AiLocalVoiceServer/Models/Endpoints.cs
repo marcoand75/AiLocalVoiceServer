@@ -215,3 +215,27 @@ public class TtsVoiceInfo
     [JsonPropertyName("kind")]
     public string Kind { get; set; } = "preset";
 }
+
+/// <summary>
+/// The voices of Qwen3-TTS: the nine presets and the cloned ones found in the reference
+/// folder. It is independent of the loaded engine, so the settings page can list the custom
+/// voices even before the model is downloaded or when another TTS engine is active.
+/// </summary>
+public class QwenVoicesInfo
+{
+    /// <summary>The folder the cloned voices are read from.</summary>
+    [JsonPropertyName("referencesDir")]
+    public string ReferencesDir { get; set; } = string.Empty;
+
+    /// <summary>The preset voices of the model.</summary>
+    [JsonPropertyName("presets")]
+    public List<string> Presets { get; set; } = new();
+
+    /// <summary>The cloned voices (one per reference WAV).</summary>
+    [JsonPropertyName("cloned")]
+    public List<TtsVoiceInfo> Cloned { get; set; } = new();
+
+    /// <summary>True when the Base model is loaded and the cloned voices can be used.</summary>
+    [JsonPropertyName("cloneLoaded")]
+    public bool CloneLoaded { get; set; }
+}

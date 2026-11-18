@@ -195,6 +195,7 @@ Motore alternativo a Supertonic: **10 lingue incluso l'italiano**, 9 voci preimp
 | Modalità | `Models:Tts:Qwen:Mode` | `presets` (9 voci) / `clone` (audio di riferimento) / `both` |
 | Modello | `Models:Tts:Qwen:Variant` | `0.6b` (~5,5 GB) / `1.7b` (~10 GB, richiede più VRAM) |
 | Esecuzione | `Models:Tts:Qwen:Device` | `cuda` / `cpu` |
+| Vocoder | `Models:Tts:Qwen:VocoderDevice` | `cpu` (default) / `cuda` (richiede cuDNN) |
 | Voce predefinita | `Models:Tts:Qwen:Speaker` | es. `ryan` (una delle 9) |
 | Cartella modelli | `Models:Tts:Qwen:ModelDir` | vuoto = cartella condivisa in `%LOCALAPPDATA%\ElBruno\QwenTTS` |
 | Audio di riferimento | `Models:Tts:Qwen:ReferencesDir` | vuoto = `models/tts/qwen/references`, poi i profili di VoiceBox |
@@ -215,6 +216,11 @@ Motore alternativo a Supertonic: **10 lingue incluso l'italiano**, 9 voci preimp
   3–20 s). Il server calcola l'embedding del parlato una volta per voce e lo riusa.
 - **VRAM**: il 0.6B fp32 occupa circa 5 GB. Se il LLM usa molti livelli GPU, conviene
   `Models:Tts:Qwen:Device = "cpu"` oppure ridurre `Models:Llm:GpuLayerCount`.
+- **Prestazioni misurate** (RTX 4060 Laptop, 0.6B): circa **7,5 s** per 5,8 s di audio
+  (0,76× reale) con `Device = "cuda"`; circa **110 s** (0,05×) con `Device = "cpu"`.
+  Il vocoder (2,7 MB) resta di default sul processore: gira comunque veloce e **non richiede
+  cuDNN** (i suoi nodi Conv fallirebbero sul provider CUDA senza `cudnn64_9.dll`). Chi
+  installa cuDNN può spostarlo sulla GPU con `VocoderDevice = "cuda"`.
 - **API**: `voice` accetta il nome di una voce preimpostata, un id numerico oppure
   `clone:nomefile.wav`; `language` accetta `it`, `en`, `fr`, `es`, `de`, `pt`, `ja`, `ko`,
   `ru`, `zh`. Il formato di uscita resta WAV 24 kHz / 16 bit / mono.

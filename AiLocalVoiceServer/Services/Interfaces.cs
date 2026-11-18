@@ -47,6 +47,13 @@ public interface ITextToSpeechService : IAsyncDisposable
     Task<byte[]> SynthesizeToWavAsync(string text, string? voice = null, string? language = null, float speed = 1.0f, CancellationToken ct = default);
     /// <summary>The engine, its native rate and its voices (the web page reads them).</summary>
     TtsInfo GetInfo();
+
+    /// <summary>
+    /// The Qwen3-TTS voices: the nine presets and the cloned ones found in the reference
+    /// folder. Independent of the loaded engine, so the settings can list the custom voices
+    /// even when Qwen is not the active engine or its model is not downloaded.
+    /// </summary>
+    QwenVoicesInfo GetQwenVoices();
 }
 
 public interface IAudioConverterService

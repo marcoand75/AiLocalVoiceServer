@@ -906,7 +906,7 @@
             <div class="field">
               <label for="sQwenRefsDir">Cartella degli audio di riferimento (voci clonate)</label>
               <input type="text" id="sQwenRefsDir" spellcheck="false" placeholder="models/tts/qwen/references" />
-              <span class="hint">Lasciare vuoto per usare <code>models/tts/qwen/references</code> e, se assente, i profili di VoiceBox.</span>
+              <span class="hint">Lasciare vuoto per usare <code>models/tts/qwen/references</code> e, se assente, i profili di VoiceBox. Le voci clonate possono essere scelte come predefinita solo con modalità <code>clone</code> o <code>both</code> (modello Base, ~5,5 GB).</span>
             </div>
             <p class="hint" style="margin-top:11px;">Il download dei modelli (~5,5 GB) avviene al primo avvio se <code>Models:Tts:Qwen:AutoDownload</code> è <code>true</code> in <code>appsettings.json</code>; i progressi compaiono nella console.</p>
           </div>
@@ -1201,6 +1201,7 @@ function setView(name) {
   $("content").scrollTop = 0;
 
   if (name === "settings" && !state.settingsDirty) fillSettingsForm();
+  if (name === "settings") loadQwenVoices();
   if (name === "playground") loadTtsInfo();
 }
 
@@ -1367,19 +1368,7 @@ async function loadTtsInfo() {
     fillVoices($("sVoice"), info);
     fillVoices($("ttsVoice"), info);
 
-    // The Qwen preset voices, for the "default voice" setting.
-    const qwenPresets = (info.voices || []).filter(v => v.kind !== "cloned");
-    const qwenSpeaker = $("sQwenSpeaker");
-    if (qwenSpeaker) {
-      const keep = state.settings?.engines?.qwen?.speaker || "ryan";
-      qwenSpeaker.innerHTML = "";
-      for (const voice of qwenPresets) {
-        const option = new Option(voice.name, voice.id);
-        if (voice.id === keep) option.selected = true;
-        qwenSpeaker.appendChild(option);
-      }
-      if (qwenPresets.length === 0) qwenSpeaker.appendChild(new Option(keep, keep));
-    }
+    await loadQwenVoices();
 
     const languages = Array.isArray(info.languages) && info.languages.length
       ? info.languages
@@ -1391,6 +1380,39 @@ async function loadTtsInfo() {
       `Motore ${info.engine || "nessuno"} · ${info.sampleRate ?? "?"} Hz → ${info.outputSampleRate ?? "?"} Hz · ${speakers} voci · ${info.loaded ? "caricato" : "non caricato"}`;
   } catch (error) {
     $("ttsInfo").textContent = "Motore TTS non raggiungibile: " + error.message;
+  }
+}
+
+// The Qwen3-TTS voices for the "default voice" setting: the nine presets and the custom
+// (cloned) ones found in the reference folder. The endpoint is independent of the loaded
+// engine, so the custom voices are listed even when Qwen is not the active engine.
+async function loadQwenVoices() {
+  const select = $("sQwenSpeaker");
+  if (!select) return;
+  try {
+    const data = await api("/api/tts/qwen/voices");
+    const keep = select.value || state.settings?.engines?.qwen?.speaker || "ryan";
+    select.innerHTML = "";
+
+    const presets = document.createElement("optgroup");
+    presets.label = "Voci preimpostate";
+    for (const name of data.presets || []) presets.appendChild(new Option(name, name));
+    if (presets.children.length > 0) select.appendChild(presets);
+
+    const cloned = data.cloned || [];
+    if (cloned.length > 0) {
+      const group = document.createElement("optgroup");
+      group.label = data.cloneLoaded
+        ? "Voci personalizzate (clonate)"
+        : "Voci personalizzate (richiede modalità clone o both)";
+      for (const voice of cloned) group.appendChild(new Option(voice.name, voice.id));
+      select.appendChild(group);
+    }
+
+    if ([...select.options].some(o => o.value === keep)) select.value = keep;
+    else if (select.options.length > 0) select.selectedIndex = 0;
+  } catch (error) {
+    // The endpoint is optional: the card still shows the configured value.
   }
 }
 
@@ -2036,6 +2058,16 @@ function bindStaticEvents() {
   });
 
   $("llmModelApply").addEventListener("click", (event) => applyLlmModel(event.currentTarget));
+
+  // Choosing a cloned voice as the default only works with the Base model: switch the
+  // mode automatically, so the choice is honoured instead of silently falling back.
+  $("sQwenSpeaker").addEventListener("change", () => {
+    const value = $("sQwenSpeaker").value || "";
+    if (value.startsWith("clone:") && $("sQwenMode").value === "presets") {
+      $("sQwenMode").value = "both";
+      $("settingsMsg").textContent = "modalità impostata su «entrambe» per usare la voce clonata";
+    }
+  });
 
   document.querySelectorAll("#pgTabs .tab-pill").forEach(tab => {
     tab.addEventListener("click", () => {
