@@ -11,6 +11,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="ElBruno.QwenTTS" Version="1.11.0" />
+    <PackageReference Include="ElBruno.QwenTTS.VoiceCloning" Version="1.11.0" />
     <PackageReference Include="LLamaSharp" Version="0.30.0" />
     <!-- Only the CUDA 12 backend: with both the CPU and the CUDA package the native
          library that wins is decided by the order of the initializers, and the CPU one

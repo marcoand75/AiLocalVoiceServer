@@ -5,9 +5,11 @@ Server AI multimodale **100% self-hosted**, interamente in C#/.NET (nessuna dipe
 - **OpenAI-compatible** su `/v1/*` (chat, transcrizioni, speech)
 - **Voicebox-compatible** su `/profiles`, `/generate`, `/transcribe`, `/health`
 
-Componenti: LLM via `LLamaSharp` (GGUF), STT via `sherpa-onnx` con **Parakeet** (non Whisper), TTS via `Kokoro` (CPU, phonemizer espeak) , audio via `NAudio` (PCM 16 kHz/16-bit/mono + chunking VAD Silero), persistenza profili/storico via SQLite. Documentazione API completa in [`API.md`](API.md).
+Componenti: LLM via `LLamaSharp` (GGUF), STT via `sherpa-onnx` con **Parakeet** (non Whisper), TTS via **Supertonic** / `Kokoro` (sherpa-onnx, CPU) oppure **Qwen3-TTS** (ONNX, anche su GPU, 10 lingue incl. l'italiano e voci clonate), audio via `NAudio` (PCM 16 kHz/16-bit/mono + chunking VAD Silero), persistenza profili/storico via SQLite. Documentazione API completa in [`API.md`](API.md).
 
 > ⚠️ La libreria `org.k2fsa.sherpa.onnx` è fissata a **1.13.8**: da sherpa-onnx 2.0 il phonemizer espeak (`--kokoro-data-dir`) è stato rimosso e `kokoro-en-v0_19` non ha un lexicon ufficiale — con 2.x la sintesi Kokoro produrrebbe zero audio. L'API C# usata nel codice è identica nelle due versioni.
+
+> 🎙️ **Qwen3-TTS senza Python**: i pesi Qwen3-TTS (Apache 2.0) sono eseguiti in-process via ONNX Runtime (`ElBruno.QwenTTS`). Nessun interprete Python, nessun servizio esterno: `Models:Tts:Provider = "qwen"`. Vedi [§ Qwen3-TTS](#qwen3-tts-onnx-senza-python).
 
 ---
 
@@ -136,7 +138,7 @@ tar -xjf parakeet.tar.bz2 -C models\stt
 | Sezione | Chiave | Valore |
 |---|---|---|
 | STT | `Models:Stt:Parakeet:Provider` | `cuda` (default se la GPU c'è) / `cpu` |
-| TTS | `Models:Tts:Provider` | `cpu` (default) / `cuda` |
+| TTS | `Models:Tts:Provider` | `cpu` / `cuda` (Supertonic) / `qwen` (Qwen3-TTS) |
 
 - **STT su GPU**: funziona (`Parakeet STT loaded: provider=cuda`).
 - **TTS su GPU**: l'encoder di Supertonic usa una ConvNeXt depthwise che richiede **cuDNN**.
@@ -144,6 +146,7 @@ tar -xjf parakeet.tar.bz2 -C models\stt
   risposta di 11 s (`Supertonic TTS loaded: ... provider=cuda`). Il server **verifica il
   motore alla partenza** (una sintesi di prova): se la GPU non funziona riparte da solo sulla
   CPU e lo scrive nel log (`The TTS on the GPU does not work (...): the processor is used`).
+- **Qwen3-TTS**: vedi sotto, è un motore diverso (ONNX Runtime, non sherpa-onnx) e non richiede cuDNN per il vocoder.
 
 **Installare cuDNN senza Python.** Il wheel su PyPI è un archivio: si scarica e si
 estraggono le DLL, senza pip.
@@ -179,6 +182,42 @@ tar -xjf kokoro.tar.bz2 -C models\tts
 ⚠️ **Non** scaricare i pesi originali da https://huggingface.co/hexgrad/Kokoro-82M: il file `kokoro-v1_0.pth` è PyTorch e non è leggibile da sherpa-onnx. Serve l'archivio pre-esportato ONNX di k2-fsa (link sopra), che include anche `espeak-ng-data` per la fonetizzazione.
 
 Nota: se non è presente alcuna voce TTS, gli endpoint speech rispondono con **503** esplicito; chat e STT restano operativi. Le voci si selezionano via `voice` (`0` = af, `1` = af_bella, `2` = af_nicole, … `10` = bm_lewis).
+
+### 3b. Qwen3-TTS (ONNX, senza Python)
+
+Motore alternativo a Supertonic: **10 lingue incluso l'italiano**, 9 voci preimpostate e
+**clonazione di una voce da ~3 s di audio**. È eseguito in-process da ONNX Runtime
+(`ElBruno.QwenTTS`, MIT) sui pesi ufficiali Qwen3-TTS (Apache 2.0): nessun Python.
+
+| Sezione | Chiave | Valore |
+|---|---|---|
+| Motore | `Models:Tts:Provider` | `qwen` |
+| Modalità | `Models:Tts:Qwen:Mode` | `presets` (9 voci) / `clone` (audio di riferimento) / `both` |
+| Modello | `Models:Tts:Qwen:Variant` | `0.6b` (~5,5 GB) / `1.7b` (~10 GB, richiede più VRAM) |
+| Esecuzione | `Models:Tts:Qwen:Device` | `cuda` / `cpu` |
+| Voce predefinita | `Models:Tts:Qwen:Speaker` | es. `ryan` (una delle 9) |
+| Cartella modelli | `Models:Tts:Qwen:ModelDir` | vuoto = cartella condivisa in `%LOCALAPPDATA%\ElBruno\QwenTTS` |
+| Audio di riferimento | `Models:Tts:Qwen:ReferencesDir` | vuoto = `models/tts/qwen/references`, poi i profili di VoiceBox |
+| Download | `Models:Tts:Qwen:AutoDownload` | `true` = scarica i modelli al primo avvio (~5,5 GB) |
+
+```jsonc
+"Tts": {
+  "Provider": "qwen",
+  "Qwen": { "Mode": "both", "Variant": "0.6b", "Device": "cuda", "Speaker": "ryan", "AutoDownload": true }
+}
+```
+
+- **Prima esecuzione**: con `AutoDownload: true` i modelli vengono scaricati una sola volta
+  (circa 5,5 GB per variante); i progressi compaiono nella console del server. A macchina
+  offline si precompilano nella cartella `ModelDir`.
+- **Voci**: le 9 voci preimpostate sono selezionabili per nome (`ryan`, `seth`, …); in modalità
+  `clone` ogni file `.wav` nella cartella dei riferimenti diventa una voce (mono 24 kHz,
+  3–20 s). Il server calcola l'embedding del parlato una volta per voce e lo riusa.
+- **VRAM**: il 0.6B fp32 occupa circa 5 GB. Se il LLM usa molti livelli GPU, conviene
+  `Models:Tts:Qwen:Device = "cpu"` oppure ridurre `Models:Llm:GpuLayerCount`.
+- **API**: `voice` accetta il nome di una voce preimpostata, un id numerico oppure
+  `clone:nomefile.wav`; `language` accetta `it`, `en`, `fr`, `es`, `de`, `pt`, `ja`, `ko`,
+  `ru`, `zh`. Il formato di uscita resta WAV 24 kHz / 16 bit / mono.
 
 ---
 

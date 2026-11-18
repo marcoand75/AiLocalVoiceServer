@@ -39,6 +39,26 @@ public sealed class AppEngineSettings
     public int? SttThreads { get; set; }
     public string? TtsProvider { get; set; }
     public int? TtsThreads { get; set; }
+
+    /// <summary>The Qwen3-TTS engine (used when TtsProvider is "qwen").</summary>
+    public QwenTtsSettings? Qwen { get; set; }
+}
+
+/// <summary>The Qwen3-TTS engine: ONNX, no Python, Italian included.</summary>
+public sealed class QwenTtsSettings
+{
+    /// <summary>presets (9 built-in voices), clone (reference audio) or both.</summary>
+    public string? Mode { get; set; }
+    /// <summary>0.6b (about 5.5 GB) or 1.7b (about 10 GB).</summary>
+    public string? Variant { get; set; }
+    /// <summary>cuda or cpu.</summary>
+    public string? Device { get; set; }
+    /// <summary>The preset voice used when the client does not choose one.</summary>
+    public string? Speaker { get; set; }
+    /// <summary>Where the model files are (empty: the shared LocalAppData folder).</summary>
+    public string? ModelDir { get; set; }
+    /// <summary>The reference audio of the cloned voices (empty: models/tts/qwen/references, then VoiceBox).</summary>
+    public string? ReferencesDir { get; set; }
 }
 
 public sealed class LlmEngineSettings

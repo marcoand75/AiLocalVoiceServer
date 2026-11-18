@@ -184,6 +184,10 @@ public class TtsInfo
     [JsonPropertyName("speakers")]
     public int Speakers { get; set; } = 1;
 
+    /// <summary>The voices by name (Qwen3-TTS: nine presets plus the cloned ones).</summary>
+    [JsonPropertyName("voices")]
+    public List<TtsVoiceInfo> Voices { get; set; } = new();
+
     /// <summary>The languages the engine can speak.</summary>
     [JsonPropertyName("languages")]
     public List<string> Languages { get; set; } = new();
@@ -194,4 +198,20 @@ public class TtsInfo
 
     [JsonPropertyName("loaded")]
     public bool Loaded { get; set; }
+}
+
+/// <summary>One voice of the engine: a preset of the model or a cloned one.</summary>
+public class TtsVoiceInfo
+{
+    /// <summary>What the API and the dashboard send back: the speaker name or "clone:file.wav".</summary>
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = string.Empty;
+
+    /// <summary>The name to show.</summary>
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>preset (built in the model) or cloned (reference audio).</summary>
+    [JsonPropertyName("kind")]
+    public string Kind { get; set; } = "preset";
 }

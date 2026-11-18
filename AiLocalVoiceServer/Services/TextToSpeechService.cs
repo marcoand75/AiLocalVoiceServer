@@ -3,6 +3,10 @@ using System.Speech.Synthesis;
 using System.Globalization;
 using System.Text;
 using AiLocalVoiceServer.Models;
+using ElBruno.QwenTTS.Models;
+using ElBruno.QwenTTS.Pipeline;
+using ElBruno.QwenTTS.VoiceCloning.Pipeline;
+using Microsoft.ML.OnnxRuntime;
 using NAudio.Wave;
 using SherpaOnnx;
 
@@ -35,18 +39,47 @@ public class TextToSpeechService : ITextToSpeechService
     private int TtsSteps = 8;  // the flow-matching steps of Supertonic (Models:Tts:Supertonic:NumSteps)
     private bool _disposed;
 
-    public Task<bool> IsLoaded => Task.FromResult(_tts != null);
+    // ---- Qwen3-TTS (ONNX, no Python): TtsPipeline for the 9 preset voices,
+    // ---- VoiceClonePipeline for the cloned ones (reference audio).
+    private TtsPipeline? _qwenTts;
+    private VoiceClonePipeline? _qwenClone;
+    private bool _isQwen;
+    private string _qwenVariant = "0.6b";
+    private string _qwenDevice = "cuda";
+    private string _qwenSpeaker = "ryan";
+    private string _qwenReferencesDir = "";
+    private int _qwenCudaDeviceId;
+    private List<TtsVoiceInfo> _qwenVoices = new();
+    private readonly Dictionary<string, float[]> _qwenEmbeddings = new(StringComparer.OrdinalIgnoreCase);
+
+    public Task<bool> IsLoaded => Task.FromResult(_tts != null || _qwenTts != null || _qwenClone != null);
 
     public TtsInfo GetInfo()
     {
         lock (_lock)
         {
+            if (_isQwen)
+            {
+                return new TtsInfo
+                {
+                    Engine = "qwen3-tts",
+                    SampleRate = 24000,
+                    OutputSampleRate = OutputSampleRate,
+                    Speakers = _qwenVoices.Count,
+                    Voices = _qwenVoices,
+                    Languages = new List<string> { "it", "en", "fr", "es", "de", "pt", "ja", "ko", "ru", "zh" },
+                    Provider = _provider,
+                    Loaded = _qwenTts != null || _qwenClone != null,
+                };
+            }
+
             return new TtsInfo
             {
                 Engine = _tts == null ? "none" : (_isSupertonic ? "supertonic" : "kokoro"),
                 SampleRate = _sampleRate,
                 OutputSampleRate = OutputSampleRate,
                 Speakers = _numSpeakers,
+                Voices = new List<TtsVoiceInfo>(),
                 Languages = _isSupertonic
                     ? new List<string> { "en", "it", "fr", "es", "de" }
                     : new List<string> { "en" },
@@ -67,10 +100,17 @@ public class TextToSpeechService : ITextToSpeechService
 
     public Task LoadAsync(CancellationToken ct = default)
     {
-        if (_tts != null) return Task.CompletedTask;
+        if (_tts != null || _isQwen) return Task.CompletedTask;
 
         var basePath = ModelPaths.ResolveBasePath(_config, _env);
         var tts = _config.GetSection("Models:Tts");
+
+        // 0. Qwen3-TTS (ONNX, no Python): chosen with Models:Tts:Provider = "qwen".
+        var requestedProvider = _config["Models:Tts:Provider"]?.Trim().ToLowerInvariant() ?? "";
+        if (requestedProvider == "qwen")
+            return LoadQwenAsync(ct);
+
+        _isQwen = false;
 
         // 1. Try Supertonic (multilingual, incl. Italian)
         var sup = tts.GetSection("Supertonic");
@@ -197,6 +237,361 @@ public class TextToSpeechService : ITextToSpeechService
         return Task.CompletedTask;
     }
 
+    // ------------------------------------------------------------------ Qwen3-TTS
+
+    /// <summary>
+    /// Qwen3-TTS runs on ONNX Runtime (no Python): the 9 preset voices use the CustomVoice
+    /// model, the cloned ones the Base model with a reference audio. The models are the same
+    /// ones published by the Qwen team, exported to ONNX (about 5.5 GB per variant).
+    /// </summary>
+    private async Task LoadQwenAsync(CancellationToken ct)
+    {
+        var section = _config.GetSection("Models:Tts:Qwen");
+        _qwenVariant = (section["Variant"] ?? "0.6b").Trim().ToLowerInvariant() switch
+        {
+            "1.7b" or "17b" => "1.7b",
+            _ => "0.6b",
+        };
+        _qwenDevice = string.Equals(section["Device"], "cpu", StringComparison.OrdinalIgnoreCase) ? "cpu" : "cuda";
+        _qwenSpeaker = string.IsNullOrWhiteSpace(section["Speaker"]) ? "ryan" : section["Speaker"]!.Trim();
+        _qwenCudaDeviceId = int.TryParse(_config["Hardware:CudaDeviceId"], out var cudaId) ? cudaId : 0;
+        _qwenReferencesDir = ResolveQwenReferencesDir(section["ReferencesDir"]);
+
+        var mode = (section["Mode"] ?? "presets").Trim().ToLowerInvariant();
+        if (mode is not ("presets" or "clone" or "both")) mode = "presets";
+        var autoDownload = string.Equals(section["AutoDownload"], "true", StringComparison.OrdinalIgnoreCase);
+
+        var variant = _qwenVariant == "1.7b" ? QwenModelVariant.Qwen17B : QwenModelVariant.Qwen06B;
+        var configuredDir = section["ModelDir"];
+        var modelDir = string.IsNullOrWhiteSpace(configuredDir) ? null : configuredDir.Trim();
+
+        try
+        {
+            if (mode is "presets" or "both")
+            {
+                var (dir, repo) = ModelDownloader.ResolveForVariant(variant, modelDir, null);
+                if (!ModelDownloader.IsModelDownloaded(dir, variant))
+                {
+                    if (autoDownload)
+                    {
+                        _logger.LogInformation("Qwen3-TTS: models not found, download started in {Dir} (~5.5 GB)", dir);
+                        await ModelDownloader.DownloadModelAsync(dir, repo,
+                            new Progress<ModelDownloadProgress>(p => _logger.LogInformation("Qwen TTS: {Message}", p.Message)), ct, variant);
+                    }
+                    else
+                    {
+                        _logger.LogError(
+                            "Qwen3-TTS: models not found in {Dir}. Set Models:Tts:Qwen:AutoDownload=true to download them (~5.5 GB), or copy them there manually.",
+                            dir);
+                    }
+                }
+
+                if (ModelDownloader.IsModelDownloaded(dir, variant))
+                {
+                    _qwenTts = CreateQwenTts(dir, variant);
+                    if (_qwenTts != null)
+                        _logger.LogInformation("Qwen3-TTS ({Variant}) loaded: {Count} preset voices", _qwenVariant, _qwenTts.Speakers.Count);
+                }
+            }
+
+            if (mode is "clone" or "both")
+            {
+                var dir = string.IsNullOrWhiteSpace(modelDir) ? VoiceCloningDownloader.DefaultModelDir : modelDir!;
+                if (!VoiceCloningDownloader.IsModelDownloaded(dir))
+                {
+                    if (autoDownload)
+                    {
+                        _logger.LogInformation("Qwen3-TTS Base: models not found, download started in {Dir} (~5.5 GB)", dir);
+                        await VoiceCloningDownloader.DownloadModelAsync(dir, VoiceCloningDownloader.DefaultRepoId,
+                            new Progress<ModelDownloadProgress>(p => _logger.LogInformation("Qwen TTS base: {Message}", p.Message)), ct);
+                    }
+                    else
+                    {
+                        _logger.LogError(
+                            "Qwen3-TTS Base (voice cloning): models not found in {Dir}. Set Models:Tts:Qwen:AutoDownload=true or copy them there manually.",
+                            dir);
+                    }
+                }
+
+                if (VoiceCloningDownloader.IsModelDownloaded(dir))
+                {
+                    _qwenClone = CreateQwenClone(dir);
+                    if (_qwenClone != null)
+                        _logger.LogInformation("Qwen3-TTS voice cloning ready: references in {Dir}", _qwenReferencesDir);
+                }
+            }
+
+            _isQwen = _qwenTts != null || _qwenClone != null;
+            if (_isQwen)
+            {
+                _provider = _qwenDevice;
+                BuildQwenVoices();
+            }
+            else
+            {
+                _logger.LogWarning("Qwen3-TTS was selected but no model could be loaded");
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Qwen3-TTS initialization failed: {Message}", ex.Message);
+            _qwenTts = null;
+            _qwenClone = null;
+            _isQwen = false;
+        }
+    }
+
+    private TtsPipeline? CreateQwenTts(string modelDir, QwenModelVariant variant)
+    {
+        if (_qwenDevice == "cuda")
+        {
+            try
+            {
+                var pipeline = new TtsPipeline(modelDir, CreateQwenCudaOptions, null, variant, 1);
+                _logger.LogInformation("Qwen3-TTS on CUDA (device {Device})", _qwenCudaDeviceId);
+                return pipeline;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Qwen3-TTS on CUDA does not work ({Message}): the processor is used", ex.Message);
+                _qwenDevice = "cpu";
+            }
+        }
+
+        try
+        {
+            var pipeline = new TtsPipeline(modelDir, null, null, variant, 1);
+            _logger.LogInformation("Qwen3-TTS on CPU");
+            return pipeline;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Qwen3-TTS on CPU failed: {Message}", ex.Message);
+            return null;
+        }
+    }
+
+    private VoiceClonePipeline? CreateQwenClone(string modelDir)
+    {
+        if (_qwenDevice == "cuda")
+        {
+            try
+            {
+                var pipeline = new VoiceClonePipeline(modelDir, CreateQwenCudaOptions);
+                _logger.LogInformation("Qwen3-TTS voice cloning on CUDA (device {Device})", _qwenCudaDeviceId);
+                return pipeline;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Qwen3-TTS voice cloning on CUDA does not work ({Message}): the processor is used", ex.Message);
+                _qwenDevice = "cpu";
+            }
+        }
+
+        try
+        {
+            var pipeline = new VoiceClonePipeline(modelDir, null);
+            _logger.LogInformation("Qwen3-TTS voice cloning on CPU");
+            return pipeline;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Qwen3-TTS voice cloning on CPU failed: {Message}", ex.Message);
+            return null;
+        }
+    }
+
+    private Microsoft.ML.OnnxRuntime.SessionOptions CreateQwenCudaOptions()
+    {
+        try
+        {
+            var options = new Microsoft.ML.OnnxRuntime.SessionOptions();
+            options.AppendExecutionProvider_CUDA(_qwenCudaDeviceId);
+            return options;
+        }
+        catch (Exception ex)
+        {
+            // Without the CUDA provider the caller falls back to the processor: the
+            // default session options are the CPU ones.
+            _logger.LogWarning(ex, "The CUDA provider for Qwen3-TTS is not available: {Message}", ex.Message);
+            return new Microsoft.ML.OnnxRuntime.SessionOptions();
+        }
+    }
+
+    /// <summary>
+    /// The folder with the reference audio for the cloned voices. Empty configuration:
+    /// models/tts/qwen/references, and if that does not exist the VoiceBox profiles
+    /// (mono 24 kHz WAV), so the existing recordings are usable straight away.
+    /// </summary>
+    private string ResolveQwenReferencesDir(string? configured)
+    {
+        var basePath = ModelPaths.ResolveBasePath(_config, _env);
+        if (!string.IsNullOrWhiteSpace(configured))
+        {
+            var path = configured.Trim();
+            return Path.IsPathRooted(path) ? path : Path.GetFullPath(Path.Combine(basePath, path));
+        }
+
+        var local = Path.Combine(basePath, "tts", "qwen", "references");
+        if (Directory.Exists(local) && Directory.GetFiles(local, "*.wav").Length > 0) return local;
+
+        var voicebox = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "sh.voicebox.app", "profiles");
+        if (Directory.Exists(voicebox) && Directory.GetFiles(voicebox, "*.wav", SearchOption.AllDirectories).Length > 0)
+        {
+            _logger.LogInformation("Qwen3-TTS: reference voices taken from {Dir}", voicebox);
+            return voicebox;
+        }
+
+        return local;
+    }
+
+    private void BuildQwenVoices()
+    {
+        var voices = new List<TtsVoiceInfo>();
+
+        if (_qwenTts != null)
+        {
+            foreach (var speaker in _qwenTts.Speakers)
+                voices.Add(new TtsVoiceInfo { Id = speaker, Name = speaker, Kind = "preset" });
+        }
+
+        if (_qwenClone != null && Directory.Exists(_qwenReferencesDir))
+        {
+            foreach (var file in Directory.GetFiles(_qwenReferencesDir, "*.wav").OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
+            {
+                voices.Add(new TtsVoiceInfo
+                {
+                    Id = "clone:" + Path.GetFileName(file),
+                    Name = Path.GetFileNameWithoutExtension(file),
+                    Kind = "cloned",
+                });
+            }
+        }
+
+        _qwenVoices = voices;
+    }
+
+    private string ResolveQwenReferencePath(string voiceId)
+    {
+        var file = voiceId.StartsWith("clone:", StringComparison.OrdinalIgnoreCase)
+            ? voiceId["clone:".Length..]
+            : voiceId;
+        return Path.Combine(_qwenReferencesDir, file);
+    }
+
+    private (bool Cloned, string Speaker, string ReferencePath) ResolveQwenVoice(string? voice)
+    {
+        var requested = (voice ?? string.Empty).Trim();
+
+        if (requested.Length == 0 || string.Equals(requested, "default", StringComparison.OrdinalIgnoreCase))
+        {
+            var configured = _qwenVoices.FirstOrDefault(v =>
+                v.Kind == "preset" && string.Equals(v.Name, _qwenSpeaker, StringComparison.OrdinalIgnoreCase));
+            if (configured != null) return (false, configured.Id, "");
+
+            var first = _qwenVoices.FirstOrDefault();
+            if (first == null) return (false, _qwenSpeaker, "");
+            return first.Kind == "cloned" ? (true, first.Id, ResolveQwenReferencePath(first.Id)) : (false, first.Id, "");
+        }
+
+        if (requested.StartsWith("clone:", StringComparison.OrdinalIgnoreCase))
+            return (true, requested, ResolveQwenReferencePath(requested));
+
+        var match = _qwenVoices.FirstOrDefault(v =>
+            string.Equals(v.Name, requested, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(v.Id, requested, StringComparison.OrdinalIgnoreCase));
+        if (match != null)
+            return match.Kind == "cloned" ? (true, match.Id, ResolveQwenReferencePath(match.Id)) : (false, match.Id, "");
+
+        if (int.TryParse(requested, out var index) && index >= 0 && index < _qwenVoices.Count)
+        {
+            var voiceInfo = _qwenVoices[index];
+            return voiceInfo.Kind == "cloned"
+                ? (true, voiceInfo.Id, ResolveQwenReferencePath(voiceInfo.Id))
+                : (false, voiceInfo.Id, "");
+        }
+
+        return (false, _qwenSpeaker, "");
+    }
+
+    /// <summary>The language of the API (it, en, …) becomes the name Qwen3-TTS expects.</summary>
+    private static string MapQwenLanguage(string? language)
+    {
+        var lang = (language ?? string.Empty).Trim().ToLowerInvariant();
+        if (lang.Length == 0) return "auto";
+        if (lang.StartsWith("it", StringComparison.Ordinal)) return "italian";
+        if (lang.StartsWith("en", StringComparison.Ordinal)) return "english";
+        if (lang.StartsWith("fr", StringComparison.Ordinal)) return "french";
+        if (lang.StartsWith("es", StringComparison.Ordinal)) return "spanish";
+        if (lang.StartsWith("de", StringComparison.Ordinal) || lang.StartsWith("ger", StringComparison.Ordinal)) return "german";
+        if (lang.StartsWith("pt", StringComparison.Ordinal)) return "portuguese";
+        if (lang.StartsWith("ja", StringComparison.Ordinal)) return "japanese";
+        if (lang.StartsWith("ko", StringComparison.Ordinal)) return "korean";
+        if (lang.StartsWith("ru", StringComparison.Ordinal)) return "russian";
+        if (lang.StartsWith("zh", StringComparison.Ordinal) || lang.StartsWith("cmn", StringComparison.Ordinal)) return "chinese";
+        return "auto";
+    }
+
+    private async Task<byte[]> SynthesizeQwen(string text, string? voice, string? language, CancellationToken ct)
+    {
+        var lang = MapQwenLanguage(language);
+        var selected = ResolveQwenVoice(voice);
+        var sw = Stopwatch.StartNew();
+
+        if (selected.Cloned)
+        {
+            if (_qwenClone == null)
+                throw new ModelNotLoadedException("Qwen3-TTS voice cloning is not loaded (the Base model is missing).");
+            if (!File.Exists(selected.ReferencePath))
+                throw new ModelNotLoadedException($"The reference audio of the cloned voice does not exist: {selected.ReferencePath}");
+
+            // The embedding of a voice is computed once: encoding 20 seconds of reference
+            // audio on every sentence would dominate the synthesis time.
+            float[]? embedding;
+            lock (_lock)
+            {
+                if (!_qwenEmbeddings.TryGetValue(selected.ReferencePath, out embedding))
+                {
+                    embedding = _qwenClone.ExtractSpeakerEmbedding(selected.ReferencePath);
+                    _qwenEmbeddings[selected.ReferencePath] = embedding;
+                }
+            }
+
+            var temporary = Path.Combine(Path.GetTempPath(), $"ailocal-qwen-{Guid.NewGuid():N}.wav");
+            try
+            {
+                await _qwenClone.SynthesizeWithEmbeddingAsync(text, embedding!, temporary, lang, null, ct);
+                var clonedWav = await File.ReadAllBytesAsync(temporary, ct);
+                sw.Stop();
+                _logger.LogInformation("Qwen3-TTS cloned {Voice} synthesized {Bytes} bytes in {Ms:F0}ms",
+                    selected.Speaker, clonedWav.Length, sw.Elapsed.TotalMilliseconds);
+                return clonedWav;
+            }
+            finally
+            {
+                try { File.Delete(temporary); } catch { /* the temp file is not important */ }
+            }
+        }
+
+        if (_qwenTts == null)
+            throw new ModelNotLoadedException("Qwen3-TTS is not loaded (the CustomVoice model is missing).");
+
+        var result = await _qwenTts.SynthesizeToPcmAsync(text, selected.Speaker, lang, null, null, ct);
+        if (result.Samples.Length == 0)
+            throw new InvalidOperationException("Qwen3-TTS produced no audio.");
+
+        var pcm = FloatToPcm16(result.Samples.ToArray());
+        var rate = result.SampleRate > 0 ? result.SampleRate : 24000;
+        var wav = _audio.WavFromPcmAsync(pcm, rate, 16, 1).GetAwaiter().GetResult();
+        wav = NormalizeToOutputRate(wav, rate);
+        sw.Stop();
+        _logger.LogInformation("Qwen3-TTS {Voice} synthesized {Bytes} bytes in {Ms:F0}ms",
+            selected.Speaker, wav.Length, sw.Elapsed.TotalMilliseconds);
+        return wav;
+    }
+
     public async Task ReloadAsync(CancellationToken ct = default)
     {
         await StopAsync(ct);
@@ -205,7 +600,15 @@ public class TextToSpeechService : ITextToSpeechService
 
     public async Task StopAsync(CancellationToken ct = default)
     {
-        lock (_lock) { _tts?.Dispose(); _tts = null; }
+        lock (_lock)
+        {
+            _tts?.Dispose(); _tts = null;
+            _qwenTts?.Dispose(); _qwenTts = null;
+            _qwenClone?.Dispose(); _qwenClone = null;
+            _qwenEmbeddings.Clear();
+            _qwenVoices = new List<TtsVoiceInfo>();
+            _isQwen = false;
+        }
         await Task.CompletedTask;
     }
 
@@ -224,6 +627,10 @@ public class TextToSpeechService : ITextToSpeechService
         // the punctuation is left untouched (the model handles it natively, no pre-processing
         // is needed and none must be added: "perché" stays "perché").
         text = text.Normalize(NormalizationForm.FormC);
+
+        // Qwen3-TTS speaks the language of the API (Italian included) with its own voices.
+        if (_isQwen)
+            return await SynthesizeQwen(text, voice, language, ct);
 
         // Supertonic handles all 31 languages natively.
         if (_tts != null && _isSupertonic)
@@ -408,7 +815,12 @@ public class TextToSpeechService : ITextToSpeechService
     {
         if (_disposed) return ValueTask.CompletedTask;
         _disposed = true;
-        lock (_lock) { _tts?.Dispose(); _tts = null; }
+        lock (_lock)
+        {
+            _tts?.Dispose(); _tts = null;
+            _qwenTts?.Dispose(); _qwenTts = null;
+            _qwenClone?.Dispose(); _qwenClone = null;
+        }
         return ValueTask.CompletedTask;
     }
 }

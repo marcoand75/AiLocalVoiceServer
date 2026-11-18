@@ -227,6 +227,12 @@ public sealed class AppSettingsStore : IAppSettingsStore
         SetString(root, "Models:Tts:Provider", "Models", "Tts", "Provider");
         SetString(root, "Models:Tts:Supertonic:NumThreads", "Models", "Tts", "Supertonic", "NumThreads");
         SetString(root, "Models:Tts:Kokoro:NumThreads", "Models", "Tts", "Kokoro", "NumThreads");
+        SetString(root, "Models:Tts:Qwen:Mode", "Models", "Tts", "Qwen", "Mode");
+        SetString(root, "Models:Tts:Qwen:Variant", "Models", "Tts", "Qwen", "Variant");
+        SetString(root, "Models:Tts:Qwen:Device", "Models", "Tts", "Qwen", "Device");
+        SetString(root, "Models:Tts:Qwen:Speaker", "Models", "Tts", "Qwen", "Speaker");
+        SetString(root, "Models:Tts:Qwen:ModelDir", "Models", "Tts", "Qwen", "ModelDir");
+        SetString(root, "Models:Tts:Qwen:ReferencesDir", "Models", "Tts", "Qwen", "ReferencesDir");
 
         foreach (var service in new[] { "llm", "stt", "tts" })
             SetString(root, $"Services:{service}:Startup", "Services", service, "Startup");
@@ -280,6 +286,15 @@ public sealed class AppSettingsStore : IAppSettingsStore
                 SttProvider = _config["Models:Stt:Provider"] ?? _config["Models:Stt:Parakeet:Provider"] ?? "cpu",
                 SttThreads = ReadInt(_config["Models:Stt:Parakeet:NumThreads"], 2),
                 TtsProvider = _config["Models:Tts:Provider"] ?? "cpu",
+                Qwen = new QwenTtsSettings
+                {
+                    Mode = _config["Models:Tts:Qwen:Mode"] ?? "presets",
+                    Variant = _config["Models:Tts:Qwen:Variant"] ?? "0.6b",
+                    Device = _config["Models:Tts:Qwen:Device"] ?? "cuda",
+                    Speaker = _config["Models:Tts:Qwen:Speaker"] ?? "ryan",
+                    ModelDir = _config["Models:Tts:Qwen:ModelDir"] ?? string.Empty,
+                    ReferencesDir = _config["Models:Tts:Qwen:ReferencesDir"] ?? string.Empty,
+                },
                 TtsThreads = ReadInt(_config["Models:Tts:Supertonic:NumThreads"] ?? _config["Models:Tts:Kokoro:NumThreads"], 6),
             }
         };
@@ -318,6 +333,15 @@ public sealed class AppSettingsStore : IAppSettingsStore
 
         var tts = GetOrAddObject(models, "Tts");
         tts["Provider"] = engines.TtsProvider ?? "cpu";
+
+        var qwenSettings = engines.Qwen ?? new QwenTtsSettings();
+        var qwen = GetOrAddObject(tts, "Qwen");
+        qwen["Mode"] = qwenSettings.Mode ?? "presets";
+        qwen["Variant"] = qwenSettings.Variant ?? "0.6b";
+        qwen["Device"] = qwenSettings.Device ?? "cuda";
+        qwen["Speaker"] = qwenSettings.Speaker ?? "ryan";
+        qwen["ModelDir"] = qwenSettings.ModelDir ?? string.Empty;
+        qwen["ReferencesDir"] = qwenSettings.ReferencesDir ?? string.Empty;
         var supertonic = GetOrAddObject(tts, "Supertonic");
         supertonic["NumThreads"] = engines.TtsThreads ?? 6;
         var kokoro = GetOrAddObject(tts, "Kokoro");
@@ -416,6 +440,15 @@ public sealed class AppSettingsStore : IAppSettingsStore
                 SttThreads = requestEngines?.SttThreads ?? currentEngines.SttThreads,
                 TtsProvider = Pick(requestEngines?.TtsProvider, currentEngines.TtsProvider),
                 TtsThreads = requestEngines?.TtsThreads ?? currentEngines.TtsThreads,
+                Qwen = new QwenTtsSettings
+                {
+                    Mode = Pick(requestEngines?.Qwen?.Mode, currentEngines.Qwen?.Mode),
+                    Variant = Pick(requestEngines?.Qwen?.Variant, currentEngines.Qwen?.Variant),
+                    Device = Pick(requestEngines?.Qwen?.Device, currentEngines.Qwen?.Device),
+                    Speaker = Pick(requestEngines?.Qwen?.Speaker, currentEngines.Qwen?.Speaker),
+                    ModelDir = Pick(requestEngines?.Qwen?.ModelDir, currentEngines.Qwen?.ModelDir) ?? string.Empty,
+                    ReferencesDir = Pick(requestEngines?.Qwen?.ReferencesDir, currentEngines.Qwen?.ReferencesDir) ?? string.Empty,
+                },
                 Llm = new LlmEngineSettings
                 {
                     FileName = Pick(requestLlm?.FileName, currentLlm.FileName),
@@ -466,8 +499,18 @@ public sealed class AppSettingsStore : IAppSettingsStore
             throw new ArgumentException("The STT provider must be cpu or cuda.");
 
         var ttsProvider = (engines.TtsProvider ?? "cpu").Trim().ToLowerInvariant();
-        if (ttsProvider is not ("cpu" or "cuda"))
-            throw new ArgumentException("The TTS provider must be cpu or cuda.");
+        if (ttsProvider is not ("cpu" or "cuda" or "qwen"))
+            throw new ArgumentException("The TTS provider must be cpu, cuda or qwen.");
+
+        var qwenMode = (engines.Qwen?.Mode ?? "presets").Trim().ToLowerInvariant();
+        if (qwenMode is not ("presets" or "clone" or "both")) qwenMode = "presets";
+        var qwenVariant = (engines.Qwen?.Variant ?? "0.6b").Trim().ToLowerInvariant() switch
+        {
+            "1.7b" or "17b" => "1.7b",
+            _ => "0.6b",
+        };
+        var qwenDevice = string.Equals(engines.Qwen?.Device, "cpu", StringComparison.OrdinalIgnoreCase) ? "cpu" : "cuda";
+        var qwenSpeaker = string.IsNullOrWhiteSpace(engines.Qwen?.Speaker) ? "ryan" : engines.Qwen!.Speaker!.Trim();
 
         var basePath = (engines.BasePath ?? "../models").Trim();
         if (basePath.Length == 0) throw new ArgumentException("The models folder cannot be empty.");
@@ -495,6 +538,15 @@ public sealed class AppSettingsStore : IAppSettingsStore
                 SttProvider = sttProvider,
                 SttThreads = Math.Clamp(engines.SttThreads ?? 2, 1, 512),
                 TtsProvider = ttsProvider,
+                Qwen = new QwenTtsSettings
+                {
+                    Mode = qwenMode,
+                    Variant = qwenVariant,
+                    Device = qwenDevice,
+                    Speaker = qwenSpeaker,
+                    ModelDir = (engines.Qwen?.ModelDir ?? string.Empty).Trim(),
+                    ReferencesDir = (engines.Qwen?.ReferencesDir ?? string.Empty).Trim(),
+                },
                 TtsThreads = Math.Clamp(engines.TtsThreads ?? 6, 1, 512),
                 Llm = new LlmEngineSettings
                 {

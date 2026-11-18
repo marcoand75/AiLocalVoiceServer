@@ -818,8 +818,9 @@
               <div class="field">
                 <label for="sTtsProvider">Motore TTS</label>
                 <select id="sTtsProvider">
-                  <option value="cuda">CUDA (GPU)</option>
-                  <option value="cpu">CPU</option>
+                  <option value="cuda">CUDA (GPU) · Supertonic</option>
+                  <option value="cpu">CPU · Supertonic</option>
+                  <option value="qwen">Qwen3-TTS (ONNX)</option>
                 </select>
               </div>
               <div class="field">
@@ -870,6 +871,46 @@
               <span class="hint">Si applica a ogni richiesta. Se il client invia già un proprio system, quello ha la precedenza.</span>
             </div>
           </div>
+          <div class="card">
+            <h2><span class="ico" data-icon="robot" style="color:var(--accent)"></span>Qwen3-TTS <span class="faint" style="font-weight:400;font-size:12px;">ONNX · senza Python</span></h2>
+            <div class="row-2">
+              <div class="field">
+                <label for="sQwenMode">Modalità</label>
+                <select id="sQwenMode">
+                  <option value="presets">Voci preimpostate (9 voci)</option>
+                  <option value="clone">Voce clonata (da audio di riferimento)</option>
+                  <option value="both">Entrambe</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="sQwenVariant">Modello</label>
+                <select id="sQwenVariant">
+                  <option value="0.6b">0.6B (~5,5 GB)</option>
+                  <option value="1.7b">1.7B (~10 GB, molta VRAM)</option>
+                </select>
+              </div>
+            </div>
+            <div class="row-2">
+              <div class="field">
+                <label for="sQwenDevice">Esecuzione</label>
+                <select id="sQwenDevice">
+                  <option value="cuda">CUDA (GPU)</option>
+                  <option value="cpu">CPU</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="sQwenSpeaker">Voce predefinita</label>
+                <select id="sQwenSpeaker"></select>
+              </div>
+            </div>
+            <div class="field">
+              <label for="sQwenRefsDir">Cartella degli audio di riferimento (voci clonate)</label>
+              <input type="text" id="sQwenRefsDir" spellcheck="false" placeholder="models/tts/qwen/references" />
+              <span class="hint">Lasciare vuoto per usare <code>models/tts/qwen/references</code> e, se assente, i profili di VoiceBox.</span>
+            </div>
+            <p class="hint" style="margin-top:11px;">Il download dei modelli (~5,5 GB) avviene al primo avvio se <code>Models:Tts:Qwen:AutoDownload</code> è <code>true</code> in <code>appsettings.json</code>; i progressi compaiono nella console.</p>
+          </div>
+
         </div>
 
         <div class="card">
@@ -1323,8 +1364,22 @@ async function loadTtsInfo() {
     state.ttsInfo = await api("/api/tts/info");
     const info = state.ttsInfo;
     const speakers = Number(info.speakers) || 1;
-    fillVoices($("sVoice"), speakers);
-    fillVoices($("ttsVoice"), speakers);
+    fillVoices($("sVoice"), info);
+    fillVoices($("ttsVoice"), info);
+
+    // The Qwen preset voices, for the "default voice" setting.
+    const qwenPresets = (info.voices || []).filter(v => v.kind !== "cloned");
+    const qwenSpeaker = $("sQwenSpeaker");
+    if (qwenSpeaker) {
+      const keep = state.settings?.engines?.qwen?.speaker || "ryan";
+      qwenSpeaker.innerHTML = "";
+      for (const voice of qwenPresets) {
+        const option = new Option(voice.name, voice.id);
+        if (voice.id === keep) option.selected = true;
+        qwenSpeaker.appendChild(option);
+      }
+      if (qwenPresets.length === 0) qwenSpeaker.appendChild(new Option(keep, keep));
+    }
 
     const languages = Array.isArray(info.languages) && info.languages.length
       ? info.languages
@@ -1339,10 +1394,28 @@ async function loadTtsInfo() {
   }
 }
 
-function fillVoices(select, speakers) {
+function fillVoices(select, info) {
   if (!select) return;
   const previous = select.value;
+  const voices = Array.isArray(info?.voices) ? info.voices : [];
   select.innerHTML = "";
+
+  if (voices.length > 0) {
+    for (const voice of voices) {
+      const label = voice.kind === "cloned" ? `✓ ${voice.name} (clonata)` : voice.name;
+      const option = new Option(label, voice.id);
+      option.dataset.kind = voice.kind || "preset";
+      select.appendChild(option);
+    }
+    if (previous && [...select.options].some(o => o.value === previous || o.text === previous)) {
+      const match = [...select.options].find(o => o.value === previous || o.text === previous);
+      select.value = match.value;
+    }
+    return;
+  }
+
+  // sherpa-onnx engines: a numeric speaker id, as before.
+  const speakers = Number(info?.speakers) || 1;
   select.appendChild(new Option("Predefinita del server", "default"));
   for (let i = 0; i < speakers; i++) select.appendChild(new Option("Voce " + i, String(i)));
   const wanted = previous || state.settings?.defaults?.ttsVoice || "default";
@@ -1623,6 +1696,17 @@ function fillSettingsForm() {
   $("sTtsProvider").value = (engines.ttsProvider || "cpu").toLowerCase();
   $("sTtsThreads").value = engines.ttsThreads ?? 6;
 
+  const qwen = engines.qwen || {};
+  $("sQwenMode").value = qwen.mode || "presets";
+  $("sQwenVariant").value = qwen.variant || "0.6b";
+  $("sQwenDevice").value = qwen.device || "cuda";
+  $("sQwenRefsDir").value = qwen.referencesDir || "";
+  const qwenSpeaker = $("sQwenSpeaker");
+  if (qwenSpeaker) {
+    const keep = qwen.speaker || "ryan";
+    if ([...qwenSpeaker.options].some(o => o.value === keep)) qwenSpeaker.value = keep;
+  }
+
   $("sSttLang").value = defaults.sttLanguage || "auto";
   $("sSpeed").value = defaults.ttsSpeed ?? 1.0;
   $("sMaxTokens").value = defaults.chatMaxTokens ?? 256;
@@ -1683,6 +1767,14 @@ function collectSettings() {
       sttThreads: Number($("sSttThreads").value) || 2,
       ttsProvider: $("sTtsProvider").value,
       ttsThreads: Number($("sTtsThreads").value) || 6,
+      qwen: {
+        mode: $("sQwenMode").value,
+        variant: $("sQwenVariant").value,
+        device: $("sQwenDevice").value,
+        speaker: $("sQwenSpeaker").value || state.settings?.engines?.qwen?.speaker || "ryan",
+        modelDir: state.settings?.engines?.qwen?.modelDir || "",
+        referencesDir: $("sQwenRefsDir").value.trim(),
+      },
     },
     defaults: {
       ttsVoice: $("sVoice").value || "default",
@@ -1912,6 +2004,7 @@ function bindStaticEvents() {
    "sSttProvider", "sSttThreads", "sTtsProvider", "sTtsThreads",
    "sSttLang", "sTtsLang", "sVoice", "sSpeed", "sMaxTokens", "sSystemPrompt",
    "sLlmStartup", "sSttStartup", "sTtsStartup", "sLlmModel",
+   "sQwenMode", "sQwenVariant", "sQwenDevice", "sQwenSpeaker", "sQwenRefsDir",
    "accelCudaId", "accelHeadroom", "accelProbe"]
     .forEach(id => {
       const node = $(id);
