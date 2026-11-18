@@ -72,7 +72,11 @@ public class TextToSpeechService : ITextToSpeechService
 
         var presets = _qwenTts?.Speakers is { Count: > 0 } loaded
             ? loaded.ToList()
-            : Enum.GetValues<QwenVoicePreset>().Select(preset => preset.ToSpeakerName()).ToList();
+            : (_qwenMode == "clone"
+                ? new List<string>() // only the cloned voices are available in this mode
+                : Enum.GetValues<QwenVoicePreset>().Select(preset => preset.ToSpeakerName()).ToList());
+
+        var (_, baseDir) = ResolveQwenDirs(QwenModelVariant.Qwen06B, _config["Models:Tts:Qwen:ModelDir"]);
 
         return new QwenVoicesInfo
         {
@@ -80,6 +84,7 @@ public class TextToSpeechService : ITextToSpeechService
             Presets = presets,
             Cloned = ListQwenCloned(),
             CloneLoaded = _qwenClone != null,
+            BaseAvailable = VoiceCloningDownloader.IsModelDownloaded(baseDir),
         };
     }
 

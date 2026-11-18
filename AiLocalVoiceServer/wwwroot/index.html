@@ -958,8 +958,9 @@
             </div>
             <div class="card" id="qwenCloneWarn" style="display:none;margin-top:13px;background:var(--warn-soft);border-color:transparent;box-shadow:none;">
               <strong style="font-size:12.5px;">Voci clonate non disponibili</strong>
-              <p class="hint" style="margin-top:4px;">Il modello Base (quello usato per clonare) non è scaricato. Il motore funziona con le voci preimpostate; per usare le voci clonate scarica il modello (~5,5 GB).</p>
+              <p class="hint" id="qwenCloneWarnText" style="margin-top:4px;"></p>
               <div class="actions" style="margin-top:9px;">
+                <button class="btn sm" id="qwenActivateClone" style="display:none;">Attiva le voci clonate</button>
                 <button class="btn sm" id="qwenDownloadBase">Scarica il modello Base</button>
                 <span class="hint" id="qwenDownloadMsg"></span>
               </div>
@@ -1491,11 +1492,27 @@ async function loadQwenVoices() {
     if ([...select.options].some(o => o.value === keep)) select.value = keep;
     else if (select.options.length > 0) select.selectedIndex = 0;
 
-    // The cloned voices need the Base model: warn and offer the download.
+    // The cloned voices need the Base model: if it is present but not loaded (mode
+    // "presets") say so, otherwise offer the download.
     const warn = $("qwenCloneWarn");
     if (warn) {
       const cloned = data.cloned || [];
-      warn.style.display = (!data.cloneLoaded && cloned.length > 0) ? "block" : "none";
+      const show = !data.cloneLoaded && cloned.length > 0;
+      warn.style.display = show ? "block" : "none";
+      if (show) {
+        const text = $("qwenCloneWarnText");
+        const activate = $("qwenActivateClone");
+        const download = $("qwenDownloadBase");
+        if (data.baseAvailable) {
+          text.textContent = "Il modello Base è già presente in locale, ma non è caricato: per usare le voci clonate scegli la modalità «Voce clonata» o «Entrambe».";
+          activate.style.display = "inline-flex";
+          download.style.display = "none";
+        } else {
+          text.textContent = "Il modello Base (quello usato per clonare) non è presente in locale. Il motore funziona con le voci preimpostate; per usare le voci clonate scarica il modello (~5,5 GB).";
+          activate.style.display = "none";
+          download.style.display = "inline-flex";
+        }
+      }
     }
   } catch (error) {
     // The endpoint is optional: the card still shows the configured value.
@@ -2198,6 +2215,16 @@ function bindStaticEvents() {
       button.disabled = false;
       button.innerHTML = label;
     }
+  });
+
+  // The Base model is already on disk: switch the mode to "clone" and save.
+  $("qwenActivateClone").addEventListener("click", async () => {
+    const mode = $("sQwenMode");
+    const msg = $("qwenDownloadMsg");
+    mode.value = "clone";
+    msg.textContent = "";
+    await saveSettings({ engines: { qwen: { mode: "clone" } } }, null, $("settingsMsg"));
+    toast("Modalità «Voce clonata» attivata");
   });
 
   // The engine tiles: one click selects AND saves the engine (global choice).

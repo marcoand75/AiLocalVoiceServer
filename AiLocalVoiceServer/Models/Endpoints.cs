@@ -238,4 +238,8 @@ public class QwenVoicesInfo
     /// <summary>True when the Base model is loaded and the cloned voices can be used.</summary>
     [JsonPropertyName("cloneLoaded")]
     public bool CloneLoaded { get; set; }
+
+    /// <summary>True when the Base model files are present on disk (even if not loaded).</summary>
+    [JsonPropertyName("baseAvailable")]
+    public bool BaseAvailable { get; set; }
 }
