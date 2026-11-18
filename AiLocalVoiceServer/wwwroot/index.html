@@ -954,7 +954,15 @@
             <div class="field">
               <label for="sQwenRefsDir">Cartella degli audio di riferimento (voci clonate)</label>
               <input type="text" id="sQwenRefsDir" spellcheck="false" placeholder="models/tts/qwen/references" />
-              <span class="hint">Lasciare vuoto per usare <code>models/tts/qwen/references</code> e, se assente, i profili di VoiceBox. Le voci clonate possono essere scelte come predefinita solo con modalità <code>clone</code> o <code>both</code> (modello Base, ~5,5 GB).</span>
+              <span class="hint">Lasciare vuoto per usare <code>models/tts/qwen/references</code> e, se assente, i profili di VoiceBox.</span>
+            </div>
+            <div class="card" id="qwenCloneWarn" style="display:none;margin-top:13px;background:var(--warn-soft);border-color:transparent;box-shadow:none;">
+              <strong style="font-size:12.5px;">Voci clonate non disponibili</strong>
+              <p class="hint" style="margin-top:4px;">Il modello Base (quello usato per clonare) non è scaricato. Il motore funziona con le voci preimpostate; per usare le voci clonate scarica il modello (~5,5 GB).</p>
+              <div class="actions" style="margin-top:9px;">
+                <button class="btn sm" id="qwenDownloadBase">Scarica il modello Base</button>
+                <span class="hint" id="qwenDownloadMsg"></span>
+              </div>
             </div>
             <p class="hint" style="margin-top:11px;">Il download dei modelli (~5,5 GB) avviene al primo avvio se <code>Models:Tts:Qwen:AutoDownload</code> è <code>true</code> in <code>appsettings.json</code>; i progressi compaiono nella console.</p>
           </div>
@@ -1470,6 +1478,13 @@ async function loadQwenVoices() {
 
     if ([...select.options].some(o => o.value === keep)) select.value = keep;
     else if (select.options.length > 0) select.selectedIndex = 0;
+
+    // The cloned voices need the Base model: warn and offer the download.
+    const warn = $("qwenCloneWarn");
+    if (warn) {
+      const cloned = data.cloned || [];
+      warn.style.display = (!data.cloneLoaded && cloned.length > 0) ? "block" : "none";
+    }
   } catch (error) {
     // The endpoint is optional: the card still shows the configured value.
   }
@@ -2139,6 +2154,29 @@ function bindStaticEvents() {
   });
 
   $("llmModelApply").addEventListener("click", (event) => applyLlmModel(event.currentTarget));
+
+  // Downloads the Qwen3-TTS Base model (voice cloning) in the background.
+  $("qwenDownloadBase").addEventListener("click", async () => {
+    const button = $("qwenDownloadBase");
+    const msg = $("qwenDownloadMsg");
+    const label = button.innerHTML;
+    button.disabled = true;
+    button.innerHTML = '<span class="spin"></span>Avvio…';
+    msg.textContent = "";
+    try {
+      const response = await fetch("/api/tts/qwen/download-base", { method: "POST" });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data ? (data.detail || data.error || response.statusText) : response.statusText);
+      msg.textContent = "Download avviato: segui i progressi nella console qui sotto.";
+      toast("Download del modello Base avviato");
+    } catch (error) {
+      msg.textContent = "Errore: " + error.message;
+      toast(error.message, "err");
+    } finally {
+      button.disabled = false;
+      button.innerHTML = label;
+    }
+  });
 
   // The engine tiles: one click selects AND saves the engine (global choice).
   document.querySelectorAll("#ttsEngineChoice .engine-tile").forEach(tile => {

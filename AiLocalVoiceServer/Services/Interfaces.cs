@@ -54,6 +54,12 @@ public interface ITextToSpeechService : IAsyncDisposable
     /// even when Qwen is not the active engine or its model is not downloaded.
     /// </summary>
     QwenVoicesInfo GetQwenVoices();
+
+    /// <summary>
+    /// Downloads the Qwen3-TTS Base model (voice cloning, about 5.5 GB) when missing, then
+    /// reloads the engine. Returns true when the model is available afterwards.
+    /// </summary>
+    Task<bool> DownloadQwenBaseAsync(CancellationToken ct = default);
 }
 
 public interface IAudioConverterService

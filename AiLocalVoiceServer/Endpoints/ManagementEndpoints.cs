@@ -106,6 +106,7 @@ public static class ManagementEndpoints
                 {
                     name = "llm",
                     displayName = "LLM (GGUF)",
+                    engine = "llama.cpp",
                     loaded = await llm.IsLoaded,
                     provider = (llmSettings.FileName ?? "").Contains("qwen", StringComparison.OrdinalIgnoreCase) ? "Qwen" : "GGUF",
                     runtime = h.LlmMode.ToUpperInvariant(),
@@ -117,6 +118,7 @@ public static class ManagementEndpoints
                 {
                     name = "stt",
                     displayName = "Parakeet (STT)",
+                    engine = "sherpa-onnx",
                     loaded = await stt.IsLoaded,
                     provider = (engines.SttProvider ?? "cpu").ToUpperInvariant(),
                     runtime = h.SttMode.ToUpperInvariant(),
@@ -130,9 +132,12 @@ public static class ManagementEndpoints
                     displayName = string.IsNullOrWhiteSpace(ttsInfo.Engine) || ttsInfo.Engine == "none"
                         ? "Text to Speech"
                         : $"{ttsInfo.Engine} (TTS)",
+                    engine = ttsInfo.Engine,
                     loaded = await tts.IsLoaded,
                     provider = (engines.TtsProvider ?? "cpu").ToUpperInvariant(),
-                    runtime = string.IsNullOrWhiteSpace(ttsInfo.Provider) ? h.TtsMode.ToUpperInvariant() : ttsInfo.Provider.ToUpperInvariant(),
+                    runtime = !ttsInfo.Loaded
+                        ? "non caricato"
+                        : (string.IsNullOrWhiteSpace(ttsInfo.Provider) ? h.TtsMode.ToUpperInvariant() : ttsInfo.Provider.ToUpperInvariant()),
                     threads = engines.TtsThreads ?? 6,
                     startup = services.Tts ?? "auto",
                     disabled = services.Tts == "disabled",
@@ -264,6 +269,23 @@ public static class ManagementEndpoints
         // The Qwen3-TTS voices: the nine presets plus the cloned ones (reference WAV).
         // Independent of the loaded engine, so the settings always show the custom voices.
         group.MapGet("/tts/qwen/voices", (ITextToSpeechService tts) => Results.Ok(tts.GetQwenVoices()));
+
+        // Downloads the Qwen3-TTS Base model (voice cloning, ~5.5 GB) in the background:
+        // the answer is immediate, the progress is in the server console.
+        group.MapPost("/tts/qwen/download-base", (ITextToSpeechService tts) =>
+        {
+            _ = Task.Run(async () =>
+            {
+                try { await tts.DownloadQwenBaseAsync(CancellationToken.None); }
+                catch (Exception ex)
+                {
+                    // DownloadQwenBaseAsync logs the reason; nothing else to do here.
+                    _ = ex;
+                }
+            });
+
+            return Results.Accepted("/api/tts/info", new { started = true, message = "Download avviato: i progressi sono nella console del server" });
+        });
 
         group.MapGet("/config", (IConfiguration cfg, IAppSettingsStore settings) =>
         {

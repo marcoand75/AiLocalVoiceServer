@@ -45,7 +45,9 @@ public class TextToSpeechService : ITextToSpeechService
     private TtsPipeline? _qwenTts;
     private VoiceClonePipeline? _qwenClone;
     private bool _isQwen;
+    private bool _qwenSelected;
     private string _qwenVariant = "0.6b";
+    private string _qwenMode = "presets";
     private string _qwenDevice = "cuda";
     private string _qwenSpeaker = "ryan";
     private string _qwenReferencesDir = "";
@@ -78,11 +80,48 @@ public class TextToSpeechService : ITextToSpeechService
         };
     }
 
+    /// <summary>
+    /// Downloads the Qwen3-TTS Base model (voice cloning, about 5.5 GB) when it is missing,
+    /// then reloads the TTS engine so the cloned voices become usable.
+    /// </summary>
+    public async Task<bool> DownloadQwenBaseAsync(CancellationToken ct = default)
+    {
+        var section = _config.GetSection("Models:Tts:Qwen");
+        var configured = section["ModelDir"];
+        var dir = string.IsNullOrWhiteSpace(configured)
+            ? VoiceCloningDownloader.DefaultModelDir
+            : configured.Trim();
+
+        if (VoiceCloningDownloader.IsModelDownloaded(dir))
+        {
+            _logger.LogInformation("Qwen3-TTS Base: the model is already present in {Dir}", dir);
+            await ReloadAsync(ct);
+            return true;
+        }
+
+        _logger.LogInformation("Qwen3-TTS Base: download started in {Dir} (~5.5 GB)", dir);
+        await VoiceCloningDownloader.DownloadModelAsync(dir, VoiceCloningDownloader.DefaultRepoId,
+            new Progress<ModelDownloadProgress>(p => _logger.LogInformation("Qwen TTS base: {Message}", p.Message)), ct);
+
+        var ok = VoiceCloningDownloader.IsModelDownloaded(dir);
+        if (ok)
+        {
+            _logger.LogInformation("Qwen3-TTS Base: download complete");
+            await ReloadAsync(CancellationToken.None);
+        }
+        else
+        {
+            _logger.LogError("Qwen3-TTS Base: the model is still missing in {Dir} after the download", dir);
+        }
+
+        return ok;
+    }
+
     public TtsInfo GetInfo()
     {
         lock (_lock)
         {
-            if (_isQwen)
+            if (_qwenSelected)
             {
                 return new TtsInfo
                 {
@@ -135,6 +174,7 @@ public class TextToSpeechService : ITextToSpeechService
             return LoadQwenAsync(ct);
 
         _isQwen = false;
+        _qwenSelected = false;
 
         // 1. Try Supertonic (multilingual, incl. Italian)
         var sup = tts.GetSection("Supertonic");
@@ -270,6 +310,7 @@ public class TextToSpeechService : ITextToSpeechService
     /// </summary>
     private async Task LoadQwenAsync(CancellationToken ct)
     {
+        _qwenSelected = true;
         var section = _config.GetSection("Models:Tts:Qwen");
         _qwenVariant = (section["Variant"] ?? "0.6b").Trim().ToLowerInvariant() switch
         {
@@ -284,6 +325,7 @@ public class TextToSpeechService : ITextToSpeechService
 
         var mode = (section["Mode"] ?? "presets").Trim().ToLowerInvariant();
         if (mode is not ("presets" or "clone" or "both")) mode = "presets";
+        _qwenMode = mode;
         var autoDownload = string.Equals(section["AutoDownload"], "true", StringComparison.OrdinalIgnoreCase);
 
         var variant = _qwenVariant == "1.7b" ? QwenModelVariant.Qwen17B : QwenModelVariant.Qwen06B;
@@ -346,6 +388,23 @@ public class TextToSpeechService : ITextToSpeechService
                 }
             }
 
+            // A clone-only setup needs the Base model. If it is missing but the preset
+            // model is there, load the presets: better a working TTS with a warning than
+            // a dead engine (and the UI shows "non caricato" only when nothing works).
+            if (_qwenTts == null && _qwenClone == null)
+            {
+                var (presetDir, _) = ModelDownloader.ResolveForVariant(variant, modelDir, null);
+                if (ModelDownloader.IsModelDownloaded(presetDir, variant))
+                {
+                    _logger.LogWarning(
+                        "Qwen3-TTS: mode {Mode} requires the Base model, which is not downloaded; the preset voices are loaded instead (the cloned voices will not be available)",
+                        mode);
+                    _qwenTts = CreateQwenTts(presetDir, variant);
+                    if (_qwenTts != null)
+                        _logger.LogInformation("Qwen3-TTS ({Variant}) loaded: {Count} preset voices", _qwenVariant, _qwenTts.Speakers.Count);
+                }
+            }
+
             _isQwen = _qwenTts != null || _qwenClone != null;
             if (_isQwen)
             {
@@ -354,7 +413,9 @@ public class TextToSpeechService : ITextToSpeechService
             }
             else
             {
-                _logger.LogWarning("Qwen3-TTS was selected but no model could be loaded");
+                _logger.LogError(
+                    "Qwen3-TTS was selected but no model could be loaded (ModelDir={Dir}, mode={Mode}); set Models:Tts:Qwen:AutoDownload=true to download the models, or switch the TTS engine back to Supertonic",
+                    modelDir ?? "(default)", mode);
             }
         }
         catch (Exception ex)
@@ -662,8 +723,10 @@ public class TextToSpeechService : ITextToSpeechService
     {
         if (_qwenClone == null)
         {
-            throw new ModelNotLoadedException(
-                $"La voce clonata '{voiceName}' richiede il modello Qwen3-TTS Base: imposta Models:Tts:Qwen:Mode a clone o both (scarica circa 5,5 GB).");
+            var hint = _qwenMode is "clone" or "both"
+                ? $"Il modello Qwen3-TTS Base non e ancora scaricato (~5,5 GB): aprilo in Impostazioni e premi «Scarica il modello Base»."
+                : $"Imposta Models:Tts:Qwen:Mode a clone o both e scarica il modello Base (~5,5 GB).";
+            throw new ModelNotLoadedException($"La voce clonata '{voiceName}' richiede il modello Qwen3-TTS Base. {hint}");
         }
 
         return (true, voiceId, ResolveQwenReferencePath(voiceId));
