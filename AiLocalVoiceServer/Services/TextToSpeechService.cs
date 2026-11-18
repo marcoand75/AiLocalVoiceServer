@@ -1197,6 +1197,12 @@ public class TextToSpeechService : ITextToSpeechService
         // is needed and none must be added: "perché" stays "perché").
         text = text.Normalize(NormalizationForm.FormC);
 
+        // Text normalization for the TTS (regole-tts-generiche.md + regole-tts-italiano.md):
+        // numbers, dates, currencies, units, abbreviations, accents and acronyms are expanded
+        // before the text reaches the engine. Single point, before any engine (G-005).
+        var ttsLanguage = (language ?? string.Empty).Trim();
+        text = TextNormalization.TextNormalizer.Normalize(text, ttsLanguage);
+
         // Qwen3-TTS speaks the language of the API (Italian included) with its own voices.
         if (_isQwen)
             return await SynthesizeQwen(text, voice, language, ct);

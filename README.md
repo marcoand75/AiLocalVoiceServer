@@ -241,6 +241,36 @@ Motore alternativo a Supertonic: **10 lingue incluso l'italiano**, 9 voci preimp
 
 ---
 
+### 3d. Normalizzazione del testo prima della sintesi
+
+Il testo viene ripulito **prima** di arrivare al motore (G-005: un solo punto, in `TextToSpeechService`), con due livelli:
+
+| Livello | Regole | Quando |
+|---|---|---|
+| **Generico** (`GenericTextNormalizer`) | Unicode, HTML/markdown, emoji, spazi, punteggiatura (G-101..G-212, G-301..G-308) | sempre |
+| **Italiano** (`ItalianTextNormalizer`) | numeri in parole, date, ore, valute, unità, percentuali, ordinali, abbreviazioni, accenti, sigle, numeri romani | solo con lingua `it` |
+
+Esempi (regole-tts-italiano.md):
+
+| Input | Output |
+|---|---|
+| `2023` | `duemilaventitré.` |
+| `18/11/2026` | `diciotto novembre duemilaventisei.` |
+| `1/5/2026` | `primo maggio duemilaventisei.` |
+| `€ 12,5` | `dodici euro e cinquanta.` |
+| `15,5%` | `quindici virgola cinque per cento.` |
+| `50 km/h` | `cinquanta chilometri orari.` |
+| `20°C` | `venti gradi Celsius.` |
+| `il 1° maggio` | `il primo maggio.` |
+| `la prof.ssa Bianchi` | `la professoressa Bianchi.` |
+| `Perche' no? Cosi' e' la vita` | `Perché no? Così è la vita` |
+| `Tom & Jerry` | `Tom e Jerry.` |
+| `XX secolo` | `ventesimo secolo.` |
+
+Le regole sono deterministiche e coperte da test (`TextNormalizationTests`, 26 casi).
+
+---
+
 ## Configurazione (`AiLocalVoiceServer/appsettings.json`)
 
 ```json
