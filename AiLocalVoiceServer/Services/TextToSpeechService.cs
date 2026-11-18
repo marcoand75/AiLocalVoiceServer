@@ -1024,6 +1024,11 @@ public class TextToSpeechService : ITextToSpeechService
         var selected = ResolveQwenVoice(voice);
         var sw = Stopwatch.StartNew();
 
+        // Per-stage timings: the package reports "Generating speech", "Prefill", "Decode" and
+        // the vocoder, so the console shows where the time goes.
+        var progress = new Progress<string>(m =>
+            _logger.LogInformation("Qwen3-TTS: {Message} (+{Ms:F0} ms)", m, sw.Elapsed.TotalMilliseconds));
+
         if (selected.Cloned)
         {
             if (_qwenClone == null)
@@ -1051,7 +1056,7 @@ public class TextToSpeechService : ITextToSpeechService
                 {
                     try
                     {
-                        await _qwenClone.SynthesizeAsync(text, safeReference, temporary, refText, lang, null, ct);
+                        await _qwenClone.SynthesizeAsync(text, safeReference, temporary, refText, lang, progress, ct);
                         usedIcl = true;
                         _logger.LogInformation("Qwen3-TTS: cloned with ICL (reference text + codes)");
                     }
@@ -1101,7 +1106,7 @@ public class TextToSpeechService : ITextToSpeechService
         if (_qwenTts == null)
             throw new ModelNotLoadedException("Qwen3-TTS is not loaded (the CustomVoice model is missing).");
 
-        var result = await _qwenTts.SynthesizeToPcmAsync(text, selected.Speaker, lang, null, null, ct);
+        var result = await _qwenTts.SynthesizeToPcmAsync(text, selected.Speaker, lang, null, progress, ct);
         if (result.Samples.Length == 0)
             throw new InvalidOperationException("Qwen3-TTS produced no audio.");
 
