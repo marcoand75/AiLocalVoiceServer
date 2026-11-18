@@ -78,7 +78,8 @@ public class TextToSpeechService : ITextToSpeechService
                 ? new List<string>() // only the cloned voices are available in this mode
                 : Enum.GetValues<QwenVoicePreset>().Select(preset => preset.ToSpeakerName()).ToList());
 
-        var (_, baseDir) = ResolveQwenDirs(QwenModelVariant.Qwen06B, _config["Models:Tts:Qwen:ModelDir"]);
+        var activeVariant = _qwenVariant == "1.7b" ? QwenModelVariant.Qwen17B : QwenModelVariant.Qwen06B;
+        var (_, baseDir) = ResolveQwenDirs(activeVariant, _config["Models:Tts:Qwen:ModelDir"]);
 
         return new QwenVoicesInfo
         {
@@ -547,29 +548,59 @@ public class TextToSpeechService : ITextToSpeechService
                 : Path.GetFullPath(Path.Combine(contentRoot, trimmed));
         }
 
-        return (ResolvePresetDir(variant, root), ResolveBaseDir(root));
+        return (ResolvePresetDir(variant, root), ResolveBaseDir(variant, root));
     }
 
+    /// <summary>True when the folder contains the ONNX files of a model (not a container).</summary>
+    private static bool LooksLikeModelFolder(string dir)
+    {
+        try
+        {
+            return Directory.Exists(dir)
+                   && Directory.GetFiles(dir, "*.onnx", SearchOption.TopDirectoryOnly).Length > 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The CustomVoice folder of a variant (the nine preset voices).</summary>
     private static string ResolvePresetDir(QwenModelVariant variant, string root)
     {
-        var nested = Path.Combine(root, "QwenTTS", "models");
+        var sub = variant == QwenModelVariant.Qwen17B ? "QwenTTS-1.7B" : "QwenTTS";
+
+        var nested = Path.Combine(root, sub, "models");
         if (ModelDownloader.IsModelDownloaded(nested, variant)) return nested;
+
+        nested = Path.Combine(root, sub);
+        if (ModelDownloader.IsModelDownloaded(nested, variant)) return nested;
+
         if (ModelDownloader.IsModelDownloaded(root, variant)) return root;
 
         var legacy = ModelDownloader.ResolveForVariant(variant, null, null).ModelDir;
         if (ModelDownloader.IsModelDownloaded(legacy, variant)) return legacy;
 
-        return nested; // nothing installed: download target
+        return Path.Combine(root, sub, "models"); // nothing installed: download target
     }
 
-    private static string ResolveBaseDir(string root)
+    /// <summary>The Base folder of a variant (voice cloning).</summary>
+    private static string ResolveBaseDir(QwenModelVariant variant, string root)
     {
-        var nested = Path.Combine(root, "QwenTTS-Base");
-        if (VoiceCloningDownloader.IsModelDownloaded(nested)) return nested;
+        var order = variant == QwenModelVariant.Qwen17B
+            ? new[] { "QwenTTS-Base-1.7B", "QwenTTS-Base" }
+            : new[] { "QwenTTS-Base", "QwenTTS-Base-1.7B" };
+
+        foreach (var name in order)
+        {
+            var dir = Path.Combine(root, name);
+            if (VoiceCloningDownloader.IsModelDownloaded(dir)) return dir;
+        }
+
         if (VoiceCloningDownloader.IsModelDownloaded(root)) return root;
         if (VoiceCloningDownloader.IsModelDownloaded(VoiceCloningDownloader.DefaultModelDir)) return VoiceCloningDownloader.DefaultModelDir;
 
-        return nested; // nothing installed: download target
+        return Path.Combine(root, order[0]); // nothing installed: download target
     }
 
     /// <summary>
