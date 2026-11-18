@@ -964,6 +964,11 @@
               <span class="hint">VoiceBox non restituisce l'audio grezzo del modello: applica una catena di effetti (tipicamente -3 semitoni, lowpass 6 kHz, compressore). Qui la stessa catena viene riprodotta con ffmpeg.</span>
             </div>
             <div class="field">
+              <label for="sQwenVoiceBoxDir">Cartella dati VoiceBox</label>
+              <input type="text" id="sQwenVoiceBoxDir" spellcheck="false" placeholder="%APPDATA%\sh.voicebox.app" />
+              <span class="hint">Da qui arrivano profili, audio di riferimento, testi e catene di effetti, letti direttamente. Vuota = cartella standard di VoiceBox.</span>
+            </div>
+            <div class="field">
               <label for="sQwenRefsDir">Cartella degli audio di riferimento (voci clonate)</label>
               <input type="text" id="sQwenRefsDir" spellcheck="false" placeholder="models/tts/qwen/references" />
               <span class="hint">Lasciare vuoto per usare <code>models/tts/qwen/references</code> e, se assente, i profili di VoiceBox.</span>
@@ -1847,6 +1852,7 @@ function fillSettingsForm() {
   $("sQwenVariant").value = qwen.variant || "0.6b";
   $("sQwenDevice").value = qwen.device || "cuda";
   $("sQwenRefsDir").value = qwen.referencesDir || "";
+  $("sQwenVoiceBoxDir").value = qwen.voiceBoxDir || "";
   $("sQwenModelDir").value = qwen.modelDir || "";
   $("sQwenEffects").value = qwen.effects || "auto";
   syncEngineChoice();
@@ -1935,6 +1941,7 @@ function collectSettings() {
         modelDir: $("sQwenModelDir").value.trim() || state.settings?.engines?.qwen?.modelDir || "",
         effects: $("sQwenEffects").value || "auto",
         referencesDir: $("sQwenRefsDir").value.trim(),
+        voiceBoxDir: $("sQwenVoiceBoxDir").value.trim() || state.settings?.engines?.qwen?.voiceBoxDir || "",
       },
     },
     defaults: {
@@ -2175,7 +2182,7 @@ function bindStaticEvents() {
    "sSttProvider", "sSttThreads", "sTtsProvider", "sTtsThreads",
    "sSttLang", "sTtsLang", "sVoice", "sSpeed", "sMaxTokens", "sSystemPrompt",
    "sLlmStartup", "sSttStartup", "sTtsStartup", "sLlmModel",
-   "sQwenMode", "sQwenVariant", "sQwenDevice", "sQwenSpeaker", "sQwenRefsDir", "sQwenModelDir", "sQwenEffects",
+   "sQwenMode", "sQwenVariant", "sQwenDevice", "sQwenSpeaker", "sQwenRefsDir", "sQwenModelDir", "sQwenEffects", "sQwenVoiceBoxDir",
    "accelCudaId", "accelHeadroom", "accelProbe"]
     .forEach(id => {
       const node = $(id);

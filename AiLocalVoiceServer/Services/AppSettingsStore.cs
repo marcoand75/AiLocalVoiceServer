@@ -234,6 +234,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
         SetString(root, "Models:Tts:Qwen:ModelDir", "Models", "Tts", "Qwen", "ModelDir");
         SetString(root, "Models:Tts:Qwen:Effects", "Models", "Tts", "Qwen", "Effects");
         SetString(root, "Models:Tts:Qwen:ReferencesDir", "Models", "Tts", "Qwen", "ReferencesDir");
+        SetString(root, "Models:Tts:Qwen:VoiceBoxDir", "Models", "Tts", "Qwen", "VoiceBoxDir");
 
         foreach (var service in new[] { "llm", "stt", "tts" })
             SetString(root, $"Services:{service}:Startup", "Services", service, "Startup");
@@ -296,6 +297,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
                     ModelDir = _config["Models:Tts:Qwen:ModelDir"] ?? string.Empty,
                     Effects = _config["Models:Tts:Qwen:Effects"] ?? "auto",
                     ReferencesDir = _config["Models:Tts:Qwen:ReferencesDir"] ?? string.Empty,
+                    VoiceBoxDir = _config["Models:Tts:Qwen:VoiceBoxDir"] ?? string.Empty,
                 },
                 TtsThreads = ReadInt(_config["Models:Tts:Supertonic:NumThreads"] ?? _config["Models:Tts:Kokoro:NumThreads"], 6),
             }
@@ -345,6 +347,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
         qwen["ModelDir"] = qwenSettings.ModelDir ?? string.Empty;
         qwen["Effects"] = qwenSettings.Effects ?? "auto";
         qwen["ReferencesDir"] = qwenSettings.ReferencesDir ?? string.Empty;
+        qwen["VoiceBoxDir"] = qwenSettings.VoiceBoxDir ?? string.Empty;
         var supertonic = GetOrAddObject(tts, "Supertonic");
         supertonic["NumThreads"] = engines.TtsThreads ?? 6;
         var kokoro = GetOrAddObject(tts, "Kokoro");
@@ -452,6 +455,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
                     ModelDir = Pick(requestEngines?.Qwen?.ModelDir, currentEngines.Qwen?.ModelDir) ?? string.Empty,
                     Effects = Pick(requestEngines?.Qwen?.Effects, currentEngines.Qwen?.Effects) ?? "auto",
                     ReferencesDir = Pick(requestEngines?.Qwen?.ReferencesDir, currentEngines.Qwen?.ReferencesDir) ?? string.Empty,
+                    VoiceBoxDir = Pick(requestEngines?.Qwen?.VoiceBoxDir, currentEngines.Qwen?.VoiceBoxDir) ?? string.Empty,
                 },
                 Llm = new LlmEngineSettings
                 {
@@ -553,6 +557,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
                     Effects = qwenEffects,
                     ModelDir = (engines.Qwen?.ModelDir ?? string.Empty).Trim(),
                     ReferencesDir = (engines.Qwen?.ReferencesDir ?? string.Empty).Trim(),
+                    VoiceBoxDir = (engines.Qwen?.VoiceBoxDir ?? string.Empty).Trim(),
                 },
                 TtsThreads = Math.Clamp(engines.TtsThreads ?? 6, 1, 512),
                 Llm = new LlmEngineSettings

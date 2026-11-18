@@ -61,6 +61,9 @@ public sealed class QwenTtsSettings
     public string? Effects { get; set; }
     /// <summary>The reference audio of the cloned voices (empty: models/tts/qwen/references, then VoiceBox).</summary>
     public string? ReferencesDir { get; set; }
+
+    /// <summary>The VoiceBox data folder: profiles, reference audio, texts and effects. Empty: %APPDATA%\sh.voicebox.app.</summary>
+    public string? VoiceBoxDir { get; set; }
 }
 
 public sealed class LlmEngineSettings

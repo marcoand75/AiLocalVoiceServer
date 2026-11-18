@@ -219,7 +219,24 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
             {
                 Content = JsonContent.Create(body)
             };
-            using var resp = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+
+            HttpResponseMessage resp;
+            try
+            {
+                resp = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+            }
+            catch (HttpRequestException ex)
+            {
+                // llama-server is not listening (crashed, stopped, or still starting): the
+                // client gets a clear 503 instead of an unhandled 500.
+                _loaded = false;
+                _logger.LogError(ex, "llama-server is not reachable at {Url}: the LLM engine is stopped", _baseUrl);
+                throw new ModelNotLoadedException(
+                    "The LLM engine is not reachable (llama-server stopped): start it with POST /api/services/llm/start.");
+            }
+
+            using (resp)
+            {
             if (!resp.IsSuccessStatusCode)
             {
                 var err = await resp.Content.ReadAsStringAsync(ct);
@@ -278,6 +295,7 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
             var tail = think.Flush();
             if (tail.Length > 0) yield return tail;
             if (dropped > 0) _logger.LogInformation("The reasoning of the model was dropped ({N} chunks)", dropped);
+            }
         }
         finally
         {

@@ -15,7 +15,8 @@ namespace AiLocalVoiceServer.Services;
 /// </summary>
 internal static class VoiceBoxEffects
 {
-    private static readonly Dictionary<string, string?> Chains = Load();
+    private static readonly Dictionary<string, Dictionary<string, string?>> ChainCache =
+        new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The built-in VoiceBox presets (same chains as the effect_presets table).</summary>
     private static readonly Dictionary<string, string> Presets = new(StringComparer.OrdinalIgnoreCase)
@@ -35,64 +36,17 @@ internal static class VoiceBoxEffects
                     "{\"type\":\"delay\",\"enabled\":true,\"params\":{\"delay_seconds\":0.25,\"feedback\":0.3,\"mix\":0.2}}]",
     };
 
-    private static Dictionary<string, string?> Load()
-    {
-        var map = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-        try
-        {
-            var db = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "sh.voicebox.app", "voicebox.db");
-            if (!File.Exists(db)) return map;
-
-            using var connection = new SqliteConnection($"Data Source={db};Mode=ReadOnly");
-            connection.Open();
-
-            var command = connection.CreateCommand();
-            command.CommandText = "SELECT id, effects_chain FROM profiles";
-            using var reader = command.ExecuteReader();
-            var withEffects = 0;
-            while (reader.Read())
-            {
-                var id = reader.GetString(0);
-                var chain = reader.IsDBNull(1) ? null : reader.GetString(1);
-
-                // The same profile can appear more than once (stale rows): a chain must
-                // never be overwritten by an empty one.
-                if (!string.IsNullOrWhiteSpace(chain))
-                {
-                    map[id] = chain;
-                    withEffects++;
-                }
-                else if (!map.ContainsKey(id))
-                {
-                    map[id] = null;
-                }
-            }
-
-            Console.Error.WriteLine($"VoiceBox effects: {map.Count} profiles, {withEffects} with effects");
-        }
-        catch (Exception ex)
-        {
-            // No VoiceBox (or a different schema): the cloned voices stay as the model made them.
-            Console.Error.WriteLine($"VoiceBox effects: profiles table not readable ({ex.Message})");
-        }
-
-        Console.Error.WriteLine($"VoiceBox effects: {map.Count} profiles loaded");
-        return map;
-    }
-
     /// <summary>
     /// Applies the effects chain of a cloned voice with ffmpeg.
     /// mode: auto (the chain of the VoiceBox profile, or "deep" when it has none),
     /// none, deep, radio, robotic, echo.
     /// Returns the path to read: the original when there is nothing to do.
     /// </summary>
-    public static string Apply(ILogger logger, string wavPath, string referencePath, string mode = "auto", int sampleRate = 24000)
+    public static string Apply(ILogger logger, string wavPath, string referencePath, string mode = "auto", string? voiceBoxDir = null, int sampleRate = 24000)
     {
         try
         {
-            var chain = ResolveChain(mode, referencePath);
+            var chain = ResolveChain(mode, referencePath, voiceBoxDir);
             if (string.IsNullOrWhiteSpace(chain))
             {
                 logger.LogInformation("VoiceBox effects: none for this voice (mode {Mode})", mode);
@@ -159,7 +113,7 @@ internal static class VoiceBoxEffects
     }
 
     /// <summary>Chooses the chain: the requested preset, or the one of the VoiceBox profile.</summary>
-    private static string? ResolveChain(string mode, string referencePath)
+    private static string? ResolveChain(string mode, string referencePath, string? voiceBoxDir)
     {
         var normalized = (mode ?? "auto").Trim().ToLowerInvariant();
 
@@ -170,15 +124,76 @@ internal static class VoiceBoxEffects
         // auto: the chain assigned to the profile in VoiceBox. If the profile has none,
         // there is no effect (exactly what VoiceBox does): the "deep" preset is only for
         // those who ask for it explicitly.
+        var chains = LoadChains(voiceBoxDir);
         var profileId = Path.GetFileName(Path.GetDirectoryName(referencePath) ?? string.Empty);
         if (!string.IsNullOrEmpty(profileId)
-            && Chains.TryGetValue(profileId, out var chain)
+            && chains.TryGetValue(profileId, out var chain)
             && !string.IsNullOrWhiteSpace(chain))
         {
             return chain;
         }
 
         return null;
+    }
+
+    /// <summary>The effects chains of the VoiceBox profiles, read once per folder.</summary>
+    private static Dictionary<string, string?> LoadChains(string? voiceBoxDir)
+    {
+        var dir = ResolveDir(voiceBoxDir);
+        if (ChainCache.TryGetValue(dir, out var cached)) return cached;
+
+        var map = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            var db = Path.Combine(dir, "voicebox.db");
+            if (File.Exists(db))
+            {
+                using var connection = new SqliteConnection($"Data Source={db};Mode=ReadOnly");
+                connection.Open();
+
+                using var command = connection.CreateCommand();
+                command.CommandText = "SELECT id, effects_chain FROM profiles";
+                using var reader = command.ExecuteReader();
+                var withEffects = 0;
+                while (reader.Read())
+                {
+                    var id = reader.GetString(0);
+                    var chain = reader.IsDBNull(1) ? null : reader.GetString(1);
+                    if (!string.IsNullOrWhiteSpace(chain))
+                    {
+                        map[id] = chain;
+                        withEffects++;
+                    }
+                    else if (!map.ContainsKey(id))
+                    {
+                        map[id] = null;
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // No VoiceBox: the cloned voices stay as the model made them.
+        }
+
+        ChainCache[dir] = map;
+        return map;
+    }
+
+    /// <summary>The configured folder, or the standard VoiceBox one.</summary>
+    private static string ResolveDir(string? voiceBoxDir)
+    {
+        if (!string.IsNullOrWhiteSpace(voiceBoxDir))
+        {
+            var path = voiceBoxDir.Trim();
+            return Path.IsPathRooted(path)
+                ? path
+                : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, path));
+        }
+
+        return Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "sh.voicebox.app");
     }
 
     /// <summary>Translates a VoiceBox effects chain into an ffmpeg -af filter.</summary>
