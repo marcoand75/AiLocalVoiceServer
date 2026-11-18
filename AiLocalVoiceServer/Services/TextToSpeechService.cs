@@ -603,7 +603,13 @@ public class TextToSpeechService : ITextToSpeechService
     {
         var requested = (voice ?? string.Empty).Trim();
 
-        if (requested.Length == 0 || string.Equals(requested, "default", StringComparison.OrdinalIgnoreCase))
+        // The shared default voice ("default", or a numeric Supertonic speaker id) means
+        // "use the default voice of this engine": for Qwen that is Models:Tts:Qwen:Speaker.
+        // Without this, a numeric Defaults:TtsVoice would be read as an index into the
+        // Qwen voice list and the wrong voice would speak.
+        if (requested.Length == 0
+            || string.Equals(requested, "default", StringComparison.OrdinalIgnoreCase)
+            || int.TryParse(requested, out _))
         {
             var configured = _qwenVoices.FirstOrDefault(v =>
                 v.Kind == "preset" && string.Equals(v.Name, _qwenSpeaker, StringComparison.OrdinalIgnoreCase));

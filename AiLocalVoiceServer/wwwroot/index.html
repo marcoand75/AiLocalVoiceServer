@@ -818,13 +818,14 @@
               <div class="field">
                 <label for="sTtsProvider">Motore TTS</label>
                 <select id="sTtsProvider">
-                  <option value="cuda">CUDA (GPU) · Supertonic</option>
-                  <option value="cpu">CPU · Supertonic</option>
-                  <option value="qwen">Qwen3-TTS (ONNX)</option>
+                  <option value="cuda">Supertonic · CUDA (GPU)</option>
+                  <option value="cpu">Supertonic · CPU</option>
+                  <option value="qwen">Qwen3-TTS · ONNX</option>
                 </select>
+                <span class="hint">Il motore scelto viene usato da tutte le chiamate TTS (<code>/v1/audio/speech</code>, <code>/v1/voice/chat</code>, <code>/generate</code>) e viene avviato dal servizio all'avvio.</span>
               </div>
               <div class="field">
-                <label for="sTtsThreads">Thread TTS</label>
+                <label for="sTtsThreads">Thread Supertonic</label>
                 <input type="number" id="sTtsThreads" min="1" max="512" step="1" />
               </div>
             </div>
