@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using AiLocalVoiceServer;
@@ -157,6 +158,46 @@ catch (Exception ex)
 }
 
 app.UseCors();
+
+// One line per request. The ASP.NET Core middleware writes six lines for every call
+// (executing endpoint, setting status, writing value, executed, request starting, request
+// finished), which makes the console unreadable. The endpoints the dashboard polls every
+// 8 seconds go to Debug; everything else (actions and API calls) goes to Information.
+app.Use(async (context, next) =>
+{
+    var started = Stopwatch.StartNew();
+    try
+    {
+        await next();
+    }
+    finally
+    {
+        started.Stop();
+        var request = context.Request;
+        var path = request.Path.Value ?? string.Empty;
+        var status = context.Response.StatusCode;
+
+        if (request.Method == "GET" && IsPollingEndpoint(path))
+        {
+            app.Logger.LogDebug("{Method} {Path} -> {Status} ({Ms:F0} ms)",
+                request.Method, path, status, started.Elapsed.TotalMilliseconds);
+        }
+        else
+        {
+            app.Logger.LogInformation("{Method} {Path} -> {Status} ({Ms:F0} ms)",
+                request.Method, path, status, started.Elapsed.TotalMilliseconds);
+        }
+    }
+});
+
+static bool IsPollingEndpoint(string path) =>
+    path.StartsWith("/health", StringComparison.Ordinal)
+    || path.StartsWith("/api/activity", StringComparison.Ordinal)
+    || path.StartsWith("/api/settings", StringComparison.Ordinal)
+    || path.StartsWith("/api/services", StringComparison.Ordinal)
+    || path.StartsWith("/api/llm/models", StringComparison.Ordinal)
+    || path.StartsWith("/api/tts/info", StringComparison.Ordinal)
+    || path.StartsWith("/api/tts/qwen/voices", StringComparison.Ordinal);
 // Static files served from embedded resource (dashboard.html); no wwwroot on disk needed.
 
 // Track all API requests for the activity dashboard.
