@@ -88,6 +88,22 @@ if (Directory.Exists(ortNative))
         Console.WriteLine($"onnxruntime: native folder on the PATH ({ortNative})");
     }
 }
+
+// cuDNN 9: the Conv nodes of Supertonic and of the Qwen3-TTS Base model need it on CUDA.
+// It is not next to onnxruntime_providers_cuda.dll, so its folder goes on the PATH before
+// any ONNX session is created. Default: %LOCALAPPDATA%\AiLocalVoiceServer\cudnn.
+var cudnnDir = builder.Configuration["Models:Tts:CudnnPath"];
+if (string.IsNullOrWhiteSpace(cudnnDir))
+    cudnnDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AiLocalVoiceServer", "cudnn");
+if (Directory.Exists(cudnnDir) && File.Exists(Path.Combine(cudnnDir, "cudnn64_9.dll")))
+{
+    var cudnnPath = Environment.GetEnvironmentVariable("PATH") ?? "";
+    if (!cudnnPath.Split(';').Contains(cudnnDir, StringComparer.OrdinalIgnoreCase))
+    {
+        Environment.SetEnvironmentVariable("PATH", cudnnDir + ";" + cudnnPath);
+        Console.WriteLine($"onnxruntime: cuDNN from {cudnnDir}");
+    }
+}
 var llamacppDll = llamacppDir != null ? Path.Combine(llamacppDir, "llama.dll") : null;
 try
 {

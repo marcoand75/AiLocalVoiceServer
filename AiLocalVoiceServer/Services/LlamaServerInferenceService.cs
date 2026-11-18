@@ -84,6 +84,7 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
             }
 
             _port = FreePort();
+            CleanupOrphanedServers(server);
             _baseUrl = $"http://127.0.0.1:{_port}";
             var ngl = (llm["GpuLayerCount"] is { } g && int.TryParse(g, out var gl)) ? gl
                 : (_hw.UseGpu && _hw.CudaAvailable ? 99 : 0);
@@ -112,6 +113,11 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
 
             _process = new Process { StartInfo = psi };
             _process.Start();
+
+            // If this process dies (crash, kill, console closed) Windows kills llama-server too:
+            // no more orphaned engines holding the GPU and the model file.
+            ProcessGuard.Assign(_process);
+
             _logger.LogInformation("llama-server started: {Args}", string.Join(" ", args));
 
             // The model can take a while to load on the GPU: wait for the health endpoint.
@@ -340,6 +346,48 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
     {
         await StopAsync(ct);
         await LoadAsync(ct);
+    }
+
+    /// <summary>
+    /// Removes the llama-server processes left behind by a previous run of this server:
+    /// they keep the GPU and the model file busy and make the next start fail or slow down.
+    /// Only the processes started before this one and belonging to the same llama.cpp folder
+    /// are touched, so a second instance that is running is never killed.
+    /// </summary>
+    private void CleanupOrphanedServers(string serverExe)
+    {
+        try
+        {
+            var ourStart = Process.GetCurrentProcess().StartTime;
+            var serverDir = Path.GetDirectoryName(serverExe);
+            if (string.IsNullOrEmpty(serverDir)) return;
+
+            foreach (var candidate in Process.GetProcessesByName("llama-server"))
+            {
+                try
+                {
+                    if (candidate.StartTime >= ourStart) continue;
+                    var path = candidate.MainModule?.FileName;
+                    if (string.IsNullOrEmpty(path)) continue;
+                    if (!string.Equals(Path.GetDirectoryName(path), serverDir, StringComparison.OrdinalIgnoreCase)) continue;
+
+                    candidate.Kill(entireProcessTree: true);
+                    _logger.LogWarning("Removed an orphan llama-server (pid {Pid}) left by a previous run", candidate.Id);
+                }
+                catch
+                {
+                    // Access denied or the process ended: nothing to do.
+                }
+                finally
+                {
+                    candidate.Dispose();
+                }
+            }
+        }
+        catch
+        {
+            // The cleanup is best effort: a failure here must not stop the engine.
+        }
     }
 
     public async Task StopAsync(CancellationToken ct = default)

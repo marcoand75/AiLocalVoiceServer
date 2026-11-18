@@ -6,9 +6,11 @@ using AiLocalVoiceServer.Models;
 using ElBruno.QwenTTS.Models;
 using Microsoft.Data.Sqlite;
 using ElBruno.QwenTTS.Pipeline;
+using ElBruno.QwenTTS.VoiceCloning.Models;
 using ElBruno.QwenTTS.VoiceCloning.Pipeline;
 using Microsoft.ML.OnnxRuntime;
 using NAudio.Wave;
+using NAudio.Wave.SampleProviders;
 using SherpaOnnx;
 
 namespace AiLocalVoiceServer.Services;
@@ -44,6 +46,7 @@ public class TextToSpeechService : ITextToSpeechService
     // ---- VoiceClonePipeline for the cloned ones (reference audio).
     private TtsPipeline? _qwenTts;
     private VoiceClonePipeline? _qwenClone;
+    private SpeakerEncoder? _qwenEmbedder;
     private bool _isQwen;
     private bool _qwenSelected;
     private string _qwenVariant = "0.6b";
@@ -87,10 +90,8 @@ public class TextToSpeechService : ITextToSpeechService
     public async Task<bool> DownloadQwenBaseAsync(CancellationToken ct = default)
     {
         var section = _config.GetSection("Models:Tts:Qwen");
-        var configured = section["ModelDir"];
-        var dir = string.IsNullOrWhiteSpace(configured)
-            ? VoiceCloningDownloader.DefaultModelDir
-            : configured.Trim();
+        var variant = _qwenVariant == "1.7b" ? QwenModelVariant.Qwen17B : QwenModelVariant.Qwen06B;
+        var (_, dir) = ResolveQwenDirs(variant, section["ModelDir"]);
 
         if (VoiceCloningDownloader.IsModelDownloaded(dir))
         {
@@ -330,19 +331,20 @@ public class TextToSpeechService : ITextToSpeechService
 
         var variant = _qwenVariant == "1.7b" ? QwenModelVariant.Qwen17B : QwenModelVariant.Qwen06B;
         var configuredDir = section["ModelDir"];
-        var modelDir = string.IsNullOrWhiteSpace(configuredDir) ? null : configuredDir.Trim();
+        var (presetDir, baseDir) = ResolveQwenDirs(variant, configuredDir);
+        var presetRepo = ModelDownloader.ResolveForVariant(variant, presetDir, null).RepoId;
 
         try
         {
             if (mode is "presets" or "both")
             {
-                var (dir, repo) = ModelDownloader.ResolveForVariant(variant, modelDir, null);
+                var dir = presetDir;
                 if (!ModelDownloader.IsModelDownloaded(dir, variant))
                 {
                     if (autoDownload)
                     {
                         _logger.LogInformation("Qwen3-TTS: models not found, download started in {Dir} (~5.5 GB)", dir);
-                        await ModelDownloader.DownloadModelAsync(dir, repo,
+                        await ModelDownloader.DownloadModelAsync(dir, presetRepo,
                             new Progress<ModelDownloadProgress>(p => _logger.LogInformation("Qwen TTS: {Message}", p.Message)), ct, variant);
                     }
                     else
@@ -363,7 +365,7 @@ public class TextToSpeechService : ITextToSpeechService
 
             if (mode is "clone" or "both")
             {
-                var dir = string.IsNullOrWhiteSpace(modelDir) ? VoiceCloningDownloader.DefaultModelDir : modelDir!;
+                var dir = baseDir;
                 if (!VoiceCloningDownloader.IsModelDownloaded(dir))
                 {
                     if (autoDownload)
@@ -384,7 +386,13 @@ public class TextToSpeechService : ITextToSpeechService
                 {
                     _qwenClone = CreateQwenClone(dir);
                     if (_qwenClone != null)
+                    {
+                        // The speaker encoder has a Conv1d that needs cuDNN on CUDA. Encoding on
+                        // the processor (a 34 MB model) lets the cloned voices work on machines
+                        // without cuDNN while the talker stays on the GPU.
+                        _qwenEmbedder = CreateQwenEmbedder(dir);
                         _logger.LogInformation("Qwen3-TTS voice cloning ready: references in {Dir}", _qwenReferencesDir);
+                    }
                 }
             }
 
@@ -393,7 +401,6 @@ public class TextToSpeechService : ITextToSpeechService
             // a dead engine (and the UI shows "non caricato" only when nothing works).
             if (_qwenTts == null && _qwenClone == null)
             {
-                var (presetDir, _) = ModelDownloader.ResolveForVariant(variant, modelDir, null);
                 if (ModelDownloader.IsModelDownloaded(presetDir, variant))
                 {
                     _logger.LogWarning(
@@ -415,7 +422,7 @@ public class TextToSpeechService : ITextToSpeechService
             {
                 _logger.LogError(
                     "Qwen3-TTS was selected but no model could be loaded (ModelDir={Dir}, mode={Mode}); set Models:Tts:Qwen:AutoDownload=true to download the models, or switch the TTS engine back to Supertonic",
-                    modelDir ?? "(default)", mode);
+                    presetDir, mode);
             }
         }
         catch (Exception ex)
@@ -493,6 +500,10 @@ public class TextToSpeechService : ITextToSpeechService
         {
             var options = new Microsoft.ML.OnnxRuntime.SessionOptions();
             options.AppendExecutionProvider_CUDA(_qwenCudaDeviceId);
+            // The Qwen3-TTS graphs contain Conv nodes with dynamic shapes: the default
+            // EXHAUSTIVE search re-plans cuDNN on every run and makes the synthesis up to
+            // 15x slower. Heuristic keeps it fast without a per-shape benchmark.
+            options.AddSessionConfigEntry("session.cudnn_conv_algo_search", "heuristic");
             return options;
         }
         catch (Exception ex)
@@ -502,6 +513,57 @@ public class TextToSpeechService : ITextToSpeechService
             _logger.LogWarning(ex, "The CUDA provider for Qwen3-TTS is not available: {Message}", ex.Message);
             return new Microsoft.ML.OnnxRuntime.SessionOptions();
         }
+    }
+
+    /// <summary>
+    /// Where the Qwen3-TTS models are, searched in this order:
+    /// 1) the configured root (Models:Tts:Qwen:ModelDir), if set;
+    /// 2) the project models folder: &lt;basePath&gt;/tts/ElBruno (QwenTTS/models and QwenTTS-Base);
+    /// 3) the shared LocalAppData folder of the first downloads.
+    /// When nothing is installed the project folder is returned, so both the download and the
+    /// engine work from the project models folder.
+    /// </summary>
+    private (string PresetDir, string BaseDir) ResolveQwenDirs(QwenModelVariant variant, string? configured)
+    {
+        var projectRoot = Path.Combine(ModelPaths.ResolveBasePath(_config, _env), "tts", "ElBruno");
+
+        string root;
+        if (string.IsNullOrWhiteSpace(configured))
+        {
+            root = projectRoot;
+        }
+        else
+        {
+            var trimmed = configured.Trim();
+            var contentRoot = _env?.ContentRootPath ?? AppContext.BaseDirectory;
+            root = Path.IsPathRooted(trimmed)
+                ? trimmed
+                : Path.GetFullPath(Path.Combine(contentRoot, trimmed));
+        }
+
+        return (ResolvePresetDir(variant, root), ResolveBaseDir(root));
+    }
+
+    private static string ResolvePresetDir(QwenModelVariant variant, string root)
+    {
+        var nested = Path.Combine(root, "QwenTTS", "models");
+        if (ModelDownloader.IsModelDownloaded(nested, variant)) return nested;
+        if (ModelDownloader.IsModelDownloaded(root, variant)) return root;
+
+        var legacy = ModelDownloader.ResolveForVariant(variant, null, null).ModelDir;
+        if (ModelDownloader.IsModelDownloaded(legacy, variant)) return legacy;
+
+        return nested; // nothing installed: download target
+    }
+
+    private static string ResolveBaseDir(string root)
+    {
+        var nested = Path.Combine(root, "QwenTTS-Base");
+        if (VoiceCloningDownloader.IsModelDownloaded(nested)) return nested;
+        if (VoiceCloningDownloader.IsModelDownloaded(root)) return root;
+        if (VoiceCloningDownloader.IsModelDownloaded(VoiceCloningDownloader.DefaultModelDir)) return VoiceCloningDownloader.DefaultModelDir;
+
+        return nested; // nothing installed: download target
     }
 
     /// <summary>
@@ -535,6 +597,91 @@ public class TextToSpeechService : ITextToSpeechService
         }
 
         return local;
+    }
+
+    /// <summary>
+    /// Prepares a reference audio for the speaker encoder: mono 24 kHz, without the leading
+    /// silence, at most 12 seconds. VoiceBox profiles are 11-20 s recordings (often with an
+    /// intro or background noise): a shorter, clean segment gives a much closer clone.
+    /// Returns a temporary WAV path, or the original path when the file cannot be processed.
+    /// </summary>
+    private string PrepareReferenceAudio(string path)
+    {
+        try
+        {
+            const int sampleRate = 24000;
+            const int maxSamples = sampleRate * 12;
+            const float threshold = 0.012f;
+
+            using var reader = new AudioFileReader(path);
+            var source = reader.WaveFormat.Channels > 1 ? reader.ToSampleProvider().ToMono() : reader.ToSampleProvider();
+            ISampleProvider resampled = new WdlResamplingSampleProvider(source, sampleRate);
+
+            var samples = new List<float>(maxSamples);
+            var buffer = new float[4096];
+            var started = false;
+            int read;
+
+            // NAudio 3.x: ISampleProvider.Read takes a Span.
+            var target = new Span<float>(buffer);
+            while ((read = resampled.Read(target)) > 0 && samples.Count < maxSamples)
+            {
+                var available = Math.Min(read, maxSamples - samples.Count);
+                for (var i = 0; i < available; i++)
+                {
+                    var value = buffer[i];
+                    if (!started)
+                    {
+                        if (Math.Abs(value) < threshold) continue;
+                        started = true;
+                    }
+                    samples.Add(value);
+                }
+            }
+
+            while (samples.Count > 0 && Math.Abs(samples[^1]) < threshold) samples.RemoveAt(samples.Count - 1);
+            if (samples.Count < sampleRate) return path; // too short: keep the original
+
+            var temporary = Path.Combine(Path.GetTempPath(), $"ailocal-ref-{Guid.NewGuid():N}.wav");
+            using (var writer = new WaveFileWriter(temporary, new WaveFormat(sampleRate, 16, 1)))
+            {
+                var pcm = new byte[samples.Count * 2];
+                for (var i = 0; i < samples.Count; i++)
+                {
+                    var value = (short)(Math.Clamp(samples[i], -1f, 1f) * 32767f);
+                    pcm[i * 2] = (byte)(value & 0xFF);
+                    pcm[i * 2 + 1] = (byte)((value >> 8) & 0xFF);
+                }
+                writer.Write(pcm, 0, pcm.Length);
+            }
+
+            _logger.LogInformation("Reference audio prepared: {Seconds:F1}s, mono 24 kHz (from {Path})",
+                samples.Count / (float)sampleRate, Path.GetFileName(path));
+            return temporary;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Reference audio cannot be prepared ({Message}): the original file is used", ex.Message);
+            return path;
+        }
+    }
+
+    /// <summary>The speaker encoder on the processor: it has a Conv1d that would need cuDNN on CUDA.</summary>
+    private SpeakerEncoder? CreateQwenEmbedder(string modelDir)
+    {
+        try
+        {
+            var path = Path.Combine(modelDir, "speaker_encoder.onnx");
+            if (!File.Exists(path)) return null;
+            var encoder = new SpeakerEncoder(path, () => new Microsoft.ML.OnnxRuntime.SessionOptions());
+            _logger.LogInformation("Qwen3-TTS speaker encoder on CPU (the cloned voice works without cuDNN)");
+            return encoder;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "The Qwen3-TTS speaker encoder cannot be created on the processor: {Message}", ex.Message);
+            return null;
+        }
     }
 
     private Microsoft.ML.OnnxRuntime.SessionOptions CreateQwenVocoderOptions()
@@ -770,7 +917,23 @@ public class TextToSpeechService : ITextToSpeechService
             {
                 if (!_qwenEmbeddings.TryGetValue(selected.ReferencePath, out embedding))
                 {
-                    embedding = _qwenClone.ExtractSpeakerEmbedding(selected.ReferencePath);
+                    // A clean, short reference is what the speaker encoder was trained on:
+                    // leading silence and clips longer than ~10 s dilute the voice and make
+                    // the clone sound different from the original.
+                    var reference = PrepareReferenceAudio(selected.ReferencePath);
+                    try
+                    {
+                        embedding = _qwenEmbedder != null
+                            ? _qwenEmbedder.EncodeFromWav(reference)
+                            : _qwenClone.ExtractSpeakerEmbedding(reference);
+                    }
+                    finally
+                    {
+                        if (!string.Equals(reference, selected.ReferencePath, StringComparison.OrdinalIgnoreCase))
+                        {
+                            try { File.Delete(reference); } catch { /* temp file */ }
+                        }
+                    }
                     _qwenEmbeddings[selected.ReferencePath] = embedding;
                 }
             }
@@ -821,6 +984,7 @@ public class TextToSpeechService : ITextToSpeechService
             _tts?.Dispose(); _tts = null;
             _qwenTts?.Dispose(); _qwenTts = null;
             _qwenClone?.Dispose(); _qwenClone = null;
+            _qwenEmbedder?.Dispose(); _qwenEmbedder = null;
             _qwenEmbeddings.Clear();
             _qwenVoices = new List<TtsVoiceInfo>();
             _isQwen = false;
@@ -1036,6 +1200,7 @@ public class TextToSpeechService : ITextToSpeechService
             _tts?.Dispose(); _tts = null;
             _qwenTts?.Dispose(); _qwenTts = null;
             _qwenClone?.Dispose(); _qwenClone = null;
+            _qwenEmbedder?.Dispose(); _qwenEmbedder = null;
         }
         return ValueTask.CompletedTask;
     }
