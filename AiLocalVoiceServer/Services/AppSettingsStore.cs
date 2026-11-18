@@ -512,9 +512,10 @@ public sealed class AppSettingsStore : IAppSettingsStore
 
         var qwenMode = (engines.Qwen?.Mode ?? "presets").Trim().ToLowerInvariant();
         if (qwenMode is not ("presets" or "clone" or "both")) qwenMode = "presets";
-        var qwenVariant = (engines.Qwen?.Variant ?? "0.6b").Trim().ToLowerInvariant() switch
+        var qwenVariant = (engines.Qwen?.Variant ?? "0.6b").Trim().ToLowerInvariant().Replace('-', '_') switch
         {
             "1.7b" or "17b" => "1.7b",
+            "0.6b_int4" or "06b_int4" or "int4" => "0.6b_int4",
             _ => "0.6b",
         };
         var qwenDevice = string.Equals(engines.Qwen?.Device, "cpu", StringComparison.OrdinalIgnoreCase) ? "cpu" : "cuda";

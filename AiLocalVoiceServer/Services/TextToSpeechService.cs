@@ -79,8 +79,8 @@ public class TextToSpeechService : ITextToSpeechService
                 ? new List<string>() // only the cloned voices are available in this mode
                 : Enum.GetValues<QwenVoicePreset>().Select(preset => preset.ToSpeakerName()).ToList());
 
-        var activeVariant = _qwenVariant == "1.7b" ? QwenModelVariant.Qwen17B : QwenModelVariant.Qwen06B;
-        var (_, baseDir) = ResolveQwenDirs(activeVariant, _config["Models:Tts:Qwen:ModelDir"]);
+        var (activeVariant, activeInt4) = ResolveQwenModel(_qwenVariant);
+        var (_, baseDir) = ResolveQwenDirs(activeVariant, activeInt4, _config["Models:Tts:Qwen:ModelDir"]);
 
         return new QwenVoicesInfo
         {
@@ -102,8 +102,8 @@ public class TextToSpeechService : ITextToSpeechService
         var section = _config.GetSection("Models:Tts:Qwen");
         _voiceBoxDir = VoiceBoxDir;
         _voiceBoxReferenceTexts = LoadVoiceBoxReferenceTexts(_voiceBoxDir);
-        var variant = _qwenVariant == "1.7b" ? QwenModelVariant.Qwen17B : QwenModelVariant.Qwen06B;
-        var (_, dir) = ResolveQwenDirs(variant, section["ModelDir"]);
+        var (variant, int4) = ResolveQwenModel(_qwenVariant);
+        var (_, dir) = ResolveQwenDirs(variant, int4, section["ModelDir"]);
 
         if (VoiceCloningDownloader.IsModelDownloaded(dir))
         {
@@ -327,11 +327,8 @@ public class TextToSpeechService : ITextToSpeechService
         var section = _config.GetSection("Models:Tts:Qwen");
         _voiceBoxDir = VoiceBoxDir;
         _voiceBoxReferenceTexts = LoadVoiceBoxReferenceTexts(_voiceBoxDir);
-        _qwenVariant = (section["Variant"] ?? "0.6b").Trim().ToLowerInvariant() switch
-        {
-            "1.7b" or "17b" => "1.7b",
-            _ => "0.6b",
-        };
+        _qwenVariant = NormalizeVariant(section["Variant"]);
+        var (variant, int4) = ResolveQwenModel(_qwenVariant);
         _qwenDevice = string.Equals(section["Device"], "cpu", StringComparison.OrdinalIgnoreCase) ? "cpu" : "cuda";
         _qwenSpeaker = string.IsNullOrWhiteSpace(section["Speaker"]) ? "ryan" : section["Speaker"]!.Trim();
         _qwenCudaDeviceId = int.TryParse(_config["Hardware:CudaDeviceId"], out var cudaId) ? cudaId : 0;
@@ -345,9 +342,8 @@ public class TextToSpeechService : ITextToSpeechService
         _qwenMode = mode;
         var autoDownload = string.Equals(section["AutoDownload"], "true", StringComparison.OrdinalIgnoreCase);
 
-        var variant = _qwenVariant == "1.7b" ? QwenModelVariant.Qwen17B : QwenModelVariant.Qwen06B;
         var configuredDir = section["ModelDir"];
-        var (presetDir, baseDir) = ResolveQwenDirs(variant, configuredDir);
+        var (presetDir, baseDir) = ResolveQwenDirs(variant, int4, configuredDir);
         var presetRepo = ModelDownloader.ResolveForVariant(variant, presetDir, null).RepoId;
 
         try
@@ -535,7 +531,7 @@ public class TextToSpeechService : ITextToSpeechService
     /// When nothing is installed the project folder is returned, so both the download and the
     /// engine work from the project models folder.
     /// </summary>
-    private (string PresetDir, string BaseDir) ResolveQwenDirs(QwenModelVariant variant, string? configured)
+    private (string PresetDir, string BaseDir) ResolveQwenDirs(QwenModelVariant variant, bool int4, string? configured)
     {
         var projectRoot = Path.Combine(ModelPaths.ResolveBasePath(_config, _env), "tts", "ElBruno");
 
@@ -553,7 +549,17 @@ public class TextToSpeechService : ITextToSpeechService
                 : Path.GetFullPath(Path.Combine(contentRoot, trimmed));
         }
 
-        return (ResolvePresetDir(variant, root), ResolveBaseDir(variant, root));
+        if (LooksLikeModelFolder(root))
+        {
+            // A path that already contains the ONNX files is a model folder: use it as is.
+            var parent = Directory.GetParent(root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            var sharedRoot = parent?.FullName ?? root;
+            if (File.Exists(Path.Combine(root, "speaker_encoder.onnx")))
+                return (ResolvePresetDir(variant, sharedRoot), root);
+            return (root, ResolveBaseDir(variant, int4, sharedRoot));
+        }
+
+        return (ResolvePresetDir(variant, root), ResolveBaseDir(variant, int4, root));
     }
 
     /// <summary>True when the folder contains the ONNX files of a model (not a container).</summary>
@@ -570,7 +576,27 @@ public class TextToSpeechService : ITextToSpeechService
         }
     }
 
-    /// <summary>The CustomVoice folder of a variant (the nine preset voices).</summary>
+    /// <summary>Normalises the configured variant: 0.6b, 1.7b or 0.6b_int4.</summary>
+    private static string NormalizeVariant(string? value)
+    {
+        var v = (value ?? "0.6b").Trim().ToLowerInvariant().Replace('-', '_');
+        return v switch
+        {
+            "1.7b" or "17b" => "1.7b",
+            "0.6b_int4" or "06b_int4" or "int4" => "0.6b_int4",
+            _ => "0.6b",
+        };
+    }
+
+    /// <summary>Maps the configured variant to the package enum and to the INT4 flag.</summary>
+    private static (QwenModelVariant Variant, bool Int4) ResolveQwenModel(string variant)
+    {
+        var v = NormalizeVariant(variant);
+        if (v == "0.6b_int4") return (QwenModelVariant.Qwen06B, true);
+        if (v == "1.7b") return (QwenModelVariant.Qwen17B, false);
+        return (QwenModelVariant.Qwen06B, false);
+    }
+
     private static string ResolvePresetDir(QwenModelVariant variant, string root)
     {
         var sub = variant == QwenModelVariant.Qwen17B ? "QwenTTS-1.7B" : "QwenTTS";
@@ -590,8 +616,14 @@ public class TextToSpeechService : ITextToSpeechService
     }
 
     /// <summary>The Base folder of a variant (voice cloning).</summary>
-    private static string ResolveBaseDir(QwenModelVariant variant, string root)
+    private static string ResolveBaseDir(QwenModelVariant variant, bool int4, string root)
     {
+        if (int4)
+        {
+            var int4Dir = Path.Combine(root, "QwenTTS-Base-int4");
+            if (VoiceCloningDownloader.IsModelDownloaded(int4Dir)) return int4Dir;
+        }
+
         var order = variant == QwenModelVariant.Qwen17B
             ? new[] { "QwenTTS-Base-1.7B", "QwenTTS-Base" }
             : new[] { "QwenTTS-Base", "QwenTTS-Base-1.7B" };
