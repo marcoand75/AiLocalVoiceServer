@@ -58,6 +58,9 @@ public class TextToSpeechService : ITextToSpeechService
     private int _qwenCudaDeviceId;
     private List<TtsVoiceInfo> _qwenVoices = new();
 
+    /// <summary>The reference text of every VoiceBox profile (profileId -> text).</summary>
+    private static readonly Dictionary<string, string> VoiceBoxReferenceTexts = LoadVoiceBoxReferenceTexts();
+
     public Task<bool> IsLoaded => Task.FromResult(_tts != null || _qwenTts != null || _qwenClone != null);
 
     /// <summary>
@@ -669,22 +672,49 @@ public class TextToSpeechService : ITextToSpeechService
         }
     }
 
-    /// <summary>The speaker encoder on the processor: it has a Conv1d that would need cuDNN on CUDA.</summary>
-    private SpeakerEncoder? CreateQwenEmbedder(string modelDir)
+    /// <summary>
+    /// The reference text of each VoiceBox profile: the ICL prompt needs to know what is said
+    /// in the reference audio. Read-only, best effort.
+    /// </summary>
+    private static Dictionary<string, string> LoadVoiceBoxReferenceTexts()
     {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            var path = Path.Combine(modelDir, "speaker_encoder.onnx");
-            if (!File.Exists(path)) return null;
-            var encoder = new SpeakerEncoder(path, () => new Microsoft.ML.OnnxRuntime.SessionOptions());
-            _logger.LogInformation("Qwen3-TTS speaker encoder on CPU (the cloned voice works without cuDNN)");
-            return encoder;
+            var db = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "sh.voicebox.app", "voicebox.db");
+            if (!File.Exists(db)) return map;
+
+            using var connection = new SqliteConnection($"Data Source={db};Mode=ReadOnly");
+            connection.Open();
+
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT profile_id, reference_text FROM profile_samples " +
+                                  "WHERE reference_text IS NOT NULL AND TRIM(reference_text) <> ''";
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                var profileId = reader.GetString(0);
+                var text = reader.GetString(1);
+                if (!string.IsNullOrWhiteSpace(text)) map[profileId] = text.Trim();
+            }
         }
-        catch (Exception ex)
+        catch
         {
-            _logger.LogWarning(ex, "The Qwen3-TTS speaker encoder cannot be created on the processor: {Message}", ex.Message);
-            return null;
+            // No VoiceBox: the cloned voices fall back to the speaker embedding only.
         }
+
+        return map;
+    }
+
+    /// <summary>The reference text of the profile that owns a reference audio.</summary>
+    private static string? ReferenceTextFor(string referencePath)
+    {
+        var profileId = Path.GetFileName(Path.GetDirectoryName(referencePath) ?? string.Empty);
+        return !string.IsNullOrEmpty(profileId) && VoiceBoxReferenceTexts.TryGetValue(profileId, out var text)
+            ? text
+            : null;
     }
 
     private Microsoft.ML.OnnxRuntime.SessionOptions CreateQwenVocoderOptions()
@@ -920,13 +950,28 @@ public class TextToSpeechService : ITextToSpeechService
             var temporary = Path.Combine(Path.GetTempPath(), $"ailocal-qwen-{Guid.NewGuid():N}.wav");
             try
             {
-                try
+                // ICL: the reference text tells the model what is said in the sample, and the
+                // reference codes (Mimi tokenizer) carry how it is said. Without them the clone
+                // only keeps the speaker embedding and the timbre does not match VoiceBox.
+                var refText = ReferenceTextFor(selected.ReferencePath);
+                var usedIcl = false;
+
+                if (!string.IsNullOrWhiteSpace(refText))
                 {
-                    await _qwenClone.SynthesizeAsync(text, reference, temporary, lang, null, ct);
+                    try
+                    {
+                        await _qwenClone.SynthesizeAsync(text, selected.ReferencePath, temporary, refText, lang, null, ct);
+                        usedIcl = true;
+                        _logger.LogInformation("Qwen3-TTS: cloned with ICL (reference text + codes)");
+                    }
+                    catch (Exception ex) when (ex is ModelNotLoadedException or FileNotFoundException)
+                    {
+                        _logger.LogWarning("Qwen3-TTS: ICL not available ({Message}), the speaker embedding only is used", ex.Message);
+                    }
                 }
-                catch (ModelNotLoadedException)
+
+                if (!usedIcl)
                 {
-                    _logger.LogWarning("Qwen3-TTS: the speech tokenizer is not available, the voice is cloned with the speaker embedding only");
                     var embedding = _qwenClone.ExtractSpeakerEmbedding(reference);
                     await _qwenClone.SynthesizeWithEmbeddingAsync(text, embedding, temporary, lang, null, ct);
                 }

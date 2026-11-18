@@ -167,8 +167,9 @@ internal static class VoiceBoxEffects
 
         if (Presets.TryGetValue(normalized, out var preset)) return preset;
 
-        // auto: the chain assigned to the profile in VoiceBox, otherwise the preset that
-        // VoiceBox users apply most (Deep Voice: -3 semitones, lowpass, compression).
+        // auto: the chain assigned to the profile in VoiceBox. If the profile has none,
+        // there is no effect (exactly what VoiceBox does): the "deep" preset is only for
+        // those who ask for it explicitly.
         var profileId = Path.GetFileName(Path.GetDirectoryName(referencePath) ?? string.Empty);
         if (!string.IsNullOrEmpty(profileId)
             && Chains.TryGetValue(profileId, out var chain)
@@ -177,7 +178,7 @@ internal static class VoiceBoxEffects
             return chain;
         }
 
-        return Presets["deep"];
+        return null;
     }
 
     /// <summary>Translates a VoiceBox effects chain into an ffmpeg -af filter.</summary>
