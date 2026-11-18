@@ -497,8 +497,9 @@ public class TextToSpeechService : ITextToSpeechService
                 voices.Add(new TtsVoiceInfo { Id = speaker, Name = speaker, Kind = "preset" });
         }
 
-        if (_qwenClone != null)
-            voices.AddRange(ListQwenCloned());
+        // The cloned voices are always listed: they can be selected in the playground too,
+        // and if the Base model is not loaded the request says so instead of failing silently.
+        voices.AddRange(ListQwenCloned());
 
         _qwenVoices = voices;
     }
@@ -628,25 +629,25 @@ public class TextToSpeechService : ITextToSpeechService
 
             var first = _qwenVoices.FirstOrDefault();
             if (first == null) return (false, _qwenSpeaker, "");
-            return first.Kind == "cloned" ? ResolveClonedOrFallback(first.Id, first.Name) : (false, first.Id, "");
+            return first.Kind == "cloned" ? ResolveCloned(first.Id, first.Name) : (false, first.Id, "");
         }
 
         if (requested.StartsWith("clone:", StringComparison.OrdinalIgnoreCase))
-            return ResolveClonedOrFallback(requested, requested);
+            return ResolveCloned(requested, requested);
 
         var match = _qwenVoices.FirstOrDefault(v =>
             string.Equals(v.Name, requested, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(v.Id, requested, StringComparison.OrdinalIgnoreCase));
         if (match != null)
             return match.Kind == "cloned"
-                ? ResolveClonedOrFallback(match.Id, match.Name)
+                ? ResolveCloned(match.Id, match.Name)
                 : (false, match.Id, "");
 
         if (int.TryParse(requested, out var index) && index >= 0 && index < _qwenVoices.Count)
         {
             var voiceInfo = _qwenVoices[index];
             return voiceInfo.Kind == "cloned"
-                ? ResolveClonedOrFallback(voiceInfo.Id, voiceInfo.Name)
+                ? ResolveCloned(voiceInfo.Id, voiceInfo.Name)
                 : (false, voiceInfo.Id, "");
         }
 
@@ -654,17 +655,15 @@ public class TextToSpeechService : ITextToSpeechService
     }
 
     /// <summary>
-    /// A cloned voice needs the Base model: if it is not loaded (mode "presets") the
-    /// request falls back to the configured preset instead of failing the whole sentence.
+    /// A cloned voice explicitly requested: it needs the Base model. If it is not loaded the
+    /// caller gets a clear 503 instead of audio spoken by a different voice.
     /// </summary>
-    private (bool Cloned, string Speaker, string ReferencePath) ResolveClonedOrFallback(string voiceId, string voiceName)
+    private (bool Cloned, string Speaker, string ReferencePath) ResolveCloned(string voiceId, string voiceName)
     {
         if (_qwenClone == null)
         {
-            _logger.LogWarning(
-                "The cloned voice '{Voice}' was requested but the Qwen3-TTS Base model is not loaded (set Models:Tts:Qwen:Mode to clone or both): the preset '{Fallback}' is used",
-                voiceName, _qwenSpeaker);
-            return (false, _qwenSpeaker, "");
+            throw new ModelNotLoadedException(
+                $"La voce clonata '{voiceName}' richiede il modello Qwen3-TTS Base: imposta Models:Tts:Qwen:Mode a clone o both (scarica circa 5,5 GB).");
         }
 
         return (true, voiceId, ResolveQwenReferencePath(voiceId));

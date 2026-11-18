@@ -1150,6 +1150,17 @@ function toast(message, kind) {
   toast._t = setTimeout(() => el.classList.remove("show"), 3600);
 }
 
+// The API errors are ProblemDetails: show the readable detail, not the raw JSON.
+async function problemMessage(response) {
+  const text = await response.text();
+  try {
+    const data = JSON.parse(text);
+    return data.detail || data.error || data.title || text;
+  } catch {
+    return text || response.statusText;
+  }
+}
+
 async function api(path, options) {
   const response = await fetch(path, options);
   const text = await response.text();
@@ -1460,6 +1471,10 @@ function render() {
   renderServices();
   renderAcceleration();
   if (state.view === "settings" && !state.settingsDirty) fillSettingsForm();
+
+  // The active TTS engine is visible in the status bar too.
+  const tts = state.ttsInfo?.engine && state.ttsInfo.engine !== "none" ? state.ttsInfo.engine : null;
+  $("serverState").title = tts ? `Motore TTS attivo: ${tts}` : "";
 }
 
 const serviceByName = (name) => state.services.find(s => s.name === name) || null;
@@ -1492,7 +1507,7 @@ function renderOverview() {
     <div class="stat">
       <span class="stat-label"><span class="ico">${SVG("layers")}</span>Motori attivi</span>
       <span class="stat-value">${state.services.filter(s => s && s.loaded).length} / ${state.services.length || 0}</span>
-      <span class="stat-sub">${esc(state.filePath ? "impostazioni locali attive" : "file locale non letto")}</span>
+      <span class="stat-sub">TTS: ${esc((state.ttsInfo?.engine && state.ttsInfo.engine !== "none") ? state.ttsInfo.engine : "—")} · ${esc(state.filePath ? "impostazioni locali" : "file locale non letto")}</span>
     </div>
     <div class="stat">
       <span class="stat-label"><span class="ico">${SVG("clock")}</span>Avviato</span>
@@ -1516,10 +1531,12 @@ function renderOverview() {
   }
 
   const h = state.health?.hardware || {};
+  const ttsEngine = state.ttsInfo?.engine && state.ttsInfo.engine !== "none" ? state.ttsInfo.engine : "—";
+  const ttsRuntime = state.ttsInfo?.provider ? state.ttsInfo.provider.toUpperCase() : "—";
   $("overviewHardware").innerHTML = kv([
     ["Motore LLM", h.llmMode],
     ["Motore STT", h.sttMode],
-    ["Motore TTS", h.ttsMode],
+    ["Motore TTS", `${ttsEngine} · ${ttsRuntime}`],
     ["CPU", (h.cpuThreads ?? "?") + " thread"],
     ["VRAM totale", (h.vramTotalMb ?? 0) + " MB"],
     ["VRAM libera", (h.vramFreeMb ?? 0) + " MB"],
@@ -1643,11 +1660,14 @@ function renderAcceleration() {
     ? (document.querySelector("#deviceSegmented button.active")?.dataset.device || settings.device || "auto")
     : (settings.device || "auto");
 
+  const ttsEngine = state.ttsInfo?.engine && state.ttsInfo.engine !== "none" ? state.ttsInfo.engine : "—";
+  const ttsRuntime = state.ttsInfo?.provider ? state.ttsInfo.provider.toUpperCase() : "—";
+
   $("accelTelemetry").innerHTML = kv([
     ["GPU rilevata", hardware.gpuAvailable ? (hardware.gpuName || "sì") : "nessuna"],
     ["Motore LLM", hardware.llmMode],
     ["Motore STT", hardware.sttMode],
-    ["Motore TTS", hardware.ttsMode],
+    ["Motore TTS", `${ttsEngine} · ${ttsRuntime}`],
     ["VRAM totale", (hardware.vramTotalMb ?? 0) + " MB"],
     ["VRAM libera", (hardware.vramFreeMb ?? 0) + " MB"],
     ["Thread CPU", hardware.cpuThreads],
@@ -1912,7 +1932,7 @@ async function runChat(stream) {
       const response = await fetch("/v1/chat/completions", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
       });
-      if (!response.ok) throw new Error(await response.text());
+      if (!response.ok) throw new Error(await problemMessage(response));
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
@@ -1959,7 +1979,7 @@ async function runTts() {
         response_format: "wav",
       }),
     });
-    if (!response.ok) throw new Error(await response.text());
+    if (!response.ok) throw new Error(await problemMessage(response));
     const audio = $("ttsAudio");
     audio.src = URL.createObjectURL(await response.blob());
     audio.load();
