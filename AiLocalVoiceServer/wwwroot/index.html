@@ -1178,6 +1178,7 @@ const state = {
   ttsInfo: null,
   activity: [],
   settingsDirty: false,
+  playgroundVoiceTouched: false,
   consoleOpen: true,
   consoleFilter: "",
 };
@@ -1434,6 +1435,17 @@ async function loadTtsInfo() {
     const speakers = Number(info.speakers) || 1;
     fillVoices($("sVoice"), info);
     fillVoices($("ttsVoice"), info);
+
+    // The playground starts from the voice configured on the server (unless the user
+    // already picked one): otherwise it always speaks with the first voice of the list.
+    const playgroundVoice = $("ttsVoice");
+    if (playgroundVoice && !state.playgroundVoiceTouched) {
+      const preferred = state.settings?.engines?.qwen?.speaker
+        || state.settings?.defaults?.ttsVoice
+        || "";
+      const match = [...playgroundVoice.options].find(o => o.value === preferred || o.text === preferred);
+      if (match) playgroundVoice.value = match.value;
+    }
 
     await loadQwenVoices();
 
@@ -2040,6 +2052,8 @@ async function runChat(stream) {
 
 async function runTts() {
   const status = $("ttsStatus");
+  const voiceSelect = $("ttsVoice");
+  const voiceLabel = voiceSelect.options[voiceSelect.selectedIndex]?.text || voiceSelect.value || "predefinita";
   status.innerHTML = '<span class="spin"></span>';
   try {
     const response = await fetch("/v1/audio/speech", {
@@ -2056,12 +2070,20 @@ async function runTts() {
     });
     if (!response.ok) throw new Error(await problemMessage(response));
     const audio = $("ttsAudio");
-    audio.src = URL.createObjectURL(await response.blob());
+    if (audio.dataset.blobUrl) {
+      URL.revokeObjectURL(audio.dataset.blobUrl);
+      delete audio.dataset.blobUrl;
+    }
+    const blobUrl = URL.createObjectURL(await response.blob());
+    audio.dataset.blobUrl = blobUrl;
+    audio.src = blobUrl;
     audio.load();
+    audio.play().catch(() => { /* the user can press play */ });
+    status.textContent = `Sintetizzato con «${voiceLabel}»`;
   } catch (error) {
     toast(error.message, "err");
+    status.textContent = "Errore: " + error.message;
   } finally {
-    status.textContent = "";
     await refreshActivity();
     renderConsole();
   }
@@ -2213,6 +2235,9 @@ function bindStaticEvents() {
   $("chatStream").addEventListener("click", () => runChat(true));
   $("ttsRun").addEventListener("click", runTts);
   $("sttRun").addEventListener("click", runStt);
+
+  // Once the user picks a voice in the playground, that choice wins over the server default.
+  $("ttsVoice").addEventListener("change", () => { state.playgroundVoiceTouched = true; });
 }
 
 /* ------------------------------------------------------------------ avvio */
