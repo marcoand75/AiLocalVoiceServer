@@ -232,6 +232,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
         SetString(root, "Models:Tts:Qwen:Device", "Models", "Tts", "Qwen", "Device");
         SetString(root, "Models:Tts:Qwen:Speaker", "Models", "Tts", "Qwen", "Speaker");
         SetString(root, "Models:Tts:Qwen:ModelDir", "Models", "Tts", "Qwen", "ModelDir");
+        SetString(root, "Models:Tts:Qwen:Effects", "Models", "Tts", "Qwen", "Effects");
         SetString(root, "Models:Tts:Qwen:ReferencesDir", "Models", "Tts", "Qwen", "ReferencesDir");
 
         foreach (var service in new[] { "llm", "stt", "tts" })
@@ -293,6 +294,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
                     Device = _config["Models:Tts:Qwen:Device"] ?? "cuda",
                     Speaker = _config["Models:Tts:Qwen:Speaker"] ?? "ryan",
                     ModelDir = _config["Models:Tts:Qwen:ModelDir"] ?? string.Empty,
+                    Effects = _config["Models:Tts:Qwen:Effects"] ?? "auto",
                     ReferencesDir = _config["Models:Tts:Qwen:ReferencesDir"] ?? string.Empty,
                 },
                 TtsThreads = ReadInt(_config["Models:Tts:Supertonic:NumThreads"] ?? _config["Models:Tts:Kokoro:NumThreads"], 6),
@@ -341,6 +343,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
         qwen["Device"] = qwenSettings.Device ?? "cuda";
         qwen["Speaker"] = qwenSettings.Speaker ?? "ryan";
         qwen["ModelDir"] = qwenSettings.ModelDir ?? string.Empty;
+        qwen["Effects"] = qwenSettings.Effects ?? "auto";
         qwen["ReferencesDir"] = qwenSettings.ReferencesDir ?? string.Empty;
         var supertonic = GetOrAddObject(tts, "Supertonic");
         supertonic["NumThreads"] = engines.TtsThreads ?? 6;
@@ -447,6 +450,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
                     Device = Pick(requestEngines?.Qwen?.Device, currentEngines.Qwen?.Device),
                     Speaker = Pick(requestEngines?.Qwen?.Speaker, currentEngines.Qwen?.Speaker),
                     ModelDir = Pick(requestEngines?.Qwen?.ModelDir, currentEngines.Qwen?.ModelDir) ?? string.Empty,
+                    Effects = Pick(requestEngines?.Qwen?.Effects, currentEngines.Qwen?.Effects) ?? "auto",
                     ReferencesDir = Pick(requestEngines?.Qwen?.ReferencesDir, currentEngines.Qwen?.ReferencesDir) ?? string.Empty,
                 },
                 Llm = new LlmEngineSettings
@@ -511,6 +515,8 @@ public sealed class AppSettingsStore : IAppSettingsStore
         };
         var qwenDevice = string.Equals(engines.Qwen?.Device, "cpu", StringComparison.OrdinalIgnoreCase) ? "cpu" : "cuda";
         var qwenSpeaker = string.IsNullOrWhiteSpace(engines.Qwen?.Speaker) ? "ryan" : engines.Qwen!.Speaker!.Trim();
+        var qwenEffects = (engines.Qwen?.Effects ?? "auto").Trim().ToLowerInvariant();
+        if (qwenEffects is not ("auto" or "none" or "deep" or "radio" or "robotic" or "echo")) qwenEffects = "auto";
 
         var basePath = (engines.BasePath ?? "../models").Trim();
         if (basePath.Length == 0) throw new ArgumentException("The models folder cannot be empty.");
@@ -544,6 +550,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
                     Variant = qwenVariant,
                     Device = qwenDevice,
                     Speaker = qwenSpeaker,
+                    Effects = qwenEffects,
                     ModelDir = (engines.Qwen?.ModelDir ?? string.Empty).Trim(),
                     ReferencesDir = (engines.Qwen?.ReferencesDir ?? string.Empty).Trim(),
                 },

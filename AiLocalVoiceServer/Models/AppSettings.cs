@@ -57,6 +57,8 @@ public sealed class QwenTtsSettings
     public string? Speaker { get; set; }
     /// <summary>Where the model files are (empty: the shared LocalAppData folder).</summary>
     public string? ModelDir { get; set; }
+    /// <summary>auto (chain of the VoiceBox profile, else Deep Voice), none, deep, radio, robotic, echo.</summary>
+    public string? Effects { get; set; }
     /// <summary>The reference audio of the cloned voices (empty: models/tts/qwen/references, then VoiceBox).</summary>
     public string? ReferencesDir { get; set; }
 }

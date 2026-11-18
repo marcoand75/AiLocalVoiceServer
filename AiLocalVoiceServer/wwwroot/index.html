@@ -952,6 +952,18 @@
               <span class="hint">Il modello di VoiceBox è in PyTorch: non è caricabile da questo motore ONNX. Qui va la cartella con i file <code>.onnx</code> (quella predefinita è <code>%LOCALAPPDATA%\ElBruno\QwenTTS\models</code>).</span>
             </div>
             <div class="field">
+              <label for="sQwenEffects">Effetti voce (voci clonate)</label>
+              <select id="sQwenEffects">
+                <option value="auto">Auto — catena del profilo VoiceBox, altrimenti Deep Voice</option>
+                <option value="deep">Deep Voice — -3 semitoni, suono caldo</option>
+                <option value="radio">Radio — voce sottile da radio AM</option>
+                <option value="robotic">Robotic — voce metallica</option>
+                <option value="echo">Echo Chamber — riverbero e coda</option>
+                <option value="none">Nessuno — voce grezza del modello</option>
+              </select>
+              <span class="hint">VoiceBox non restituisce l'audio grezzo del modello: applica una catena di effetti (tipicamente -3 semitoni, lowpass 6 kHz, compressore). Qui la stessa catena viene riprodotta con ffmpeg.</span>
+            </div>
+            <div class="field">
               <label for="sQwenRefsDir">Cartella degli audio di riferimento (voci clonate)</label>
               <input type="text" id="sQwenRefsDir" spellcheck="false" placeholder="models/tts/qwen/references" />
               <span class="hint">Lasciare vuoto per usare <code>models/tts/qwen/references</code> e, se assente, i profili di VoiceBox.</span>
@@ -1836,6 +1848,7 @@ function fillSettingsForm() {
   $("sQwenDevice").value = qwen.device || "cuda";
   $("sQwenRefsDir").value = qwen.referencesDir || "";
   $("sQwenModelDir").value = qwen.modelDir || "";
+  $("sQwenEffects").value = qwen.effects || "auto";
   syncEngineChoice();
   const qwenSpeaker = $("sQwenSpeaker");
   if (qwenSpeaker) {
@@ -1920,6 +1933,7 @@ function collectSettings() {
         device: $("sQwenDevice").value,
         speaker: $("sQwenSpeaker").value || state.settings?.engines?.qwen?.speaker || "ryan",
         modelDir: $("sQwenModelDir").value.trim() || state.settings?.engines?.qwen?.modelDir || "",
+        effects: $("sQwenEffects").value || "auto",
         referencesDir: $("sQwenRefsDir").value.trim(),
       },
     },
@@ -2161,7 +2175,7 @@ function bindStaticEvents() {
    "sSttProvider", "sSttThreads", "sTtsProvider", "sTtsThreads",
    "sSttLang", "sTtsLang", "sVoice", "sSpeed", "sMaxTokens", "sSystemPrompt",
    "sLlmStartup", "sSttStartup", "sTtsStartup", "sLlmModel",
-   "sQwenMode", "sQwenVariant", "sQwenDevice", "sQwenSpeaker", "sQwenRefsDir", "sQwenModelDir",
+   "sQwenMode", "sQwenVariant", "sQwenDevice", "sQwenSpeaker", "sQwenRefsDir", "sQwenModelDir", "sQwenEffects",
    "accelCudaId", "accelHeadroom", "accelProbe"]
     .forEach(id => {
       const node = $(id);

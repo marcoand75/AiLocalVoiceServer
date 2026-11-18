@@ -55,6 +55,7 @@ public class TextToSpeechService : ITextToSpeechService
     private string _qwenSpeaker = "ryan";
     private string _qwenReferencesDir = "";
     private string _qwenVocoderDevice = "cpu";
+    private string _qwenEffects = "auto";
     private int _qwenCudaDeviceId;
     private List<TtsVoiceInfo> _qwenVoices = new();
     private readonly Dictionary<string, float[]> _qwenEmbeddings = new(StringComparer.OrdinalIgnoreCase);
@@ -328,6 +329,8 @@ public class TextToSpeechService : ITextToSpeechService
         _qwenCudaDeviceId = int.TryParse(_config["Hardware:CudaDeviceId"], out var cudaId) ? cudaId : 0;
         _qwenReferencesDir = ResolveQwenReferencesDir(section["ReferencesDir"]);
         _qwenVocoderDevice = string.Equals(section["VocoderDevice"], "cuda", StringComparison.OrdinalIgnoreCase) ? "cuda" : "cpu";
+        _qwenEffects = (section["Effects"] ?? "auto").Trim().ToLowerInvariant();
+        if (_qwenEffects is not ("auto" or "none" or "deep" or "radio" or "robotic" or "echo")) _qwenEffects = "auto";
 
         var mode = (section["Mode"] ?? "presets").Trim().ToLowerInvariant();
         if (mode is not ("presets" or "clone" or "both")) mode = "presets";
@@ -947,11 +950,26 @@ public class TextToSpeechService : ITextToSpeechService
             try
             {
                 await _qwenClone.SynthesizeWithEmbeddingAsync(text, embedding!, temporary, lang, null, ct);
-                var clonedWav = await File.ReadAllBytesAsync(temporary, ct);
-                sw.Stop();
-                _logger.LogInformation("Qwen3-TTS cloned {Voice} synthesized {Bytes} bytes in {Ms:F0}ms",
-                    selected.Speaker, clonedWav.Length, sw.Elapsed.TotalMilliseconds);
-                return clonedWav;
+
+                // VoiceBox does not return the raw model output: every profile has an effects
+                // chain (typically pitch_shift -3, lowpass 6 kHz, compressor) that gives the
+                // voice its final timbre. Applying the same chain makes the clone match.
+                var finalPath = VoiceBoxEffects.Apply(_logger, temporary, selected.ReferencePath, _qwenEffects);
+                try
+                {
+                    var clonedWav = await File.ReadAllBytesAsync(finalPath, ct);
+                    sw.Stop();
+                    _logger.LogInformation("Qwen3-TTS cloned {Voice} synthesized {Bytes} bytes in {Ms:F0}ms",
+                        selected.Speaker, clonedWav.Length, sw.Elapsed.TotalMilliseconds);
+                    return clonedWav;
+                }
+                finally
+                {
+                    if (!string.Equals(finalPath, temporary, StringComparison.OrdinalIgnoreCase))
+                    {
+                        try { File.Delete(finalPath); } catch { /* temp file */ }
+                    }
+                }
             }
             finally
             {
