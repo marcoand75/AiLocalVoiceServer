@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using AiLocalVoiceServer.Models;
 using AiLocalVoiceServer.Services;
@@ -10,7 +11,8 @@ public static class VoiceChatEndpoints
     {
         app.MapPost("/v1/voice/chat", async (HttpRequest request,
             IChatSessionStore sessions, IAudioConverterService audio, ISpeechToTextService stt,
-            ChatCompletionService chat, ITextToSpeechService tts, IDefaultsService defaults, CancellationToken ct) =>
+            ChatCompletionService chat, ITextToSpeechService tts, IDefaultsService defaults,
+            ILogger<Program> logger, CancellationToken ct) =>
         {
             var file = request.Form.Files.FirstOrDefault();
             if (file == null) return Results.BadRequest(new { error = "file is required" });
@@ -34,8 +36,10 @@ public static class VoiceChatEndpoints
                 speed = Math.Clamp(sp, 0.1f, 5.0f);
 
             var session = sessions.GetOrCreate(chatId);
+            var total = Stopwatch.StartNew();
 
             // 1. Transcribe audio
+            var swStt = Stopwatch.StartNew();
             await using var ms = new MemoryStream();
             await file.CopyToAsync(ms, ct);
             ms.Position = 0;
@@ -50,12 +54,14 @@ public static class VoiceChatEndpoints
                 return Results.Problem(ex.Message, statusCode: StatusCodes.Status503ServiceUnavailable);
             }
             var userText = transcription.Text?.Trim() ?? string.Empty;
+            swStt.Stop();
             if (string.IsNullOrEmpty(userText))
                 return Results.BadRequest(new { error = "no speech detected" });
 
             session.Messages.Add(new ChatMessage { Role = "user", Content = userText });
 
             // 2. LLM chat (with history)
+            var swLlm = Stopwatch.StartNew();
             var chatReq = new ChatCompletionRequest
             {
                 Model = "local-llm",
@@ -73,10 +79,12 @@ public static class VoiceChatEndpoints
                 return Results.Problem(ex.Message, statusCode: StatusCodes.Status503ServiceUnavailable);
             }
             var assistantText = chatResp.Choices?.FirstOrDefault()?.Message?.Content ?? string.Empty;
+            swLlm.Stop();
             session.Messages.Add(new ChatMessage { Role = "assistant", Content = assistantText });
             sessions.Touch(session.Id);
 
             // 3. TTS
+            var swTts = Stopwatch.StartNew();
             byte[] wav;
             try
             {
@@ -90,6 +98,13 @@ public static class VoiceChatEndpoints
             {
                 return Results.BadRequest(new { error = ex.Message });
             }
+            swTts.Stop();
+
+            logger.LogInformation(
+                "Voice chat: STT {Stt} ms, LLM {Llm} ms, TTS {Tts} ms (total {Total} ms, voice {Voice}, language {Language}, {Chars} chars)",
+                swStt.Elapsed.TotalSeconds.ToString("0.0"), swLlm.Elapsed.TotalSeconds.ToString("0.0"),
+                swTts.Elapsed.TotalSeconds.ToString("0.0"), total.Elapsed.TotalSeconds.ToString("0.0"),
+                voiceReq, ttsLanguage, assistantText.Length);
 
             var result = new VoiceChatResponse
             {
