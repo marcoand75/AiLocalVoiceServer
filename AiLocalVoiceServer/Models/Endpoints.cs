@@ -227,6 +227,10 @@ public class QwenVoicesInfo
     [JsonPropertyName("referencesDir")]
     public string ReferencesDir { get; set; } = string.Empty;
 
+    /// <summary>The folder the Base model was loaded from.</summary>
+    [JsonPropertyName("modelDir")]
+    public string ModelDir { get; set; } = string.Empty;
+
     /// <summary>The preset voices of the model.</summary>
     [JsonPropertyName("presets")]
     public List<string> Presets { get; set; } = new();

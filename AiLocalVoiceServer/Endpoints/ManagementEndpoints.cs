@@ -57,7 +57,8 @@ public static class ManagementEndpoints
                 || beforeEngines.TtsThreads != afterEngines.TtsThreads
                 || beforeEngines.Qwen?.Mode != afterEngines.Qwen?.Mode
                 || beforeEngines.Qwen?.Variant != afterEngines.Qwen?.Variant
-                || beforeEngines.Qwen?.Device != afterEngines.Qwen?.Device;
+                || beforeEngines.Qwen?.Device != afterEngines.Qwen?.Device
+                || beforeEngines.Qwen?.ModelDir != afterEngines.Qwen?.ModelDir;
 
             var reloaded = new List<string>();
             try

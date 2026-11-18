@@ -82,6 +82,7 @@ public class TextToSpeechService : ITextToSpeechService
         return new QwenVoicesInfo
         {
             ReferencesDir = referencesDir,
+            ModelDir = baseDir,
             Presets = presets,
             Cloned = ListQwenCloned(),
             CloneLoaded = _qwenClone != null,
@@ -367,7 +368,7 @@ public class TextToSpeechService : ITextToSpeechService
                 {
                     _qwenTts = CreateQwenTts(dir, variant);
                     if (_qwenTts != null)
-                        _logger.LogInformation("Qwen3-TTS ({Variant}) loaded: {Count} preset voices", _qwenVariant, _qwenTts.Speakers.Count);
+                        _logger.LogInformation("Qwen3-TTS ({Variant}) loaded from {Dir}: {Count} preset voices", _qwenVariant, dir, _qwenTts.Speakers.Count);
                 }
             }
 
@@ -399,7 +400,7 @@ public class TextToSpeechService : ITextToSpeechService
                         // the processor (a 34 MB model) lets the cloned voices work on machines
                         // without cuDNN while the talker stays on the GPU.
                         _qwenEmbedder = CreateQwenEmbedder(dir);
-                        _logger.LogInformation("Qwen3-TTS voice cloning ready: references in {Dir}", _qwenReferencesDir);
+                        _logger.LogInformation("Qwen3-TTS voice cloning ready: {Dir} (references: {Refs})", dir, _qwenReferencesDir);
                     }
                 }
             }
