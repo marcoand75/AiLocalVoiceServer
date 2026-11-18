@@ -46,7 +46,6 @@ public class TextToSpeechService : ITextToSpeechService
     // ---- VoiceClonePipeline for the cloned ones (reference audio).
     private TtsPipeline? _qwenTts;
     private VoiceClonePipeline? _qwenClone;
-    private SpeakerEncoder? _qwenEmbedder;
     private bool _isQwen;
     private bool _qwenSelected;
     private string _qwenVariant = "0.6b";
@@ -58,7 +57,6 @@ public class TextToSpeechService : ITextToSpeechService
     private string _qwenEffects = "auto";
     private int _qwenCudaDeviceId;
     private List<TtsVoiceInfo> _qwenVoices = new();
-    private readonly Dictionary<string, float[]> _qwenEmbeddings = new(StringComparer.OrdinalIgnoreCase);
 
     public Task<bool> IsLoaded => Task.FromResult(_tts != null || _qwenTts != null || _qwenClone != null);
 
@@ -396,10 +394,6 @@ public class TextToSpeechService : ITextToSpeechService
                     _qwenClone = CreateQwenClone(dir);
                     if (_qwenClone != null)
                     {
-                        // The speaker encoder has a Conv1d that needs cuDNN on CUDA. Encoding on
-                        // the processor (a 34 MB model) lets the cloned voices work on machines
-                        // without cuDNN while the talker stays on the GPU.
-                        _qwenEmbedder = CreateQwenEmbedder(dir);
                         _logger.LogInformation("Qwen3-TTS voice cloning ready: {Dir} (references: {Refs})", dir, _qwenReferencesDir);
                     }
                 }
@@ -919,38 +913,23 @@ public class TextToSpeechService : ITextToSpeechService
             if (!File.Exists(selected.ReferencePath))
                 throw new ModelNotLoadedException($"The reference audio of the cloned voice does not exist: {selected.ReferencePath}");
 
-            // The embedding of a voice is computed once: encoding 20 seconds of reference
-            // audio on every sentence would dominate the synthesis time.
-            float[]? embedding;
-            lock (_lock)
-            {
-                if (!_qwenEmbeddings.TryGetValue(selected.ReferencePath, out embedding))
-                {
-                    // A clean, short reference is what the speaker encoder was trained on:
-                    // leading silence and clips longer than ~10 s dilute the voice and make
-                    // the clone sound different from the original.
-                    var reference = PrepareReferenceAudio(selected.ReferencePath);
-                    try
-                    {
-                        embedding = _qwenEmbedder != null
-                            ? _qwenEmbedder.EncodeFromWav(reference)
-                            : _qwenClone.ExtractSpeakerEmbedding(reference);
-                    }
-                    finally
-                    {
-                        if (!string.Equals(reference, selected.ReferencePath, StringComparison.OrdinalIgnoreCase))
-                        {
-                            try { File.Delete(reference); } catch { /* temp file */ }
-                        }
-                    }
-                    _qwenEmbeddings[selected.ReferencePath] = embedding;
-                }
-            }
-
+            // Qwen3-TTS Base clones with the full ICL: the speaker embedding AND the reference
+            // codes extracted from the sample. Models without the speech tokenizer fall back
+            // to the embedding-only path, which is worse but still works.
+            var reference = PrepareReferenceAudio(selected.ReferencePath);
             var temporary = Path.Combine(Path.GetTempPath(), $"ailocal-qwen-{Guid.NewGuid():N}.wav");
             try
             {
-                await _qwenClone.SynthesizeWithEmbeddingAsync(text, embedding!, temporary, lang, null, ct);
+                try
+                {
+                    await _qwenClone.SynthesizeAsync(text, reference, temporary, lang, null, ct);
+                }
+                catch (ModelNotLoadedException)
+                {
+                    _logger.LogWarning("Qwen3-TTS: the speech tokenizer is not available, the voice is cloned with the speaker embedding only");
+                    var embedding = _qwenClone.ExtractSpeakerEmbedding(reference);
+                    await _qwenClone.SynthesizeWithEmbeddingAsync(text, embedding, temporary, lang, null, ct);
+                }
 
                 // VoiceBox does not return the raw model output: every profile has an effects
                 // chain (typically pitch_shift -3, lowpass 6 kHz, compressor) that gives the
@@ -974,6 +953,10 @@ public class TextToSpeechService : ITextToSpeechService
             }
             finally
             {
+                if (!string.Equals(reference, selected.ReferencePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    try { File.Delete(reference); } catch { /* temp file */ }
+                }
                 try { File.Delete(temporary); } catch { /* the temp file is not important */ }
             }
         }
@@ -1008,8 +991,6 @@ public class TextToSpeechService : ITextToSpeechService
             _tts?.Dispose(); _tts = null;
             _qwenTts?.Dispose(); _qwenTts = null;
             _qwenClone?.Dispose(); _qwenClone = null;
-            _qwenEmbedder?.Dispose(); _qwenEmbedder = null;
-            _qwenEmbeddings.Clear();
             _qwenVoices = new List<TtsVoiceInfo>();
             _isQwen = false;
         }
@@ -1224,7 +1205,6 @@ public class TextToSpeechService : ITextToSpeechService
             _tts?.Dispose(); _tts = null;
             _qwenTts?.Dispose(); _qwenTts = null;
             _qwenClone?.Dispose(); _qwenClone = null;
-            _qwenEmbedder?.Dispose(); _qwenEmbedder = null;
         }
         return ValueTask.CompletedTask;
     }
