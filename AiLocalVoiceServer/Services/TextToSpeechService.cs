@@ -980,6 +980,16 @@ public class TextToSpeechService : ITextToSpeechService
                 : (false, voiceInfo.Id, "");
         }
 
+        // The requested voice does not exist (for example the preset "ryan" while the engine
+        // is in clone mode): use what is actually available instead of failing.
+        var anyCloned = _qwenVoices.FirstOrDefault(v => v.Kind == "cloned");
+        if (anyCloned != null)
+            return (true, anyCloned.Id, ResolveQwenReferencePath(anyCloned.Id));
+
+        var anyPreset = _qwenVoices.FirstOrDefault(v => v.Kind == "preset");
+        if (anyPreset != null)
+            return (false, anyPreset.Id, "");
+
         return (false, _qwenSpeaker, "");
     }
 

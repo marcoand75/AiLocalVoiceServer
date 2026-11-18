@@ -195,7 +195,7 @@ Motore alternativo a Supertonic: **10 lingue incluso l'italiano**, 9 voci preimp
 | Modalità | `Models:Tts:Qwen:Mode` | `presets` (9 voci) / `clone` (audio di riferimento) / `both` |
 | Modello | `Models:Tts:Qwen:Variant` | `0.6b` (~5,5 GB) / `1.7b` (~10 GB, richiede più VRAM) |
 | Esecuzione | `Models:Tts:Qwen:Device` | `cuda` / `cpu` |
-| Vocoder | `Models:Tts:Qwen:VocoderDevice` | `cpu` (default) / `cuda` (richiede cuDNN) |
+| Vocoder | `Models:Tts:Qwen:VocoderDevice` | `cuda` (default) / `cpu` (se manca cuDNN) |
 | Voce predefinita | `Models:Tts:Qwen:Speaker` | es. `ryan` (una delle 9) |
 | Cartella modelli | `Models:Tts:Qwen:ModelDir` | vuoto = cartella condivisa in `%LOCALAPPDATA%\ElBruno\QwenTTS` |
 | Audio di riferimento | `Models:Tts:Qwen:ReferencesDir` | vuoto = `models/tts/qwen/references`, poi i profili di VoiceBox |
@@ -214,13 +214,27 @@ Motore alternativo a Supertonic: **10 lingue incluso l'italiano**, 9 voci preimp
 - **Voci**: le 9 voci preimpostate sono selezionabili per nome (`ryan`, `seth`, …); in modalità
   `clone` ogni file `.wav` nella cartella dei riferimenti diventa una voce (mono 24 kHz,
   3–20 s). Il server calcola l'embedding del parlato una volta per voce e lo riusa.
-- **VRAM**: il 0.6B fp32 occupa circa 5 GB. Se il LLM usa molti livelli GPU, conviene
-  `Models:Tts:Qwen:Device = "cpu"` oppure ridurre `Models:Llm:GpuLayerCount`.
-- **Prestazioni misurate** (RTX 4060 Laptop, 0.6B): circa **7,5 s** per 5,8 s di audio
-  (0,76× reale) con `Device = "cuda"`; circa **110 s** (0,05×) con `Device = "cpu"`.
-  Il vocoder (2,7 MB) resta di default sul processore: gira comunque veloce e **non richiede
-  cuDNN** (i suoi nodi Conv fallirebbero sul provider CUDA senza `cudnn64_9.dll`). Chi
-  installa cuDNN può spostarlo sulla GPU con `VocoderDevice = "cuda"`.
+- **VRAM**: il 0.6B fp16 occupa circa 5 GB (talker 2×1,7 GB + code predictor 0,44 + embeddings 1,4).
+  Esiste una variante **INT4** (~1,9 GB) già pronta in `models/tts/ElBruno/QwenTTS-Base-int4`:
+  si seleziona da `Models:Tts:Qwen:ModelDir`. Su CUDA l'INT4 **non è più veloce** (7,1 s vs 5,7 s)
+  perché la dequantizzazione annulla il risparmio: conviene solo per liberare VRAM, o su CPU con VNNI.
+- **Prestazioni misurate** (RTX 4060 Laptop, 0.6B, vocoder su GPU):
+
+| Configurazione | Tempo | Rapporto reale |
+|---|---|---|
+| Voci preimpostate (fp16) | 5,7 s per 4,64 s | 0,81× |
+| Voce clonata ICL (fp16) | 7,1 s per 3,8 s | 0,53× |
+| INT4 | 7,1 s per 3,75 s | 0,53× |
+| CPU | ~110 s per 5,8 s | 0,05× |
+
+  Il collo di bottiglia è il **language model** (~100–137 ms per frame: genera 16 codebook per
+  frame), non il vocoder (~0,1 s). Il prefill ICL (140 frame di riferimento + 52 token) aggiunge
+  ~1–2 s.
+- **Come accelerare senza cambiare modello**:
+  1. **risposte più corte** (`Defaults:ChatMaxTokens` 128 invece di 256) → meno frame;
+  2. **tenere il motore caldo** (evitare reload inutili);
+  3. `VocoderDevice = "cuda"` (default) con cuDNN installato;
+  4. **liberare VRAM**: STT su CPU (`Models:Stt:Provider = "cpu"`), meno livelli GPU per il LLM.
 - **API**: `voice` accetta il nome di una voce preimpostata, un id numerico oppure
   `clone:nomefile.wav`; `language` accetta `it`, `en`, `fr`, `es`, `de`, `pt`, `ja`, `ko`,
   `ru`, `zh`. Il formato di uscita resta WAV 24 kHz / 16 bit / mono.
