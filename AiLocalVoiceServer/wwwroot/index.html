@@ -513,6 +513,28 @@
   .path-card strong { display: block; font-size: 12.5px; font-weight: 590; }
   .path-card code { font-family: var(--mono); font-size: 12px; color: var(--muted); word-break: break-all; }
 
+  .engine-choice { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
+  .engine-tile {
+    display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 13px;
+    padding: 14px 16px; border: 1px solid var(--stroke); border-radius: 11px;
+    background: var(--surface-alt); color: var(--text); text-align: left; cursor: pointer;
+    transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
+  }
+  .engine-tile:hover { border-color: var(--accent); background: var(--surface-hover); }
+  .engine-tile.active {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .engine-tile .ico {
+    width: 36px; height: 36px; padding: 8px; border-radius: 9px;
+    background: var(--surface-solid); color: var(--accent);
+  }
+  .engine-tile strong { display: block; font-size: 14px; font-weight: 620; letter-spacing: -0.01em; }
+  .engine-tile .sub { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .engine-tile .badge { display: none; }
+  .engine-tile.active .badge { display: inline-flex; }
+
   .spin {
     width: 13px; height: 13px; display: inline-block;
     border: 2px solid currentColor; border-right-color: transparent;
@@ -762,6 +784,26 @@
           </div>
         </div>
 
+        <div class="card">
+          <div class="card-head">
+            <h2><span class="ico" data-icon="speaker"></span>Motore TTS</h2>
+            <span class="hint">Il motore scelto viene usato da tutte le chiamate TTS e avviato dal servizio.</span>
+          </div>
+          <div class="engine-choice" id="ttsEngineChoice">
+            <button type="button" class="engine-tile" data-tts-engine="supertonic" aria-pressed="false">
+              <span class="ico" data-icon="speaker" aria-hidden="true"></span>
+              <span><strong>Supertonic</strong><span class="sub">Multilingua · CPU o CUDA · 10 voci</span></span>
+              <em class="badge ok">in uso</em>
+            </button>
+            <button type="button" class="engine-tile" data-tts-engine="qwen" aria-pressed="false">
+              <span class="ico" data-icon="robot" aria-hidden="true"></span>
+              <span><strong>Qwen3-TTS</strong><span class="sub">ONNX · italiano · voci clonate</span></span>
+              <em class="badge ok">in uso</em>
+            </button>
+          </div>
+          <p class="hint" style="margin-top:11px;">Clicca sul motore per selezionarlo e salvarlo subito: <code>/v1/audio/speech</code>, <code>/v1/voice/chat</code>, <code>/generate</code> e il playground useranno quello attivo.</p>
+        </div>
+
         <div class="split">
           <div class="card">
             <h2><span class="ico" data-icon="cpu" style="color:var(--accent)"></span>Motore LLM</h2>
@@ -903,6 +945,11 @@
                 <label for="sQwenSpeaker">Voce predefinita</label>
                 <select id="sQwenSpeaker"></select>
               </div>
+            </div>
+            <div class="field">
+              <label for="sQwenModelDir">Cartella del modello ONNX (percorso assoluto)</label>
+              <input type="text" id="sQwenModelDir" spellcheck="false" placeholder="C:/Users/.../ElBruno/QwenTTS/models" />
+              <span class="hint">Il modello di VoiceBox è in PyTorch: non è caricabile da questo motore ONNX. Qui va la cartella con i file <code>.onnx</code> (quella predefinita è <code>%LOCALAPPDATA%\ElBruno\QwenTTS\models</code>).</span>
             </div>
             <div class="field">
               <label for="sQwenRefsDir">Cartella degli audio di riferimento (voci clonate)</label>
@@ -1744,6 +1791,8 @@ function fillSettingsForm() {
   $("sQwenVariant").value = qwen.variant || "0.6b";
   $("sQwenDevice").value = qwen.device || "cuda";
   $("sQwenRefsDir").value = qwen.referencesDir || "";
+  $("sQwenModelDir").value = qwen.modelDir || "";
+  syncEngineChoice();
   const qwenSpeaker = $("sQwenSpeaker");
   if (qwenSpeaker) {
     const keep = qwen.speaker || "ryan";
@@ -1783,6 +1832,17 @@ function markDirty() {
   $("settingsMsg").textContent = "modifiche non salvate";
 }
 
+// The two big tiles mirror the "Motore TTS" select: the active engine is highlighted.
+function syncEngineChoice() {
+  const provider = $("sTtsProvider").value;
+  document.querySelectorAll("#ttsEngineChoice .engine-tile").forEach(tile => {
+    const engine = tile.dataset.ttsEngine;
+    const active = engine === "qwen" ? provider === "qwen" : (provider === "cpu" || provider === "cuda");
+    tile.classList.toggle("active", active);
+    tile.setAttribute("aria-pressed", String(active));
+  });
+}
+
 function collectSettings() {
   return {
     hardware: {
@@ -1815,7 +1875,7 @@ function collectSettings() {
         variant: $("sQwenVariant").value,
         device: $("sQwenDevice").value,
         speaker: $("sQwenSpeaker").value || state.settings?.engines?.qwen?.speaker || "ryan",
-        modelDir: state.settings?.engines?.qwen?.modelDir || "",
+        modelDir: $("sQwenModelDir").value.trim() || state.settings?.engines?.qwen?.modelDir || "",
         referencesDir: $("sQwenRefsDir").value.trim(),
       },
     },
@@ -2047,7 +2107,7 @@ function bindStaticEvents() {
    "sSttProvider", "sSttThreads", "sTtsProvider", "sTtsThreads",
    "sSttLang", "sTtsLang", "sVoice", "sSpeed", "sMaxTokens", "sSystemPrompt",
    "sLlmStartup", "sSttStartup", "sTtsStartup", "sLlmModel",
-   "sQwenMode", "sQwenVariant", "sQwenDevice", "sQwenSpeaker", "sQwenRefsDir",
+   "sQwenMode", "sQwenVariant", "sQwenDevice", "sQwenSpeaker", "sQwenRefsDir", "sQwenModelDir",
    "accelCudaId", "accelHeadroom", "accelProbe"]
     .forEach(id => {
       const node = $(id);
@@ -2079,6 +2139,18 @@ function bindStaticEvents() {
   });
 
   $("llmModelApply").addEventListener("click", (event) => applyLlmModel(event.currentTarget));
+
+  // The engine tiles: one click selects AND saves the engine (global choice).
+  document.querySelectorAll("#ttsEngineChoice .engine-tile").forEach(tile => {
+    tile.addEventListener("click", async () => {
+      const provider = $("sTtsProvider");
+      const engine = tile.dataset.ttsEngine;
+      provider.value = engine === "qwen" ? "qwen" : (provider.value === "cpu" ? "cpu" : "cuda");
+      syncEngineChoice();
+      await saveSettings({ engines: { ttsProvider: provider.value } }, null, $("settingsMsg"));
+    });
+  });
+  $("sTtsProvider").addEventListener("change", syncEngineChoice);
 
   // Choosing a cloned voice as the default only works with the Base model: switch the
   // mode automatically, so the choice is honoured instead of silently falling back.
