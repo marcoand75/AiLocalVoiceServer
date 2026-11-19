@@ -503,12 +503,12 @@ public sealed class AppSettingsStore : IAppSettingsStore
             throw new ArgumentException("The device must be auto, cpu or cuda.");
 
         var sttProvider = (engines.SttProvider ?? "cpu").Trim().ToLowerInvariant();
-        if (sttProvider is not ("cpu" or "cuda"))
-            throw new ArgumentException("The STT provider must be cpu or cuda.");
+        if (sttProvider is not ("cpu" or "cuda" or "lfm3"))
+            throw new ArgumentException("The STT provider must be cpu, cuda or lfm3.");
 
         var ttsProvider = (engines.TtsProvider ?? "cpu").Trim().ToLowerInvariant();
-        if (ttsProvider is not ("cpu" or "cuda" or "qwen"))
-            throw new ArgumentException("The TTS provider must be cpu, cuda or qwen.");
+        if (ttsProvider is not ("cpu" or "cuda" or "qwen" or "lfm3"))
+            throw new ArgumentException("The TTS provider must be cpu, cuda, qwen or lfm3.");
 
         var qwenMode = (engines.Qwen?.Mode ?? "presets").Trim().ToLowerInvariant();
         if (qwenMode is not ("presets" or "clone" or "both")) qwenMode = "presets";

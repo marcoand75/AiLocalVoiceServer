@@ -56,6 +56,14 @@ public class TextToSpeechService : ITextToSpeechService
     private string _qwenVocoderDevice = "cpu";
     private string _qwenEffects = "auto";
     private string _voiceBoxDir = "";
+
+    // ---- LFM3-Audio (LiquidAI): GGUF + mmproj, executed with llama-tts (no Python).
+    private bool _isLfm3;
+    private string _lfm3Model = "";
+    private string _lfm3Mmproj = "";
+    private string _lfm3Voice = "female";
+    private string _lfm3SpeakerFile = "";
+    private string? _lfm3TtsExe;
     private int _qwenCudaDeviceId;
     private List<TtsVoiceInfo> _qwenVoices = new();
 
@@ -185,6 +193,8 @@ public class TextToSpeechService : ITextToSpeechService
         var requestedProvider = _config["Models:Tts:Provider"]?.Trim().ToLowerInvariant() ?? "";
         if (requestedProvider == "qwen")
             return LoadQwenAsync(ct);
+        if (requestedProvider == "lfm3")
+            return LoadLfm3Async(ct);
 
         _isQwen = false;
         _qwenSelected = false;
@@ -440,6 +450,113 @@ public class TextToSpeechService : ITextToSpeechService
             _qwenClone = null;
             _isQwen = false;
         }
+    }
+
+    /// <summary>LFM3-Audio (LiquidAI): GGUF + mmproj run by llama-tts, no Python.</summary>
+    private Task LoadLfm3Async(CancellationToken ct)
+    {
+        var section = _config.GetSection("Models:Tts:Lfm3");
+        var basePath = ModelPaths.ResolveBasePath(_config, _env);
+
+        _lfm3Model = ResolveModelFile(section["Model"], basePath, "llm/lfm3/LFM3-Audio-2B-Q8_0.gguf");
+        _lfm3Mmproj = ResolveModelFile(section["Mmproj"], basePath, "llm/lfm3/mmproj-LFM3-Audio-2B-Q8_0.gguf");
+        _lfm3Voice = string.Equals(section["Voice"], "male", StringComparison.OrdinalIgnoreCase) ? "male" : "female";
+        _lfm3SpeakerFile = section["SpeakerFile"] ?? string.Empty;
+
+        var nativeDir = LlamaNative.FindNativeDir(_config["Models:Llm:NativeLibDir"] ?? "llamacpp");
+        _lfm3TtsExe = FindLfm3TtsExe(section["LlamaDir"], nativeDir);
+
+        if (!File.Exists(_lfm3Model) || !File.Exists(_lfm3Mmproj) || _lfm3TtsExe == null || !File.Exists(_lfm3TtsExe))
+        {
+            _logger.LogError(
+                "LFM3-Audio TTS not available: model={Model} mmproj={Mmproj} exe={Exe}",
+                _lfm3Model, _lfm3Mmproj, _lfm3TtsExe ?? "(llama-tts.exe not found)");
+            _isLfm3 = false;
+            return Task.CompletedTask;
+        }
+
+        _isLfm3 = true;
+        _provider = "cpu";
+        _logger.LogInformation("LFM3-Audio TTS ready: {Model} (voice {Voice})", Path.GetFileName(_lfm3Model), _lfm3Voice);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Finds llama-tts: the configured folder, the newer bundled build (LFM3), or llamacpp.</summary>
+    private string? FindLfm3TtsExe(string? configuredDir, string? fallbackDir)
+    {
+        var projectRoot = _env?.ContentRootPath ?? AppContext.BaseDirectory;
+        var candidates = new List<string>();
+        if (!string.IsNullOrWhiteSpace(configuredDir))
+        {
+            var dir = configuredDir.Trim();
+            if (!Path.IsPathRooted(dir)) dir = Path.GetFullPath(Path.Combine(projectRoot, dir));
+            candidates.Add(Path.Combine(dir, "llama-tts.exe"));
+        }
+        candidates.Add(Path.Combine(projectRoot, "native", "llama-b12547", "llama-tts.exe"));
+        if (!string.IsNullOrWhiteSpace(fallbackDir)) candidates.Add(Path.Combine(fallbackDir, "llama-tts.exe"));
+        return candidates.FirstOrDefault(File.Exists);
+    }
+
+    private static string ResolveModelFile(string? configured, string basePath, string fallbackRelative)
+    {
+        if (!string.IsNullOrWhiteSpace(configured))
+        {
+            var path = configured.Trim();
+            return Path.IsPathRooted(path) ? path : Path.GetFullPath(Path.Combine(basePath, path));
+        }
+        return Path.GetFullPath(Path.Combine(basePath, fallbackRelative));
+    }
+
+    /// <summary>Synthesizes with llama-tts (LFM3-Audio) and returns the WAV bytes.</summary>
+    private async Task<byte[]> SynthesizeLfm3(string text, string? voice, string? language, CancellationToken ct)
+    {
+        var output = Path.Combine(Path.GetTempPath(), $"ailocal-lfm3-{Guid.NewGuid():N}.wav");
+        var psi = new ProcessStartInfo(_lfm3TtsExe!)
+        {
+            CreateNoWindow = true,
+            RedirectStandardError = true,
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+            WorkingDirectory = Path.GetDirectoryName(_lfm3TtsExe),
+        };
+        psi.ArgumentList.Add("-m");
+        psi.ArgumentList.Add(_lfm3Model);
+        psi.ArgumentList.Add("-mm");
+        psi.ArgumentList.Add(_lfm3Mmproj);
+        psi.ArgumentList.Add("-p");
+        psi.ArgumentList.Add(text);
+        var speakerFile = _lfm3SpeakerFile;
+        if (!string.IsNullOrWhiteSpace(speakerFile) && File.Exists(speakerFile))
+        {
+            psi.ArgumentList.Add("--tts-speaker-file");
+            psi.ArgumentList.Add(speakerFile);
+        }
+        psi.ArgumentList.Add("--tts-lang");
+        psi.ArgumentList.Add(MapLfm3Language(language));
+        psi.ArgumentList.Add("-o");
+        psi.ArgumentList.Add(output);
+
+        using var process = Process.Start(psi);
+        if (process == null) throw new ModelNotLoadedException("LFM3-Audio: llama-tts did not start.");
+
+        var error = process.StandardError.ReadToEnd();
+        if (!process.WaitForExit(180_000))
+        {
+            try { process.Kill(entireProcessTree: true); } catch { }
+            throw new ModelNotLoadedException("LFM3-Audio: the synthesis timed out.");
+        }
+
+        if (process.ExitCode != 0 || !File.Exists(output))
+            throw new ModelNotLoadedException($"LFM3-Audio: the synthesis failed: {error.Trim()}");
+
+        try { return await File.ReadAllBytesAsync(output, ct); }
+        finally { try { File.Delete(output); } catch { } }
+    }
+
+    private static string MapLfm3Language(string? language)
+    {
+        var lang = (language ?? string.Empty).Trim().ToLowerInvariant();
+        return lang.Length >= 2 ? lang[..2] : "en";
     }
 
     private TtsPipeline? CreateQwenTts(string modelDir, QwenModelVariant variant)
@@ -1177,6 +1294,7 @@ public class TextToSpeechService : ITextToSpeechService
             _qwenClone?.Dispose(); _qwenClone = null;
             _qwenVoices = new List<TtsVoiceInfo>();
             _isQwen = false;
+            _isLfm3 = false;
         }
         await Task.CompletedTask;
     }
@@ -1395,6 +1513,7 @@ public class TextToSpeechService : ITextToSpeechService
             _tts?.Dispose(); _tts = null;
             _qwenTts?.Dispose(); _qwenTts = null;
             _qwenClone?.Dispose(); _qwenClone = null;
+            _isLfm3 = false;
         }
         return ValueTask.CompletedTask;
     }

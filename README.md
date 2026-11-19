@@ -271,6 +271,32 @@ Le regole sono deterministiche e coperte da test (`TextNormalizationTests`, 26 c
 
 ---
 
+### 3e. LFM3-Audio (LiquidAI) — STT e TTS con un solo modello
+
+Motore alternativo sia per il **riconoscimento** sia per la **sintesi**: un unico modello GGUF (1,76 GB) + file multimodale `mmproj` (290 MB), eseguito da **llama.cpp b12547** (build in `AiLocalVoiceServer/native/llama-b12547`). Nessun Python, nessuna ONNX Runtime.
+
+| Sezione | Chiave | Valore |
+|---|---|---|
+| STT | `Models:Stt:Provider` | `lfm3` |
+| STT | `Models:Stt:Lfm3:Model` / `Mmproj` | vuoto = `models/llm/lfm3/...` |
+| STT | `Models:Stt:Lfm3:Port` | `17610` (se occupata ne sceglie una libera) |
+| STT | `Models:Stt:Lfm3:Threads` | `4` |
+| TTS | `Models:Tts:Provider` | `lfm3` |
+| TTS | `Models:Tts:Lfm3:Voice` | `female` / `male` |
+| TTS | `Models:Tts:Lfm3:SpeakerFile` | file `.bin` del parlato (opzionale) |
+
+**Lingue** (18): it, en, fr, es, de, pt, ja, ko, ru, zh, ar, da, el, fi, he, nl, pl, sv, tr.
+
+**Come funziona**
+- STT: `llama-server` con `--mmproj`, poi una chat OpenAI-compatibile con `input_audio` e il prompt `Perform ASR in <lingua>.`.
+- TTS: `llama-tts -m <gguf> -mm <mmproj> -p "<testo>" --tts-lang <lang> -o <wav>`.
+
+**Prestazioni misurate** (RTX 4060 Laptop, modello 1.7B Q8): TTS ~7,5 s per 5,8 s di audio (0,76× reale); STT ~7,5 s per un turno.
+
+**Nota**: richiede llama.cpp b11960+ (la build b12547 è già nella cartella `native`).
+
+---
+
 ## Configurazione (`AiLocalVoiceServer/appsettings.json`)
 
 ```json

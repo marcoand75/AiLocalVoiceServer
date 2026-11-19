@@ -9,7 +9,7 @@ namespace AiLocalVoiceServer.Services;
 /// Requires the Parakeet model files (encoder/decoder/joiner/tokens) to be present;
 /// otherwise the service stays unloaded and calls fail with ModelNotLoadedException.
 /// </summary>
-public class SpeechToTextService : ISpeechToTextService
+public partial class SpeechToTextService : ISpeechToTextService
 {
     private readonly ILogger<SpeechToTextService> _logger;
     private readonly IConfiguration _config;
@@ -17,11 +17,20 @@ public class SpeechToTextService : ISpeechToTextService
     private readonly IHardwareCapabilityService _hw;
     private readonly IWebHostEnvironment? _env;
     private readonly object _lock = new();
+
+    // ---- LFM3-Audio STT: llama-server with the audio projector, no Python.
+    private bool _isLfm3;
+    private string _lfm3Model = "";
+    private string _lfm3Mmproj = "";
+    private int _lfm3Port;
+    private string _lfm3BaseUrl = "";
+    private Process? _lfm3Process;
+    private static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan };
     private OfflineRecognizer? _recognizer;
     private string _provider = "CPU";
     private bool _disposed;
 
-    public Task<bool> IsLoaded => Task.FromResult(_recognizer != null);
+    public Task<bool> IsLoaded => Task.FromResult(_recognizer != null || _isLfm3);
 
     public SpeechToTextService(ILogger<SpeechToTextService> logger, IConfiguration config, IAudioConverterService audio, IHardwareCapabilityService hw, IWebHostEnvironment? env = null)
     {
@@ -37,6 +46,12 @@ public class SpeechToTextService : ISpeechToTextService
         if (_recognizer != null) return Task.CompletedTask;
 
         var stt = _config.GetSection("Models:Stt");
+
+        // 0. LFM3-Audio (LiquidAI): llama-server with the audio projector.
+        if (string.Equals(stt["Provider"], "lfm3", StringComparison.OrdinalIgnoreCase))
+            return LoadLfm3SttAsync(ct);
+
+        _isLfm3 = false;
         var parakeet = stt.GetSection("Parakeet");
         var basePath = ModelPaths.ResolveBasePath(_config, _env);
         var encoder = Path.Combine(basePath, parakeet["Encoder"] ?? "");
@@ -103,6 +118,7 @@ public class SpeechToTextService : ISpeechToTextService
 
     public async Task<TranscriptionResponse> TranscribeAsync(byte[] pcm16kMono, string? language = null, CancellationToken ct = default)
     {
+        if (_isLfm3) return await TranscribeLfm3Async(pcm16kMono, language, ct);
         return await Task.Run(() => TranscribePcm(pcm16kMono, language), ct);
     }
 
@@ -174,6 +190,8 @@ public class SpeechToTextService : ISpeechToTextService
         {
             _recognizer?.Dispose();
             _recognizer = null;
+            _isLfm3 = false;
+            StopLfm3Process();
         }
         return ValueTask.CompletedTask;
     }
