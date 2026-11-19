@@ -22,14 +22,15 @@ private static readonly Regex AlnumCode = new(@"\b(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-
 private static readonly Regex Phone = new(@"\+\d{1,3}[\s\d]{6,}\d", RegexOptions.Compiled);
 private static readonly Regex NumberToken = new(@"\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?", RegexOptions.Compiled);
 private static readonly Regex Percent = new(@"(\d+(?:[.,]\d+)?)\s*%", RegexOptions.Compiled);
-private static readonly Regex Currency = new(@"(?:€|EUR)\s?(\d+(?:[.,]\d+)?)|(\d+(?:[.,]\d+)?)\s?(?:€|EUR)", RegexOptions.Compiled);
+private static readonly Regex Currency = new(@"(?:€|EUR)\s?(\d[\d.,]*)|(\d[\d.,]*)\s?(?:€|EUR)", RegexOptions.Compiled);
 private static readonly Regex Ordinal = new(@"\b(\d{1,2})\s*[°º]([CFK])?", RegexOptions.Compiled);
 private static readonly Regex Units = new(@"\b(\d+(?:[.,]\d+)?)\s*(km/h|m/s|km|cm|mm|kg|mg|kW|kWh|mAh|MB|GB|KB|TB|Mbps|GHz|MHz|kHz|Hz|km²|m²|cm³|m³|°C|°F|rpm|bpm|px|dB|ms|min|h|s|l|ml|cl|t|ha|bar|Pa|N|W|V|A|J|cal|kcal)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 private static readonly Regex AbbrevNumber = new(@"\b(n|nn|pag|pagg|pp|pagina|cap|capp|art|artt|par|vol|voll|ed|sez|fig|figg|tab|tav|lett|num)\.\s*(\d+)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-private static readonly Regex AbbrevTitle = new(@"\b(sig\.ra|sig\.na|sigg\.|sig\.|dott\.ssa|dott\.|dr\.ssa|dr\.|prof\.ssa|prof\.|ing\.|arch\.|avv\.|geom\.|rag\.|on\.|sen\.|pres\.|gen\.|col\.|mons\.|spett\.le|gent\.mo|gent\.ma|ill\.mo|chiar\.mo|preg\.mo|egr\.)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+private static readonly Regex AbbrevTitle = new(@"\b(sig\.ra|sig\.na|sigg\.|sig\.|dott\.ssa|dott\.|dr\.ssa|dr\.|prof\.ssa|prof\.|ing\.|arch\.|avv\.|geom\.|rag\.|on\.|sen\.|pres\.|gen\.|col\.|mons\.|spett\.le|gent\.mo|gent\.ma|ill\.mo|chiar\.mo|preg\.mo|egr\.)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 private static readonly Regex AbbrevOther = new(@"\b(pag|pagg|pp|cap|capp|art|artt|par|vol|voll|ed|sez|fig|figg|tab|tav|lett|n|nn|es|p.es|ecc|etc|NB|PS|vs|ca|cfr|vd|ibid|op)\.", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 private static readonly Regex Acronym = new(@"\b[A-Z]{2,6}\b", RegexOptions.Compiled);
 private static readonly Regex AccentFix = new(@"\b(perche|poiche|beniche|finche|affinke|nonche|cioe|caffe|cosi|piu|puo|gia|citta|universita|qualita|liberta|possibilita|attivita|verita|eta|felicita|facolta|societa|necessita|difficolta|responsabilita|realta|novita|identita|giu|gioventu|virtu|tribu|laggiu|cioe)'?", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+private static readonly Regex Domain = new(@"\b(?:[a-z0-9](?:[a-z0-9-]*)\.)+(?:it|com|org|net|edu|gov|info|eu|us|uk|de|fr|es|ru|cn|io|dev|app|xyz|online|site|tech)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 private static readonly Regex StandaloneApostrophe = new(@"\b(a|e|i|o|u)'", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 private static readonly Regex Symbols = new(@"&|\+|@|=|<|>|±|×|÷|~|≈|→|§|©|®|™", RegexOptions.Compiled);
 private static readonly Regex HtmlEntity = new(@"&[a-zA-Z]+;|&#\d+;", RegexOptions.Compiled);
@@ -88,6 +89,9 @@ if (string.IsNullOrWhiteSpace(s)) return s;
 s = Email.Replace(s, m => SpeakEmail(m.Value));
 s = Url.Replace(s, m => SpeakUrl(m.Value));
 
+// 1b) bare domains (esempio.it) -> words
+if (!s.Contains('@')) s = Domain.Replace(s, m => m.Value.Replace(".", " punto "));
+
 // 2) HTML entities
 s = HtmlEntity.Replace(s, m => WebUtility.HtmlDecode(m.Value));
 
@@ -119,6 +123,9 @@ s = Ordinal.Replace(s, m => OrdinalWords(m));
 // 11) abbreviations with numbers (n. 5, pag. 12) before numbers
 s = AbbrevNumber.Replace(s, m => SpeakAbbrevNumber(m));
 
+// 11b) n. + ordinal word (n. 1° -> n. primo)
+s = Regex.Replace(s, @"\b(n|nn|num)\.\s+(primo|secondo|terzo|quarto|quinto|sesto|settimo|ottavo|nono|decimo|ventesimo)\b", m => (m.Groups[1].Value.Equals("nn", StringComparison.OrdinalIgnoreCase) ? "numeri" : "numero") + " " + m.Groups[2].Value, RegexOptions.IgnoreCase);
+
 // 12) remaining numbers
 s = NumberToken.Replace(s, m => NumberToWords(m.Value, s, m.Index + m.Length));
 
@@ -130,6 +137,7 @@ s = AbbrevTitle.Replace(s, m => SpeakTitle(m.Value));
 s = AbbrevOther.Replace(s, m => SpeakOther(m.Value.ToLowerInvariant()));
 
 // 14) accents
+s = Regex.Replace(s, @"\bqual'", "qual ", RegexOptions.IgnoreCase);
 s = FixAccents(s);
 
 // 2) acronyms
@@ -224,10 +232,10 @@ return $"{NumberToWordsIt.Cardinale(hour)} e {NumberToWordsIt.Cardinale(minute)}
 private static string CurrencyWords(Match m)
 {
 string amount = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value;
-string normalized = amount.Replace('.', ',');
-var parts = normalized.Split(',');
+string normalized = amount.Replace(".", string.Empty).Replace(',', '.');
+var parts = normalized.Split('.');
 long integer = long.TryParse(parts[0], out var i) ? i : 0;
-int cents = parts.Length > 1 ? int.Parse(parts[1].PadRight(2, '0').Substring(0, 2)) : 0;
+int cents = parts.Length > 1 && int.TryParse(parts[1].PadRight(2, '0')[..2], out var c) ? c : 0;
 
 string euro = integer == 1 ? "un euro" : NumberToWordsIt.Cardinale(integer) + " euro";
 if (cents == 0) return euro;
@@ -340,9 +348,9 @@ if (key.StartsWith("sig.na")) return "signorina";
 if (key.StartsWith("sigg.")) return "signori";
 if (key.StartsWith("sig.")) return "signor";
 if (key.StartsWith("dott.ssa")) return "dottoressa";
-if (key.StartsWith("dott.")) return "dottor";
+if (key.StartsWith("dott.")) return "dottore";
 if (key.StartsWith("dr.ssa")) return "dottoressa";
-if (key.StartsWith("dr.")) return "dottor";
+if (key.StartsWith("dr.")) return "dottore";
 if (key.StartsWith("prof.ssa")) return "professoressa";
 if (key.StartsWith("prof.")) return "professore";
 if (key.StartsWith("ing.")) return "ingegnere";

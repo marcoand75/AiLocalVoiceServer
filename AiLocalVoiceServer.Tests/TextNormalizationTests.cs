@@ -12,6 +12,14 @@ public class TextNormalizationTests
 private static string It(string text) => TextNormalizer.Normalize(text, "it");
 
 [Theory]
+[InlineData("Il Dott. Rossi, n. 1° classificato al convegno sull'AI di Milano (ore 09:30), ha dichiarato che il 15,5% dei file PDF — per un valore di € 1.250,50 — presenta ancora un'anomalia nel software; perciò, qual'è la soluzione? Visita esempio.it o scrivi a info@esempio.it per maggiori dettagli, ecc.!",
+"Il dottore Rossi, numero primo classificato al convegno sull'a i di Milano (ore nove e trenta), ha dichiarato che il quindici virgola cinque per cento dei file pi di effe - per un valore di milleduecentocinquanta euro e cinquanta - presenta ancora un'anomalia nel software; perciò, qual è la soluzione? Visita esempio punto it o scrivi a info chiocciola esempio punto it per maggiori dettagli, eccetera!")]
+public void Italian_FullSentence(string input, string expected)
+{
+Assert.Equal(expected, It(input));
+}
+
+[Theory]
 [InlineData("2023", "duemilaventitré.")]
 [InlineData("1 anno", "un anno.")]
 [InlineData("15,5%", "quindici virgola cinque per cento.")]
