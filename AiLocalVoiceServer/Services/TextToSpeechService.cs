@@ -64,13 +64,23 @@ public class TextToSpeechService : ITextToSpeechService
     private string _lfm3Voice = "female";
     private string _lfm3SpeakerFile = "";
     private string? _lfm3TtsExe;
+    private int _lfm3NGpu = 99;
+    private int _lfm3Threads = 4;
     private int _qwenCudaDeviceId;
     private List<TtsVoiceInfo> _qwenVoices = new();
+
+    // ---- Omni (LiquidAI LFM3-Omni): the synthesis is served by the same llama-server as
+    // ---- the chat and the recognition (POST /tts). No local model is loaded.
+    private bool _isOmni;
+    private readonly IChatInferenceService? _llm;
+    private static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan };
 
     /// <summary>The reference text of every VoiceBox profile (profileId -> text).</summary>
     private Dictionary<string, string> _voiceBoxReferenceTexts = new(StringComparer.OrdinalIgnoreCase);
 
-    public Task<bool> IsLoaded => Task.FromResult(_tts != null || _qwenTts != null || _qwenClone != null);
+    public Task<bool> IsLoaded =>
+        _isOmni ? (_llm?.IsLoaded ?? Task.FromResult(false))
+                : Task.FromResult(_tts != null || _qwenTts != null || _qwenClone != null || _isLfm3);
 
     /// <summary>
     /// The Qwen3-TTS voices, for the settings page: the nine presets of the model and the
@@ -142,6 +152,30 @@ public class TextToSpeechService : ITextToSpeechService
     {
         lock (_lock)
         {
+            if (_isOmni)
+            {
+                return new TtsInfo
+                {
+                    Engine = "lfm3-omni",
+                    SampleRate = 24000,
+                    OutputSampleRate = OutputSampleRate,
+                    Speakers = 2,
+                    Voices = new List<TtsVoiceInfo>
+                    {
+                        new() { Id = "female", Name = "LFM3-Omni · Female", Kind = "preset" },
+                        new() { Id = "male", Name = "LFM3-Omni · Male", Kind = "preset" },
+                    },
+                    Languages = new List<string>
+                    {
+                        "it", "en", "fr", "es", "de", "pt", "ja", "ko", "ru", "zh",
+                        "ar", "da", "el", "fi", "he", "nl", "pl", "sv", "tr",
+                        "hi", "id", "th", "vi",
+                    },
+                    Provider = "llama.cpp",
+                    Loaded = _isOmni,
+                };
+            }
+
             if (_qwenSelected)
             {
                 return new TtsInfo
@@ -154,6 +188,29 @@ public class TextToSpeechService : ITextToSpeechService
                     Languages = new List<string> { "it", "en", "fr", "es", "de", "pt", "ja", "ko", "ru", "zh" },
                     Provider = _provider,
                     Loaded = _qwenTts != null || _qwenClone != null,
+                };
+            }
+
+            if (_isLfm3)
+            {
+                return new TtsInfo
+                {
+                    Engine = "lfm3-audio",
+                    SampleRate = _sampleRate,
+                    OutputSampleRate = OutputSampleRate,
+                    Speakers = 2,
+                    Voices = new List<TtsVoiceInfo>
+                    {
+                        new() { Id = "female", Name = "LFM3 · Female", Kind = "preset" },
+                        new() { Id = "male", Name = "LFM3 · Male", Kind = "preset" },
+                    },
+                    Languages = new List<string>
+                    {
+                        "it", "en", "fr", "es", "de", "pt", "ja", "ko", "ru", "zh",
+                        "ar", "da", "el", "fi", "he", "nl", "pl", "sv", "tr",
+                    },
+                    Provider = _provider,
+                    Loaded = _isLfm3,
                 };
             }
 
@@ -173,13 +230,14 @@ public class TextToSpeechService : ITextToSpeechService
         }
     }
 
-    public TextToSpeechService(ILogger<TextToSpeechService> logger, IConfiguration config, IAudioConverterService audio, IHardwareCapabilityService hw, IWebHostEnvironment? env = null)
+    public TextToSpeechService(ILogger<TextToSpeechService> logger, IConfiguration config, IAudioConverterService audio, IHardwareCapabilityService hw, IWebHostEnvironment? env = null, IChatInferenceService? llm = null)
     {
         _logger = logger;
         _config = config;
         _hw = hw;
         _audio = audio;
         _env = env;
+        _llm = llm;
     }
 
     public Task LoadAsync(CancellationToken ct = default)
@@ -188,6 +246,20 @@ public class TextToSpeechService : ITextToSpeechService
 
         var basePath = ModelPaths.ResolveBasePath(_config, _env);
         var tts = _config.GetSection("Models:Tts");
+
+        // 0. Omni (LFM3-Omni): the chat server already listens and speaks, so the synthesis
+        // is a request to it. No local engine is loaded: one process for everything.
+        if (string.Equals(_config["Models:Llm:Provider"], "omni", StringComparison.OrdinalIgnoreCase))
+        {
+            _isOmni = true;
+            _isLfm3 = false;
+            _isQwen = false;
+            _qwenSelected = false;
+            _tts = null;
+            _logger.LogInformation("TTS: served by the omni engine (llama-server /tts)");
+            return Task.CompletedTask;
+        }
+        _isOmni = false;
 
         // 0. Qwen3-TTS (ONNX, no Python): chosen with Models:Tts:Provider = "qwen".
         var requestedProvider = _config["Models:Tts:Provider"]?.Trim().ToLowerInvariant() ?? "";
@@ -462,6 +534,8 @@ public class TextToSpeechService : ITextToSpeechService
         _lfm3Mmproj = ResolveModelFile(section["Mmproj"], basePath, "llm/lfm3/mmproj-LFM3-Audio-2B-Q8_0.gguf");
         _lfm3Voice = string.Equals(section["Voice"], "male", StringComparison.OrdinalIgnoreCase) ? "male" : "female";
         _lfm3SpeakerFile = section["SpeakerFile"] ?? string.Empty;
+        _lfm3NGpu = int.TryParse(section["NGpuLayers"], out var ngpu) && ngpu >= 0 ? ngpu : 99;
+        _lfm3Threads = int.TryParse(section["Threads"], out var threads) && threads > 0 ? threads : 4;
 
         var nativeDir = LlamaNative.FindNativeDir(_config["Models:Llm:NativeLibDir"] ?? "llamacpp");
         _lfm3TtsExe = FindLfm3TtsExe(section["LlamaDir"], nativeDir);
@@ -477,6 +551,8 @@ public class TextToSpeechService : ITextToSpeechService
 
         _isLfm3 = true;
         _provider = "cpu";
+        // llama-tts writes 22 kHz; the answer is resampled to OutputSampleRate.
+        _sampleRate = 22050;
         _logger.LogInformation("LFM3-Audio TTS ready: {Model} (voice {Voice})", Path.GetFileName(_lfm3Model), _lfm3Voice);
         return Task.CompletedTask;
     }
@@ -493,7 +569,7 @@ public class TextToSpeechService : ITextToSpeechService
             candidates.Add(Path.Combine(dir, "llama-tts.exe"));
         }
         candidates.Add(Path.Combine(projectRoot, "native", "llama-b12547", "llama-tts.exe"));
-        if (!string.IsNullOrWhiteSpace(fallbackDir)) candidates.Add(Path.Combine(fallbackDir, "llama-tts.exe"));
+        if (!string.IsNullOrWhiteSpace(fallbackDir)) candidates.Insert(candidates.Count - 1, Path.Combine(fallbackDir, "llama-tts.exe"));
         return candidates.FirstOrDefault(File.Exists);
     }
 
@@ -505,6 +581,79 @@ public class TextToSpeechService : ITextToSpeechService
             return Path.IsPathRooted(path) ? path : Path.GetFullPath(Path.Combine(basePath, path));
         }
         return Path.GetFullPath(Path.Combine(basePath, fallbackRelative));
+    }
+
+    /// <summary>
+    /// Synthesizes with the omni model: the same llama-server that answers the chat speaks
+    /// (POST /tts). The audio sampling options come from Models:Omni, so the voice of the
+    /// model card is kept (temperature 0.4, repetition penalty 1.2).
+    /// </summary>
+    private async Task<byte[]> SynthesizeOmni(string text, string? voice, string? language, float speed, CancellationToken ct)
+    {
+        var baseUrl = _llm?.BaseUrl;
+        if (string.IsNullOrEmpty(baseUrl))
+            throw new ModelNotLoadedException("The omni engine is not running: start it with POST /api/services/llm/start.");
+
+        var omni = _config.GetSection("Models:Omni");
+        var forceLang = ReadFlag(omni["ForceLanguage"]);
+        var forceVoice = ReadFlag(omni["ForceVoice"]);
+        var omniLang = (omni["Language"] ?? string.Empty).Trim().ToLowerInvariant();
+
+        // The language can be forced in Models:Omni:Language: the request (and the global
+        // default) is then ignored. Without a value the request wins, as before.
+        var lang = forceLang && omniLang.Length > 0 ? omniLang : (language ?? string.Empty).Trim().ToLowerInvariant();
+        if (lang.Length == 0) lang = omniLang.Length > 0 ? omniLang : "it";
+
+        var defaultVoice = omni["Voice"] ?? "female";
+        // LFM3-Omni has two voices (female, male): a voice of another engine is not known
+        // here, so the configured one is used instead of failing with a 400.
+        var requested = (forceVoice || string.IsNullOrWhiteSpace(voice)) ? defaultVoice : voice!.Trim();
+        var chosenVoice = requested.Equals("male", StringComparison.OrdinalIgnoreCase) ? "male"
+            : requested.Equals("female", StringComparison.OrdinalIgnoreCase) ? "female"
+            : defaultVoice;
+
+        _logger.LogInformation("Omni speech: lang={Lang} voice={Voice} chars={Chars}", lang, chosenVoice, text.Length);
+
+        var body = new Dictionary<string, object?>
+        {
+            ["input"] = text,
+            ["voice"] = chosenVoice,
+        };
+        if (lang.Length > 0) body["lang"] = lang;
+        if (speed > 0 && Math.Abs(speed - 1.0f) > 0.01f) body["speed"] = speed;
+        if (float.TryParse(omni["AudioTemperature"], NumberStyles.Float, CultureInfo.InvariantCulture, out var at))
+            body["temperature"] = at;
+        if (float.TryParse(omni["AudioRepeatPenalty"], NumberStyles.Float, CultureInfo.InvariantCulture, out var arp))
+            body["repeat_penalty"] = arp;
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/tts")
+        {
+            Content = JsonContent.Create(body)
+        };
+
+        HttpResponseMessage resp;
+        try
+        {
+            resp = await Http.SendAsync(request, ct);
+        }
+        catch (HttpRequestException ex)
+        {
+            _logger.LogError(ex, "The omni engine is not reachable at {Url}", baseUrl);
+            throw new ModelNotLoadedException(
+                "The omni engine is not reachable (llama-server stopped): start it with POST /api/services/llm/start.");
+        }
+
+        using (resp)
+        {
+            if (!resp.IsSuccessStatusCode)
+            {
+                var err = await resp.Content.ReadAsStringAsync(ct);
+                _logger.LogWarning("Omni speech answered {Code}: {Body}", (int)resp.StatusCode, err);
+                throw new ModelNotLoadedException($"Omni speech error {(int)resp.StatusCode}");
+            }
+
+            return await resp.Content.ReadAsByteArrayAsync(ct);
+        }
     }
 
     /// <summary>Synthesizes with llama-tts (LFM3-Audio) and returns the WAV bytes.</summary>
@@ -523,6 +672,10 @@ public class TextToSpeechService : ITextToSpeechService
         psi.ArgumentList.Add(_lfm3Model);
         psi.ArgumentList.Add("-mm");
         psi.ArgumentList.Add(_lfm3Mmproj);
+        psi.ArgumentList.Add("-ngl");
+        psi.ArgumentList.Add(_lfm3NGpu.ToString());
+        psi.ArgumentList.Add("-t");
+        psi.ArgumentList.Add(_lfm3Threads.ToString());
         psi.ArgumentList.Add("-p");
         psi.ArgumentList.Add(text);
         var speakerFile = _lfm3SpeakerFile;
@@ -549,9 +702,23 @@ public class TextToSpeechService : ITextToSpeechService
         if (process.ExitCode != 0 || !File.Exists(output))
             throw new ModelNotLoadedException($"LFM3-Audio: the synthesis failed: {error.Trim()}");
 
-        try { return await File.ReadAllBytesAsync(output, ct); }
+        try
+        {
+            var wav = await File.ReadAllBytesAsync(output, ct);
+            return NormalizeToOutputRate(wav, ReadWavSampleRate(wav));
+        }
         finally { try { File.Delete(output); } catch { } }
     }
+
+    /// <summary>Reads a boolean written as true/false (or 1) in the configuration.</summary>
+    private static bool ReadFlag(string? value) =>
+        bool.TryParse(value, out var parsed) ? parsed : string.Equals(value, "1", StringComparison.Ordinal);
+
+    /// <summary>Sample rate of a PCM WAV (bytes 24-27 of the header); 22050 if it is not a WAV.</summary>
+    private static int ReadWavSampleRate(byte[] wav)
+        => wav.Length >= 28 && wav[0] == 'R' && wav[1] == 'I' && wav[2] == 'F' && wav[3] == 'F'
+            ? BitConverter.ToInt32(wav, 24)
+            : 22050;
 
     private static string MapLfm3Language(string? language)
     {
@@ -1295,6 +1462,7 @@ public class TextToSpeechService : ITextToSpeechService
             _qwenVoices = new List<TtsVoiceInfo>();
             _isQwen = false;
             _isLfm3 = false;
+            _isOmni = false;
         }
         await Task.CompletedTask;
     }
@@ -1321,9 +1489,20 @@ public class TextToSpeechService : ITextToSpeechService
         var ttsLanguage = (language ?? string.Empty).Trim();
         text = TextNormalization.TextNormalizer.Normalize(text, ttsLanguage);
 
+        // LFM3-Omni speaks with the chat server (POST /tts): one model for chat, recognition
+        // and synthesis. The voice and the language are the ones of the request.
+        if (_isOmni)
+            return await SynthesizeOmni(text, voice, language, speed, ct);
+
         // Qwen3-TTS speaks the language of the API (Italian included) with its own voices.
         if (_isQwen)
             return await SynthesizeQwen(text, voice, language, ct);
+
+        // LFM3-Audio speaks the language of the API with its own voice (llama-tts, GGUF).
+        // The speaker is the one configured in Models:Tts:Lfm3 (Voice / SpeakerFile): the CLI
+        // has no "--tts-voice", so a per-request voice id cannot be honoured here.
+        if (_isLfm3)
+            return await SynthesizeLfm3(text, voice, language, ct);
 
         // Supertonic handles all 31 languages natively.
         if (_tts != null && _isSupertonic)
@@ -1514,6 +1693,7 @@ public class TextToSpeechService : ITextToSpeechService
             _qwenTts?.Dispose(); _qwenTts = null;
             _qwenClone?.Dispose(); _qwenClone = null;
             _isLfm3 = false;
+            _isOmni = false;
         }
         return ValueTask.CompletedTask;
     }

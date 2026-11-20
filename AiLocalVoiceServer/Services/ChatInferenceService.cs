@@ -23,6 +23,11 @@ public class ChatInferenceService : IChatInferenceService
 
     public Task<bool> IsLoaded => Task.FromResult(_context != null);
 
+    // The in-process backend has no HTTP server to share: the omni mode is a feature of
+    // the llama-server backend (LlamaServerInferenceService).
+    public string? BaseUrl => null;
+    public bool IsOmni => false;
+
     public ChatInferenceService(ILogger<ChatInferenceService> logger, IConfiguration config, IHardwareCapabilityService hw, IWebHostEnvironment? env = null)
     {
         _logger = logger;

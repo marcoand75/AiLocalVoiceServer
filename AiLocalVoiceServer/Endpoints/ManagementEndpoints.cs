@@ -42,7 +42,13 @@ public static class ManagementEndpoints
             var afterLlm = afterEngines.Llm ?? new LlmEngineSettings();
 
             var deviceChanged = !string.Equals(beforeHardware.Device, afterHardware.Device, StringComparison.OrdinalIgnoreCase);
+            // Switching between text and omni restarts every engine: the recognition and the
+            // synthesis are served by the chat server, so they must reload with it.
+            var providerChanged = !string.Equals(beforeLlm.Provider, afterLlm.Provider, StringComparison.OrdinalIgnoreCase);
+            var omniChanged = !EngineSettingsComparer.SameOmni(beforeEngines.Omni, afterEngines.Omni);
             var llmChanged = deviceChanged
+                || providerChanged
+                || omniChanged
                 || beforeLlm.FileName != afterLlm.FileName
                 || beforeLlm.ContextSize != afterLlm.ContextSize
                 || beforeLlm.BatchSize != afterLlm.BatchSize
@@ -50,15 +56,23 @@ public static class ManagementEndpoints
                 || beforeLlm.Threads != afterLlm.Threads
                 || beforeLlm.NativeLibDir != afterLlm.NativeLibDir;
             var sttChanged = deviceChanged
+                || providerChanged
                 || beforeEngines.SttProvider != afterEngines.SttProvider
-                || beforeEngines.SttThreads != afterEngines.SttThreads;
+                || beforeEngines.SttThreads != afterEngines.SttThreads
+                || EngineSettingsComparer.Same(beforeEngines.SttLfm3, afterEngines.SttLfm3) == false;
             var ttsChanged = deviceChanged
+                || providerChanged
                 || beforeEngines.TtsProvider != afterEngines.TtsProvider
                 || beforeEngines.TtsThreads != afterEngines.TtsThreads
                 || beforeEngines.Qwen?.Mode != afterEngines.Qwen?.Mode
                 || beforeEngines.Qwen?.Variant != afterEngines.Qwen?.Variant
                 || beforeEngines.Qwen?.Device != afterEngines.Qwen?.Device
-                || beforeEngines.Qwen?.ModelDir != afterEngines.Qwen?.ModelDir;
+                || beforeEngines.Qwen?.ModelDir != afterEngines.Qwen?.ModelDir
+                || beforeEngines.Qwen?.Speaker != afterEngines.Qwen?.Speaker
+                || beforeEngines.Qwen?.Effects != afterEngines.Qwen?.Effects
+                || beforeEngines.Qwen?.ReferencesDir != afterEngines.Qwen?.ReferencesDir
+                || beforeEngines.Qwen?.VoiceBoxDir != afterEngines.Qwen?.VoiceBoxDir
+                || EngineSettingsComparer.Same(beforeEngines.Lfm3, afterEngines.Lfm3) == false;
 
             var reloaded = new List<string>();
             try
@@ -101,29 +115,46 @@ public static class ManagementEndpoints
             var engines = s.Engines ?? new AppEngineSettings();
             var llmSettings = engines.Llm ?? new LlmEngineSettings();
             var ttsInfo = tts.GetInfo();
+
+            // The label and the backend follow the selected engine, not the default one:
+            // with LFM3-Audio the STT is llama-server and the TTS is llama-tts. In omni mode
+            // a single LFM3-Omni server does all three.
+            var llmIsOmni = llm.IsOmni;
+            var sttIsLfm3 = string.Equals(engines.SttProvider, "lfm3", StringComparison.OrdinalIgnoreCase);
+            var ttsEngine = (ttsInfo.Engine ?? string.Empty).Trim().ToLowerInvariant();
+            var ttsIsLfm3 = ttsEngine == "lfm3-audio";
+            var ttsIsOmni = ttsEngine == "lfm3-omni";
+            var ttsIsQwen = ttsEngine.StartsWith("qwen", StringComparison.Ordinal);
+            var ttsBackend = ttsIsOmni ? "llama.cpp (/tts)"
+                : ttsIsLfm3 ? "llama.cpp (llama-tts)"
+                : ttsIsQwen ? "ONNX (Qwen3-TTS)"
+                : "sherpa-onnx";
+
             return Results.Ok(new[]
             {
                 new
                 {
                     name = "llm",
-                    displayName = "LLM (GGUF)",
+                    displayName = llmIsOmni ? "LFM3-Omni (chat)" : "LLM (GGUF)",
                     engine = "llama.cpp",
                     loaded = await llm.IsLoaded,
-                    provider = (llmSettings.FileName ?? "").Contains("qwen", StringComparison.OrdinalIgnoreCase) ? "Qwen" : "GGUF",
+                    provider = llmIsOmni ? "Omni" : (llmSettings.FileName ?? "").Contains("qwen", StringComparison.OrdinalIgnoreCase) ? "Qwen" : "GGUF",
                     runtime = h.LlmMode.ToUpperInvariant(),
-                    threads = llmSettings.Threads ?? 4,
+                    threads = llmIsOmni ? (engines.Omni?.Threads ?? 4) : llmSettings.Threads ?? 4,
                     startup = services.Llm ?? "auto",
                     disabled = services.Llm == "disabled",
                 },
                 new
                 {
                     name = "stt",
-                    displayName = "Parakeet (STT)",
-                    engine = "sherpa-onnx",
+                    displayName = llmIsOmni ? "LFM3-Omni (STT)"
+                        : sttIsLfm3 ? "LFM3-Audio (STT)" : "Parakeet (STT)",
+                    engine = (llmIsOmni || sttIsLfm3) ? "llama.cpp" : "sherpa-onnx",
                     loaded = await stt.IsLoaded,
-                    provider = (engines.SttProvider ?? "cpu").ToUpperInvariant(),
-                    runtime = h.SttMode.ToUpperInvariant(),
-                    threads = engines.SttThreads ?? 2,
+                    provider = llmIsOmni ? "OMNI" : (engines.SttProvider ?? "cpu").ToUpperInvariant(),
+                    runtime = llmIsOmni ? "llama-server"
+                        : sttIsLfm3 ? "llama-server" : h.SttMode.ToUpperInvariant(),
+                    threads = llmIsOmni ? (engines.Omni?.Threads ?? 4) : sttIsLfm3 ? (engines.SttLfm3?.Threads ?? 4) : (engines.SttThreads ?? 2),
                     startup = services.Stt ?? "auto",
                     disabled = services.Stt == "disabled",
                 },
@@ -133,13 +164,11 @@ public static class ManagementEndpoints
                     displayName = string.IsNullOrWhiteSpace(ttsInfo.Engine) || ttsInfo.Engine == "none"
                         ? "Text to Speech"
                         : $"{ttsInfo.Engine} (TTS)",
-                    engine = ttsInfo.Engine,
+                    engine = ttsIsOmni || ttsIsLfm3 ? "llama.cpp" : ttsIsQwen ? "ONNX" : "sherpa-onnx",
                     loaded = await tts.IsLoaded,
-                    provider = (engines.TtsProvider ?? "cpu").ToUpperInvariant(),
-                    runtime = !ttsInfo.Loaded
-                        ? "non caricato"
-                        : (string.IsNullOrWhiteSpace(ttsInfo.Provider) ? h.TtsMode.ToUpperInvariant() : ttsInfo.Provider.ToUpperInvariant()),
-                    threads = engines.TtsThreads ?? 6,
+                    provider = llmIsOmni ? "OMNI" : (engines.TtsProvider ?? "cpu").ToUpperInvariant(),
+                    runtime = !ttsInfo.Loaded ? "non caricato" : ttsBackend,
+                    threads = llmIsOmni ? (engines.Omni?.Threads ?? 4) : engines.TtsThreads ?? 6,
                     startup = services.Tts ?? "auto",
                     disabled = services.Tts == "disabled",
                 },
@@ -336,3 +365,28 @@ public static class ManagementEndpoints
 
 public record StartupTypeRequest(string? Type);
 public record LlmSelectRequest(string? FileName);
+
+/// <summary>Compares the settings that make an engine reload (they are value objects).</summary>
+internal static class EngineSettingsComparer
+{
+    public static bool Same(Lfm3SettingsBase? a, Lfm3SettingsBase? b) =>
+        string.Equals(a?.Model, b?.Model, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(a?.Mmproj, b?.Mmproj, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(a?.LlamaDir, b?.LlamaDir, StringComparison.OrdinalIgnoreCase)
+        && a?.NGpuLayers == b?.NGpuLayers
+        && a?.Threads == b?.Threads;
+
+    public static bool SameOmni(OmniEngineSettings? a, OmniEngineSettings? b) =>
+        string.Equals(a?.Model, b?.Model, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(a?.Mmproj, b?.Mmproj, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(a?.LlamaDir, b?.LlamaDir, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(a?.Voice, b?.Voice, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(a?.Language, b?.Language, StringComparison.OrdinalIgnoreCase)
+        && a?.ForceLanguage == b?.ForceLanguage
+        && a?.ForceVoice == b?.ForceVoice
+        && string.Equals(a?.SystemPrompt, b?.SystemPrompt, StringComparison.Ordinal)
+        && a?.ContextSize == b?.ContextSize
+        && a?.NGpuLayers == b?.NGpuLayers
+        && a?.Threads == b?.Threads
+        && a?.Temperature == b?.Temperature;
+}

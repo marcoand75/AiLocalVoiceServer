@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -30,10 +31,17 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
     private string _baseUrl = "";
     private int _port;
     private bool _loaded;
+    private bool _isOmni;
     private bool _disposed;
     private readonly StringBuilder _mark = new();  // a ChatML marker split between two chunks
 
     public Task<bool> IsLoaded => Task.FromResult(_loaded);
+
+    /// <summary>The base URL of llama-server, or null when it is not running.</summary>
+    public string? BaseUrl => _loaded && _baseUrl.Length > 0 ? _baseUrl : null;
+
+    /// <summary>True when the loaded model is LFM3-Omni (audio in and out).</summary>
+    public bool IsOmni => _isOmni;
 
     public LlamaServerInferenceService(ILogger<LlamaServerInferenceService> logger, IConfiguration config,
         IHardwareCapabilityService hw, IAppSettingsStore settings, IWebHostEnvironment? env = null)
@@ -66,15 +74,78 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
             if (_loaded) return;
 
             var llm = _config.GetSection("Models:Llm");
+            var omni = _config.GetSection("Models:Omni");
             var basePath = ModelPaths.ResolveBasePath(_config, _env);
-            var modelPath = Path.Combine(basePath, ModelFileName);
-            if (!File.Exists(modelPath))
+
+            // text (the default): a chat model only. omni: LFM3-Omni-2B, one model for the
+            // chat, the recognition and the synthesis (audio in and out).
+            _isOmni = string.Equals(_config["Models:Llm:Provider"], "omni", StringComparison.OrdinalIgnoreCase);
+
+            int ngl;
+            int ctx;
+            int threads;
+            string modelPath;
+            string? mmprojPath = null;
+            float temperature = 0f;
+
+            if (_isOmni)
             {
-                _logger.LogWarning("LLM model not found at {Path}; chat disabled", modelPath);
-                return;
+                var omniSettings = _settings.Current.Engines?.Omni;
+                var modelFile = !string.IsNullOrWhiteSpace(omniSettings?.Model)
+                    ? omniSettings!.Model!
+                    : (omni["Model"] ?? "llm/LFM3-Omni-2B-Q4_0.gguf");
+                var mmprojFile = !string.IsNullOrWhiteSpace(omniSettings?.Mmproj)
+                    ? omniSettings!.Mmproj!
+                    : (omni["Mmproj"] ?? "llm/mmproj-LFM3-Omni-2B-Q4_0.gguf");
+
+                modelPath = Path.Combine(basePath, modelFile);
+                mmprojPath = Path.Combine(basePath, mmprojFile);
+
+                ngl = omniSettings?.NGpuLayers
+                    ?? (omni["NGpuLayers"] is { } og && int.TryParse(og, out var ogl) ? ogl : (_hw.UseGpu && _hw.CudaAvailable ? 99 : 0));
+                ctx = omniSettings?.ContextSize
+                    ?? (omni["ContextSize"] is { } oc && int.TryParse(oc, out var ocv) ? ocv : 16384);
+                threads = omniSettings?.Threads
+                    ?? (omni["Threads"] is { } ot && int.TryParse(ot, out var otv) ? otv : (_hw.CpuThreads > 0 ? _hw.CpuThreads : 4));
+                temperature = omniSettings?.Temperature
+                    ?? (omni["Temperature"] is { } ote && float.TryParse(ote, out var otev) ? otev : 0f);
+
+                if (!File.Exists(modelPath))
+                {
+                    _logger.LogWarning("LFM3-Omni model not found at {Path}; the omni engine stays disabled", modelPath);
+                    _isOmni = false;
+                    return;
+                }
+                if (!File.Exists(mmprojPath))
+                {
+                    _logger.LogWarning("LFM3-Omni projector not found at {Path}; the omni engine stays disabled", mmprojPath);
+                    _isOmni = false;
+                    return;
+                }
+            }
+            else
+            {
+                modelPath = Path.Combine(basePath, ModelFileName);
+                ngl = (llm["GpuLayerCount"] is { } g && int.TryParse(g, out var gl)) ? gl
+                    : (_hw.UseGpu && _hw.CudaAvailable ? 99 : 0);
+                ctx = int.Parse(llm["ContextSize"] ?? "4096");
+                threads = int.Parse(llm["Threads"] ?? (_hw.CpuThreads > 0 ? _hw.CpuThreads.ToString() : "4"));
+
+                if (!File.Exists(modelPath))
+                {
+                    _logger.LogWarning("LLM model not found at {Path}; chat disabled", modelPath);
+                    return;
+                }
             }
 
             var dir = NativeDir;
+            if (_isOmni && !string.IsNullOrWhiteSpace(_settings.Current.Engines?.Omni?.LlamaDir))
+            {
+                var custom = _settings.Current.Engines.Omni.LlamaDir;
+                dir = !string.IsNullOrWhiteSpace(custom)
+                    ? (Path.IsPathRooted(custom) ? custom : Path.GetFullPath(Path.Combine(_env?.ContentRootPath ?? AppContext.BaseDirectory, custom)))
+                    : dir;
+            }
             var server = dir != null ? Path.Combine(dir, "llama-server.exe") : null;
             if (server == null || !File.Exists(server))
             {
@@ -86,10 +157,6 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
             _port = FreePort();
             CleanupOrphanedServers(server);
             _baseUrl = $"http://127.0.0.1:{_port}";
-            var ngl = (llm["GpuLayerCount"] is { } g && int.TryParse(g, out var gl)) ? gl
-                : (_hw.UseGpu && _hw.CudaAvailable ? 99 : 0);
-            var ctx = int.Parse(llm["ContextSize"] ?? "4096");
-            var threads = int.Parse(llm["Threads"] ?? (_hw.CpuThreads > 0 ? _hw.CpuThreads.ToString() : "4"));
 
             var args = new List<string>
             {
@@ -98,9 +165,27 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
                 "-c", ctx.ToString(),
                 "-t", threads.ToString(),
                 "--host", "127.0.0.1",
-                "--port", _port.ToString(),
-                "--no-webui"
+                "--port", _port.ToString()
             };
+            // The projector is what makes the server listen: without it there is no audio in.
+            if (mmprojPath != null) { args.Add("--mmproj"); args.Add(mmprojPath); }
+            // LFM3-Omni is not a reasoning model: with reasoning on its turns open with a
+            // think block that the voice clients would hear. Older builds have no such flag.
+            if (_isOmni)
+            {
+                if (SupportsReasoning(server))
+                {
+                    args.Add("--reasoning");
+                    args.Add("off");
+                }
+                else
+                {
+                    _logger.LogWarning("llama-server has no --reasoning flag ({Server}): the omni turns may include think blocks", server);
+                }
+                args.Add("--temp");
+                args.Add(temperature.ToString("0.###", CultureInfo.InvariantCulture));
+            }
+            args.Add("--no-webui");
             var psi = new ProcessStartInfo(server)
             {
                 UseShellExecute = false,
@@ -153,6 +238,44 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
         catch { return false; }
     }
 
+    /// <summary>
+    /// True when this llama-server knows --reasoning (b11960+). The omni model needs it,
+    /// because it is not a reasoning model and its think blocks would be spoken.
+    /// </summary>
+    private static bool SupportsReasoning(string server)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo(server)
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            };
+            psi.ArgumentList.Add("--help");
+
+            using var process = Process.Start(psi);
+            if (process == null) return false;
+
+            // Both pipes are drained before waiting: the help is small but the buffer is not.
+            var stdout = process.StandardOutput.ReadToEndAsync();
+            var stderr = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(5000))
+            {
+                try { process.Kill(entireProcessTree: true); } catch { /* it is going away */ }
+                return false;
+            }
+
+            return stdout.GetAwaiter().GetResult().Contains("--reasoning", StringComparison.Ordinal)
+                || stderr.GetAwaiter().GetResult().Contains("--reasoning", StringComparison.Ordinal);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private static int FreePort()
     {
         var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -195,6 +318,14 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
     {
         if (!_loaded || _baseUrl.Length == 0)
             throw new ModelNotLoadedException("The LLM is not loaded: put the CUDA build of llama.cpp in the llamacpp folder.");
+
+        // The omni model has its own chat template: the messages go to the server as they
+        // are, not through the ChatML prompt built for the text models.
+        if (_isOmni)
+        {
+            await foreach (var token in StreamOmniAsync(req, ct)) yield return token;
+            yield break;
+        }
 
         await _semaphore.WaitAsync(ct);
         try
@@ -350,6 +481,115 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
         return sb.ToString();
     }
 
+    /// <summary>
+    /// Chat with the omni model: the messages are sent as they are (the server applies the
+    /// chat template of LFM3-Omni) and the answer is read from the OpenAI-compatible stream.
+    /// </summary>
+    private async IAsyncEnumerable<string> StreamOmniAsync(ChatCompletionRequest req, CancellationToken ct = default)
+    {
+        await _semaphore.WaitAsync(ct);
+        try
+        {
+            var body = new Dictionary<string, object?>
+            {
+                ["model"] = "omni",
+                ["messages"] = BuildOmniMessages(req.Messages),
+                ["max_tokens"] = req.MaxTokens,
+                ["temperature"] = req.Temperature <= 0 ? 0.0 : req.Temperature,
+                ["stream"] = true,
+            };
+
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"{_baseUrl}/v1/chat/completions")
+            {
+                Content = JsonContent.Create(body)
+            };
+
+            HttpResponseMessage resp;
+            try
+            {
+                resp = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+            }
+            catch (HttpRequestException ex)
+            {
+                _loaded = false;
+                _logger.LogError(ex, "llama-server is not reachable at {Url}: the omni engine is stopped", _baseUrl);
+                throw new ModelNotLoadedException(
+                    "The omni engine is not reachable (llama-server stopped): start it with POST /api/services/llm/start.");
+            }
+
+            using (resp)
+            {
+                if (!resp.IsSuccessStatusCode)
+                {
+                    var err = await resp.Content.ReadAsStringAsync(ct);
+                    _logger.LogWarning("llama-server answered {Code}: {Body}", (int)resp.StatusCode, err);
+                    throw new ModelNotLoadedException($"llama-server error {(int)resp.StatusCode}");
+                }
+
+                await using var stream = await resp.Content.ReadAsStreamAsync(ct);
+                using var reader = new StreamReader(stream, Encoding.UTF8);
+                while (!ct.IsCancellationRequested)
+                {
+                    var line = await reader.ReadLineAsync(ct);
+                    if (line == null) break;
+                    if (line.Length < 6 || !line.StartsWith("data:")) continue;
+                    var payload = line[5..].Trim();
+                    if (payload.Length == 0) continue;
+                    if (payload == "[DONE]") break;
+
+                    string? delta;
+                    try
+                    {
+                        using var doc = JsonDocument.Parse(payload);
+                        var root = doc.RootElement;
+                        delta = root.TryGetProperty("choices", out var choices)
+                                && choices.ValueKind == JsonValueKind.Array
+                                && choices.GetArrayLength() > 0
+                                && choices[0].TryGetProperty("delta", out var d)
+                                && d.TryGetProperty("content", out var c)
+                            ? c.GetString()
+                            : null;
+                    }
+                    catch (JsonException) { continue; }
+
+                    if (!string.IsNullOrEmpty(delta)) yield return delta;
+                }
+            }
+        }
+        finally
+        {
+            _semaphore.Release();
+        }
+    }
+
+    /// <summary>The messages for the omni model, with the system prompt when the client sent none.</summary>
+    private List<Dictionary<string, string>> BuildOmniMessages(List<ChatMessage> messages)
+    {
+        var list = new List<Dictionary<string, string>>();
+        var hasSystem = messages.Exists(m => string.Equals(m.Role, "system", StringComparison.OrdinalIgnoreCase));
+        if (!hasSystem && !string.IsNullOrWhiteSpace(OmniSystemPrompt))
+            list.Add(new Dictionary<string, string> { ["role"] = "system", ["content"] = OmniSystemPrompt });
+
+        // The 2B omni model loses the thread when too many turns are re-sent as text: only
+        // the recent ones travel (the system message, if any, is kept).
+        const int maxMessages = 8;
+        var start = Math.Max(0, messages.Count - maxMessages);
+        for (var i = start; i < messages.Count; i++)
+        {
+            var m = messages[i];
+            list.Add(new Dictionary<string, string>
+            {
+                ["role"] = string.IsNullOrWhiteSpace(m.Role) ? "user" : m.Role,
+                ["content"] = m.Content ?? string.Empty,
+            });
+        }
+        return list;
+    }
+
+    /// <summary>The character of the omni assistant (Models:Omni:SystemPrompt, else the global one).</summary>
+    private string OmniSystemPrompt =>
+        (_config["Models:Omni:SystemPrompt"] ?? _config["Defaults:SystemPrompt"] ?? "").Trim();
+
     public async Task SwitchModelAsync(string fileName, CancellationToken ct = default)
     {
         // Persist and validate first: a failed engine start must not leave the dashboard
@@ -428,6 +668,7 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
             _process.Dispose();
             _process = null;
             _loaded = false;
+            _isOmni = false;
         }
     }
 

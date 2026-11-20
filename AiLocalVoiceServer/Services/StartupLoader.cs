@@ -29,6 +29,23 @@ public class StartupLoader : BackgroundService
                 telemetry.LlmMode, telemetry.SttMode, telemetry.TtsMode,
                 telemetry.GpuAvailable, telemetry.VramFreeMb);
 
+            // In omni mode the recognition and the synthesis are served by the chat server:
+            // it must be up first, or there is nothing to delegate to.
+            var omni = string.Equals(_config["Models:Llm:Provider"], "omni", StringComparison.OrdinalIgnoreCase);
+            var llmLoaded = false;
+            if (omni && StartupType("llm") == "auto")
+            {
+                _logger.LogInformation("Loading omni engine (chat + recognition + synthesis)...");
+                var llm = _sp.GetRequiredService<IChatInferenceService>();
+                await llm.LoadAsync(stoppingToken);
+                llmLoaded = true;
+            }
+            else if (omni)
+            {
+                _logger.LogInformation("Omni mode with LLM startup type '{Type}': the chat server is started by hand",
+                    StartupType("llm"));
+            }
+
             if (StartupType("stt") == "auto")
             {
                 _logger.LogInformation("Loading STT engine...");
@@ -51,7 +68,7 @@ public class StartupLoader : BackgroundService
                 _logger.LogInformation("TTS startup type '{Type}': skipping auto-load", StartupType("tts"));
             }
 
-            if (StartupType("llm") == "auto")
+            if (!llmLoaded && StartupType("llm") == "auto")
             {
                 _logger.LogInformation("Loading LLM engine...");
                 var llm = _sp.GetRequiredService<IChatInferenceService>();

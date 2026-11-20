@@ -28,7 +28,7 @@ public partial class SpeechToTextService
             return;
         }
 
-        var ngl = int.TryParse(section["GpuLayers"], out var g) ? g : 0;
+        var ngl = int.TryParse(section["NGpuLayers"] ?? section["GpuLayers"], out var g) ? g : 0;
         var threads = int.TryParse(section["Threads"], out var t) ? t : 4;
 
         var psi = new ProcessStartInfo(exe)
@@ -96,7 +96,7 @@ public partial class SpeechToTextService
         }
         candidates.Add(Path.Combine(projectRoot, "native", "llama-b12547", "llama-server.exe"));
         var nativeDir = LlamaNative.FindNativeDir("llamacpp");
-        if (nativeDir != null) candidates.Add(Path.Combine(nativeDir, "llama-server.exe"));
+        if (nativeDir != null) candidates.Insert(candidates.Count - 1, Path.Combine(nativeDir, "llama-server.exe"));
         return candidates.FirstOrDefault(File.Exists);
     }
 

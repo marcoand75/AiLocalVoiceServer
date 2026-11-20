@@ -2,10 +2,18 @@
 
 Server AI multimodale **100% self-hosted**, interamente in C#/.NET (nessuna dipendenza Python), CPU-first con accelerazione CUDA opzionale. Espone due API:
 
-- **OpenAI-compatible** su `/v1/*` (chat, transcrizioni, speech)
+- **OpenAI-compatible** su `/v1/*` (chat, trascrizioni, speech, voice chat)
 - **Voicebox-compatible** su `/profiles`, `/generate`, `/transcribe`, `/health`
 
-Componenti: LLM via `LLamaSharp` (GGUF), STT via `sherpa-onnx` con **Parakeet** (non Whisper), TTS via **Supertonic** / `Kokoro` (sherpa-onnx, CPU) oppure **Qwen3-TTS** (ONNX, anche su GPU, 10 lingue incl. l'italiano e voci clonate), audio via `NAudio` (PCM 16 kHz/16-bit/mono + chunking VAD Silero), persistenza profili/storico via SQLite. Documentazione API completa in [`API.md`](API.md).
+Motori:
+
+| Motore | Opzioni |
+|---|---|
+| **LLM** | `llama-server` (llama.cpp, GGUF) · **LFM3-Omni-2B** in modalità omni |
+| **STT** | **Parakeet** (sherpa-onnx, CPU/CUDA) · **LFM3-Audio** · **LFM3-Omni** (llama.cpp) |
+| **TTS** | **Supertonic** / **Kokoro** (sherpa-onnx) · **Qwen3-TTS** (ONNX, voci clonate) · **LFM3-Audio** / **LFM3-Omni** (GGUF) |
+
+Audio via `NAudio` (PCM 16 kHz/16-bit/mono + chunking VAD Silero), persistenza di profili, storico e impostazioni (SQLite + JSON locale). Documentazione API completa in [`API.md`](API.md).
 
 > ⚠️ La libreria `org.k2fsa.sherpa.onnx` è fissata a **1.13.8**: da sherpa-onnx 2.0 il phonemizer espeak (`--kokoro-data-dir`) è stato rimosso e `kokoro-en-v0_19` non ha un lexicon ufficiale — con 2.x la sintesi Kokoro produrrebbe zero audio. L'API C# usata nel codice è identica nelle due versioni.
 
@@ -20,7 +28,12 @@ Componenti: LLM via `LLamaSharp` (GGUF), STT via `sherpa-onnx` con **Parakeet** 
 ```
 models/                      ← cartella alla RADICE del repo (accanto ad AiLocalVoiceServer/)
 ├── llm/
-│   └── qwen2.5-0.5b-instruct-q4_k_m.gguf    (o un altro GGUF compatibile LLama)
+│   ├── qwen2.5-0.5b-instruct-q4_k_m.gguf    (LLM di testo)
+│   ├── LFM3-Omni-2B-Q4_0.gguf              (LLM + STT + TTS, modalità omni)
+│   ├── mmproj-LFM3-Omni-2B-Q4_0.gguf        (proiettore audio, obbligatorio)
+│   └── lfm3/
+│       ├── LFM3-Audio-2B-Q8_0.gguf          (STT + TTS)
+│       └── mmproj-LFM3-Audio-2B-Q8_0.gguf
 ├── stt/
 │   ├── silero_vad.onnx                      (Voice Activity Detection)
 │   └── sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/
@@ -29,11 +42,9 @@ models/                      ← cartella alla RADICE del repo (accanto ad AiLoc
 │       ├── joiner.int8.onnx
 │       └── tokens.txt
 └── tts/
-    └── kokoro-en-v0_19/
-        ├── model.onnx
-        ├── voices.bin
-        ├── tokens.txt
-        └── espeak-ng-data/                  (incluse nell'archivio)
+    ├── kokoro-en-v0_19/                     (Kokoro, inglese)
+    ├── sherpa-onnx-supertonic-3-tts-int8-2026-05-11/  (Supertonic, multilingua)
+    └── qwen/                                (Qwen3-TTS, opzionale, scaricabile)
 ```
 
 I percorsi sono configurabili in `AiLocalVoiceServer/appsettings.json` (sezioni `Models:*`). Il `Models:BasePath` di default è `../models`, risolto rispetto alla directory di contenuto (`AiLocalVoiceServer/`), alla directory dell'eseguibile e alla directory corrente: la prima esistente vince.
@@ -273,7 +284,7 @@ Le regole sono deterministiche e coperte da test (`TextNormalizationTests`, 26 c
 
 ### 3e. LFM3-Audio (LiquidAI) — STT e TTS con un solo modello
 
-Motore alternativo sia per il **riconoscimento** sia per la **sintesi**: un unico modello GGUF (1,76 GB) + file multimodale `mmproj` (290 MB), eseguito da **llama.cpp b12547** (build in `AiLocalVoiceServer/native/llama-b12547`). Nessun Python, nessuna ONNX Runtime.
+Motore alternativo sia per il **riconoscimento** sia per la **sintesi**: un unico modello GGUF (1,76 GB) + file multimodale `mmproj` (290 MB), eseguito da **llama.cpp** (build in `llamacpp/`, con fallback su `AiLocalVoiceServer/native/llama-b12547`). Nessun Python, nessuna ONNX Runtime.
 
 | Sezione | Chiave | Valore |
 |---|---|---|
@@ -293,28 +304,81 @@ Motore alternativo sia per il **riconoscimento** sia per la **sintesi**: un unic
 
 **Prestazioni misurate** (RTX 4060 Laptop, modello 1.7B Q8): TTS ~7,5 s per 5,8 s di audio (0,76× reale); STT ~7,5 s per un turno.
 
-**Nota**: richiede llama.cpp b11960+ (la build b12547 è già nella cartella `native`).
+**Nota**: richiede llama.cpp b11960+ (la build `llamacpp` è quella usata; `native/llama-b12547` resta come fallback).
+
+---
+
+### 3f. LFM3-Omni (LiquidAI) — chat, STT e TTS con un solo modello
+
+**Modalità omni**: `LFM3-Omni-2B` (GGUF ~1,0 GB + `mmproj` ~258 MB) sostituisce **LLM + STT + TTS** con **un solo `llama-server`**. Il modello è *any-to-any*: audio (e testo) in ingresso, **testo e parlato** in uscita.
+
+| Sezione | Chiave | Valore |
+|---|---|---|
+| LLM | `Models:Llm:Provider` | `text` (default) oppure `omni` |
+| Omni | `Models:Omni:Model` | `llm/LFM3-Omni-2B-Q4_0.gguf` |
+| Omni | `Models:Omni:Mmproj` | `llm/mmproj-LFM3-Omni-2B-Q4_0.gguf` |
+| Omni | `Models:Omni:ContextSize` | `16384` (l'audio costa ~150 token/s) |
+| Omni | `Models:Omni:NGpuLayers` / `Threads` | `99` / `4` |
+| Omni | `Models:Omni:Voice` | `female` / `male` |
+| Omni | `Models:Omni:Temperature` | `0` (testo greedy) |
+| Omni | `Models:Omni:SystemPrompt` | vuoto = usa le istruzioni globali |
+
+**Cosa cambia per i client**: **niente**. Gli endpoint restano gli stessi e vengono serviti dallo stesso modello:
+
+| Endpoint | Servito da |
+|---|---|
+| `POST /v1/chat/completions` | `/v1/chat/completions` di llama-server |
+| `POST /v1/audio/transcriptions` | `/v1/audio/transcriptions` di llama-server |
+| `POST /v1/audio/speech` | `/tts` di llama-server |
+| `POST /v1/voice/chat` | riconoscimento + chat + sintesi, tutto sul modello omni |
+
+**Modalità classica (default)**: `/v1/voice/chat` fa STT → chat → TTS. In modalità omni i tre passaggi usano **lo stesso modello**: lo storico testuale è quello di sempre (`chat_id`, 2 minuti, ultimi 8 messaggi + system) e la qualità del dialogo è quella del modello 2B.
+
+**Un solo passaggio audio→audio** (solo formato, lato ESP non attivo): aggiungendo il campo `mode=omni` al form di `/v1/voice/chat` la richiesta usa il **WebSocket `/v1/realtime`** di llama-server. La sessione resta aperta per `chat_id`, quindi il modello tiene il contesto da solo (non serve reinviare lo storico). Due avvertenze:
+
+- nella sessione realtime il canale `response.output_text.delta` trasporta la **trascrizione dell'utente**, non la risposta: il testo dell'assistente viene letto **trascrivendo l'audio generato**;
+- il modello 2B può comunque perdere il filo: la modalità classica resta il default.
+
+**Avvio**: `llama-server -m LFM3-Omni-2B-Q4_0.gguf --mmproj mmproj-LFM3-Omni-2B-Q4_0.gguf -ngl 99 -c 16384 --reasoning off --temp 0 --no-webui`.
+
+**Vincoli**: `--reasoning off` obbligatorio (non è un modello di ragionamento); `--mmproj` obbligatorio per l'audio; audio PCM16 mono 16 kHz in ingresso, 24 kHz in uscita; licenza LFM Open License v1.0.
+
+**Lingua e voce**: `lang` (o `--tts-lang`) imposta la lingua ed è un'istruzione nel prompt (`Perform TTS in Italian...`); `voice` è `female` o `male`. Attenzione: **la voce `female` di LFM3-Omni pronuncia l'italiano con accento spagnolo** (verificato con ASR sull'audio generato: "Il gatto rosso" diventa "Il dato rosso"); la voce `male` è corretta. Per questo `Models:Omni` ha:
+
+| Chiave | Effetto |
+|---|---|
+| `Models:Omni:Language` | lingua della sintesi (`it`, `en`, ...) |
+| `Models:Omni:ForceLanguage` | ignora la lingua richiesta dal client |
+| `Models:Omni:Voice` | `male` (consigliato per l'italiano) o `female` |
+| `Models:Omni:ForceVoice` | ignora la voce richiesta dal client (default `true`) |
+
+**Prestazioni**: l'audio in tempo reale richiede ~150 token/s; con la GPU (RTX 4060) il modello 2B Q4_0 regge circa 0,4–0,8× reale (da misurare), solo CPU molto più lento.
 
 ---
 
 ## Configurazione (`AiLocalVoiceServer/appsettings.json`)
 
-```json
+```jsonc
 {
-  "Server": { "Host": "0.0.0.0", "Port": 17493, "AuthEnabled": false, "ApiKey": "local-dev-key-change-me" },
+  "Server": { "Host": "0.0.0.0", "Port": 17500, "AuthEnabled": false, "ApiKey": "local-dev-key-change-me" },
   "Models": {
     "BasePath": "../models",
-    "Llm":   { "FileName": "llm/qwen2.5-0.5b-instruct-q4_k_m.gguf", "ContextSize": 4096, "Threads": 4 },
-    "Stt":   { "Parakeet": { "Language": "it", "NumThreads": 2, "Provider": "cpu" }, "Vad": { "Model": "silero_vad.onnx" } },
-    "Tts":   { "Kokoro": { "Model": "tts/kokoro-en-v0_19/model.onnx", "DataDir": "tts/kokoro-en-v0_19/espeak-ng-data", "NumThreads": 2 } }
+    "Llm":   { "FileName": "llm/qwen2.5-0.5b-instruct-q4_k_m.gguf", "ContextSize": 4096, "Threads": 4, "NativeLibDir": "llamacpp", "Provider": "text" },
+    "Omni":  { "Model": "llm/LFM3-Omni-2B-Q4_0.gguf", "Mmproj": "llm/mmproj-LFM3-Omni-2B-Q4_0.gguf", "ContextSize": 16384, "NGpuLayers": 99, "Threads": 4, "Voice": "female", "Language": "it", "ForceLanguage": false, "ForceVoice": true, "Temperature": 0 },
+    "Stt":   { "Provider": "cuda", "Parakeet": { "NumThreads": 2, "Language": "it" }, "Lfm3": { "Model": "", "Mmproj": "", "Port": 17610, "NGpuLayers": 0, "Threads": 4 } },
+    "Tts":   { "Provider": "cuda", "Supertonic": { "NumThreads": 6 }, "Kokoro": { "NumThreads": 2 }, "Qwen": { "Mode": "presets", "Variant": "0.6b", "Device": "cuda" }, "Lfm3": { "Voice": "female", "NGpuLayers": 99, "Threads": 4 } }
   },
-  "Hardware": { "ForceCpuOnly": true, "VramHeadroomMb": 512, "ProbeCuda": true },
+  "Hardware": { "Device": "auto", "ForceCpuOnly": false, "VramHeadroomMb": 512, "ProbeCuda": true },
+  "Services": { "llm": { "Startup": "auto" }, "stt": { "Startup": "auto" }, "tts": { "Startup": "auto" } },
+  "Defaults": { "TtsVoice": "default", "TtsLanguage": "it", "TtsSpeed": 1.0, "SttLanguage": "auto", "ChatMaxTokens": 256, "SystemPrompt": "Sei Vocat…" },
   "Database": { "Path": "./voicebox.db" }
 }
 ```
 
-- **Forzare CPU**: `Hardware:ForceCpuOnly=true` (default). Con `false`, il server sonda CUDA via `nvcuda` e assegna automaticamente i layer GPU lasciando ≥512 MB di VRAM libera.
-- **Auth**: `Server:AuthEnabled=true` richiede `Authorization: Bearer <ApiKey>` su `/v1/*` e `X-API-Key` sulle rotte Voicebox. Disattivarla solo per uso esclusivamente locale.
+- **Modalità**: `Models:Llm:Provider` = `text` (LLM di testo) oppure `omni` (LFM3-Omni: chat + STT + TTS).
+- **Impostazioni locali**: il file `%LOCALAPPDATA%\AiLocalVoiceServer\settings.json` (override `Settings:Path` / `AILOCALSERVER_SETTINGS_PATH`) sta sopra `appsettings.json`: la dashboard scrive lì, `appsettings.json` resta la base versionata.
+- **Forzare CPU**: `Hardware:ForceCpuOnly=true`, oppure `Hardware:Device` = `cpu` / `cuda` / `auto`.
+- **Auth**: `Server:AuthEnabled=true` richiede `Authorization: Bearer <ApiKey>` su `/v1/*`. Disattivarla solo per uso esclusivamente locale.
 
 ---
 
@@ -324,69 +388,117 @@ Motore alternativo sia per il **riconoscimento** sia per la **sintesi**: un unic
 cd AiLocalVoiceServer
 dotnet build -c Release
 dotnet run -c Release
-# il server risponde su http://0.0.0.0:17493
+# il server risponde su http://0.0.0.0:17500
 ```
+
+### Launcher (UI + dashboard, senza console)
+
+```pwsh
+dotnet run --project AiLocalVoiceServer.Launcher -c Release
+```
+
+Il launcher avvia il server **nascosto** (`CreateNoWindow`, `UseShellExecute=false`): non compare
+nessuna finestra del prompt dei comandi, solo la UI con la dashboard. L'output del server non
+va perso: viene scritto in `%LOCALAPPDATA%\AiLocalVoiceServer\server.log` (max 2 MB, coda mantenuta).
 
 ## Esempi curl
 
 ```pwsh
 # health
-curl http://localhost:17493/health
+curl http://localhost:17500/health
 
 # modelli disponibili
-curl http://localhost:17493/v1/models
+curl http://localhost:17500/v1/models
 
 # chat completion (non-streaming)
-curl http://localhost:17493/v1/chat/completions `
+curl http://localhost:17500/v1/chat/completions `
   -H "Content-Type: application/json" `
   -d '{ "model": "local", "stream": false, "messages": [ { "role": "user", "content": "Ciao!" } ] }'
 
 # chat completion (streaming SSE)
-curl http://localhost:17493/v1/chat/completions `
+curl http://localhost:17500/v1/chat/completions `
   -H "Content-Type: application/json" `
   -d '{ "model": "local", "stream": true, "messages": [ { "role": "user", "content": "Raccontami una barzelletta" } ] }'
 
 # speech-to-text (file WAV/PCM 16 kHz mono)
-curl http://localhost:17493/v1/audio/transcriptions -F "file=@voce.wav"
+curl http://localhost:17500/v1/audio/transcriptions -F "file=@voce.wav" -F "language=it"
 
 # text-to-speech (ritorna audio WAV)
-curl http://localhost:17493/v1/audio/speech `
+curl http://localhost:17500/v1/audio/speech `
   -H "Content-Type: application/json" `
-  -d '{ "input": "Ciao, come stai?", "voice": "kokoro-82m" }' -o out.wav
+  -d '{ "input": "Ciao, come stai?", "language": "it", "voice": "male" }' -o out.wav
+
+# voice chat (audio → risposta audio + testo)
+curl -X POST http://localhost:17500/v1/voice/chat -F "file=@domanda.wav" -F "language=it"
+# messaggi successivi: -F "chat_id=<chatId restituito>"
 ```
 
 Voicebox:
 
 ```pwsh
-curl http://localhost:17493/profiles
-curl http://localhost:17493/generate -H "Content-Type: application/json" -d '{ "text": "Ciao", "profile": "default" }'
-curl http://localhost:17493/transcribe -F "file=@voce.wav"
+curl http://localhost:17500/profiles
+curl http://localhost:17500/generate -H "Content-Type: application/json" -d '{ "text": "Ciao", "profileId": "default" }'
+curl http://localhost:17500/transcribe -F "file=@voce.wav"
 ```
 
 ---
 
-## Sintesi vocale multilingua
+## Motori e modalità
 
-- **Inglese**: Kokoro (sherpa-onnx, CPU) — voci `0`–`10`.
-- **Italiano e altre lingue**: Windows SAPI (`System.Speech.Synthesis`). Richiede una voce installata per la lingua (Impostazioni Windows → Ora e lingua → Voce → Aggiungi voci). Se nessuna voce è installata, l'endpoint TTS risponde `503` con messaggio guida.
-- La selezione avviene tramite il campo `language` (`/v1/audio/speech`, `/generate`) o il selettore in dashboard.
+| Modalità | LLM | STT | TTS | Note |
+|---|---|---|---|---|
+| **Testo** (default) | GGUF (Qwen, …) | Parakeet / LFM3-Audio | Supertonic / Qwen / Kokoro / LFM3 | Catena classica, storico testuale affidabile |
+| **Omni** | LFM3-Omni-2B | LFM3-Omni | LFM3-Omni | Un solo `llama-server` ([§ 3f](#3f-lfm3-omni-liquidai--chat-stt-e-tts-con-un-solo-modello)) |
 
-### Roadmap TTS (voce clonata / modelli Qwen)
+### API in breve
 
-- **Qwen3-TTS** e **CosyVoice2** supportano il voice cloning da audio di riferimento e il multilinguismo (italiano incluso), ma sono attualmente distribuiti come modelli PyTorch/transformers. L'integrazione in questo server (puro C#/.NET, senza Python) richiede l'esportazione ONNX del modello, del tokenizer e del codec audio, non ancora disponibile in modo stabile. La base LLM (LLamaSharp) è già presente e pronta per ospitare un modello TTS basato su LLM una volta disponibile l'export ONNX.
+| Endpoint | Cosa fa |
+|---|---|
+| `POST /v1/chat/completions` | Chat (SSE opzionale). In modalità omni usa il template di LFM3-Omni |
+| `POST /v1/audio/transcriptions` | STT (Parakeet, LFM3-Audio o LFM3-Omni) |
+| `POST /v1/audio/translations` | Alias di trascrizione |
+| `POST /v1/audio/speech` | TTS → WAV 24 kHz mono |
+| `POST /v1/voice/chat` | Audio → audio + testo, con storico per `chat_id` |
+| `GET /v1/models` | Modelli esposti |
+
+### Gestione
+
+| Endpoint | Cosa fa |
+|---|---|
+| `GET /api/services` | Stato dei tre motori (display name, runtime, thread, avvio) |
+| `POST /api/services/{name}/start` \| `stop` \| `reload` | Avvio / arresto / ricarica |
+| `PUT /api/services/{name}/startup` | `auto` / `manual` / `disabled` |
+| `GET /api/settings` · `PUT /api/settings` | Tutte le impostazioni (motori, hardware, servizi, default) |
+| `GET /api/defaults` · `PUT /api/defaults` | Preferenze (voce, lingua, velocità, token, system prompt) |
+| `GET /api/tts/info` | Capabilities TTS (engine, rate, voci, lingue) |
+| `GET /api/tts/qwen/voices` | Voci Qwen3-TTS disponibili |
+| `POST /api/tts/qwen/download-base` | Scarica il modello base Qwen |
+| `GET /api/llm/models` · `POST /api/llm/select` | Elenco e selezione del GGUF di testo |
+| `GET /api/activity` · `GET /api/config` · `GET /api/info` | Diagnostica |
+
+### Dialogo in modalità omni
+
+- **Storico**: conservato per `chat_id` **2 minuti**. `ChatSessionStore` associa la sessione all'id ricevuto (prima veniva creato un GUID nuovo a ogni richiesta e il contesto andava perso).
+- **Finestra di contesto**: al modello vanno gli **ultimi 8 messaggi** più il system; LFM3-Omni-2B perde il filo con troppi turni.
+- **Anti-loop**: se la risposta ripete quasi identica la precedente, il turno è riprovato senza storico.
+- **Limite noto**: LFM3-Omni-2B è un 2B *non-reasoning*; in italiano può rispondere in modo debole. Per una qualità alta usare la modalità **Testo** con un LLM più grande (Qwen2.5-3B/7B, Llama 3.1 8B…).
+
+## Test
 
 ```pwsh
 dotnet test AiLocalVoiceServer.Tests -c Release
 ```
 
-La suite copre: health, elenco modelli, chat non-streaming e streaming SSE, STT WAV, TTS base64 e **round-trip TTS→WAV→STT**. I test sono condizionali: con i modelli presenti esercitano i motori reali (sherpa-onnx + LLamaSharp), senza modelli verificano la degradazione controllata (503).
+La suite copre: health, modelli, chat non-streaming e streaming SSE, STT WAV, TTS base64, **round-trip TTS→WAV→STT**, impostazioni e persistenza. I test sono condizionali: con i modelli presenti esercitano i motori reali, senza modelli verificano la degradazione controllata (503).
 
 ## Stato attuale
 
-- Target: **net10.0** (retarget da net9: `LLamaSharp 0.30` dipende da `Microsoft.Extensions.*` 10.x, incompatibile con la DI del framework 9).
-- Build Release: 0 errori.
-- ✅ STT reale: `OfflineRecognizer` (Parakeet TDT int8 via sherpa-onnx), PCM→float, greedy decoding.
-- ✅ TTS reale: `OfflineTts` + Kokoro v0.19 (CPU, espeak-ng-data per la fonetizzazione), float→PCM16→WAV.
-- ✅ LLM reale: `LLamaSharp` StatelessExecutor + `DefaultSamplingPipeline` (temperature/top-p/top-k/repeat-penalty), prompt chat Qwen.
-- ✅ Degradazione controllata: modelli mancanti → risposta 503 esplicita, gli altri endpoint restano operativi.
-- ✅ Endpoints `/v1` + Voicebox, SSE streaming, SQLite, VAD/chunking, hardware probing con fallback CPU silenzioso.
+- Target: **net10.0**; progetto web (`Microsoft.NET.Sdk.Web`).
+- Build Release: **0 errori**; test **45/45**.
+- ✅ LLM reale: `llama-server` (GGUF) con GPU offload e fallback CPU.
+- ✅ STT reale: Parakeet (sherpa-onnx), LFM3-Audio e LFM3-Omni (llama.cpp).
+- ✅ TTS reale: Supertonic, Kokoro, Qwen3-TTS (ONNX, voci clonate) e LFM3-Audio/Omni (GGUF).
+- ✅ Modalità **omni**: un solo modello per chat + STT + TTS; `/v1/voice/chat` con storico e anti-loop.
+- ✅ Impostazioni persistenti: `%LOCALAPPDATA%\AiLocalVoiceServer\settings.json` + `appsettings.json` come base.
+- ✅ Launcher WinForms/WebView2: dashboard senza console, log in `%LOCALAPPDATA%\AiLocalVoiceServer\server.log`.
+- ✅ Degradazione controllata: modello mancante → 503 esplicito, gli altri endpoint restano operativi.

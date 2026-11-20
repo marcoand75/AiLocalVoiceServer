@@ -99,14 +99,70 @@ public class MainForm : Form
             status.Text = "Server exe non trovato";
             return;
         }
+
+        // The server is a console application: with UseShellExecute and a visible window
+        // Windows shows a prompt behind the dashboard. It is started hidden instead, and
+        // its output is drained to a log file so nothing is lost (and the pipe cannot fill).
+        var logPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "AiLocalVoiceServer", "server.log");
+        Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
+
         var psi = new ProcessStartInfo(serverExe)
         {
             WorkingDirectory = Path.GetDirectoryName(serverExe)!,
-            UseShellExecute = true,
-            CreateNoWindow = false,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WindowStyle = ProcessWindowStyle.Hidden,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
         };
-        serverProcess = Process.Start(psi);
-        status.Text = "Server in avvio...";
+
+        try
+        {
+            serverProcess = Process.Start(psi);
+        }
+        catch (Exception ex)
+        {
+            status.Text = $"Server non avviato: {ex.Message}";
+            return;
+        }
+
+        if (serverProcess == null)
+        {
+            status.Text = "Server non avviato";
+            return;
+        }
+
+        serverProcess.OutputDataReceived += (_, e) => AppendLog(logPath, e.Data);
+        serverProcess.ErrorDataReceived += (_, e) => AppendLog(logPath, e.Data);
+        serverProcess.BeginOutputReadLine();
+        serverProcess.BeginErrorReadLine();
+
+        status.Text = $"Server in avvio... (log: {logPath})";
+    }
+
+    private static readonly object LogLock = new();
+
+    /// <summary>Appends one line to the server log, keeping it under 2 MB.</summary>
+    private static void AppendLog(string path, string? line)
+    {
+        if (line == null) return;
+        lock (LogLock)
+        {
+            try
+            {
+                var info = new FileInfo(path);
+                if (info.Exists && info.Length > 2 * 1024 * 1024)
+                {
+                    // Keep the tail: the beginning is the oldest part and the least useful.
+                    var tail = File.ReadLines(path).TakeLast(2000).ToList();
+                    File.WriteAllLines(path, tail);
+                }
+                File.AppendAllText(path, line + Environment.NewLine);
+            }
+            catch { /* the log must never break the launcher */ }
+        }
     }
 
     private void StopServer(ToolStripLabel status)

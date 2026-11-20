@@ -99,9 +99,9 @@ public static class OpenAiEndpoints
         .Produces<ChatCompletionResponse>();
 
         group.MapPost("/audio/transcriptions", async (HttpRequest request, IFormFile? file,
-            IAudioConverterService audio, ISpeechToTextService stt, IDefaultsService defaults, CancellationToken ct) =>
+            IAudioConverterService audio, ISpeechToTextService stt, IDefaultsService defaults, ILogger<Program> logger, CancellationToken ct) =>
         {
-            return await HandleTranscriptionAsync(request, file, audio, stt, defaults, ct);
+            return await HandleTranscriptionAsync(request, file, audio, stt, defaults, logger, ct);
         })
         .Accepts<IFormFile>("multipart/form-data")
         .DisableAntiforgery()
@@ -110,9 +110,9 @@ public static class OpenAiEndpoints
         // OpenAI-compatible alias: speech translation to English (Parakeet auto-detects
         // the source language and returns the transcribed text).
         group.MapPost("/audio/translations", async (HttpRequest request, IFormFile? file,
-            IAudioConverterService audio, ISpeechToTextService stt, IDefaultsService defaults, CancellationToken ct) =>
+            IAudioConverterService audio, ISpeechToTextService stt, IDefaultsService defaults, ILogger<Program> logger, CancellationToken ct) =>
         {
-            return await HandleTranscriptionAsync(request, file, audio, stt, defaults, ct);
+            return await HandleTranscriptionAsync(request, file, audio, stt, defaults, logger, ct);
         })
         .Accepts<IFormFile>("multipart/form-data")
         .DisableAntiforgery()
@@ -148,7 +148,7 @@ public static class OpenAiEndpoints
     }
 
     private static async Task<IResult> HandleTranscriptionAsync(HttpRequest request, IFormFile? file,
-        IAudioConverterService audio, ISpeechToTextService stt, IDefaultsService defaults, CancellationToken ct)
+        IAudioConverterService audio, ISpeechToTextService stt, IDefaultsService defaults, ILogger<Program> logger, CancellationToken ct)
     {
         if (file == null)
         {
@@ -182,6 +182,11 @@ public static class OpenAiEndpoints
         }
 
         var format = request.Form["response_format"].FirstOrDefault() ?? "json";
+
+        // The text of the recording, as the STT heard it: it is the input of the chat.
+        logger.LogInformation("Transcription: {Chars} chars in {Ms} ms | text=\"{Text}\"",
+            result.Text?.Length ?? 0, result.DurationMs.ToString("0"), result.Text ?? string.Empty);
+
         return format switch
         {
             "text" => Results.Text(result.Text),

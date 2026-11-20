@@ -42,6 +42,46 @@ public sealed class AppEngineSettings
 
     /// <summary>The Qwen3-TTS engine (used when TtsProvider is "qwen").</summary>
     public QwenTtsSettings? Qwen { get; set; }
+
+    /// <summary>The LFM3-Audio TTS engine (used when TtsProvider is "lfm3").</summary>
+    public Lfm3TtsSettings? Lfm3 { get; set; }
+
+    /// <summary>The LFM3-Audio STT engine (used when SttProvider is "lfm3").</summary>
+    public Lfm3SttSettings? SttLfm3 { get; set; }
+
+    /// <summary>The omni engine (used when Engines:Llm:Provider is "omni").</summary>
+    public OmniEngineSettings? Omni { get; set; }
+}
+
+/// <summary>The LFM3-Audio TTS engine: a single GGUF + mmproj run by llama-tts, no Python.</summary>
+public sealed class Lfm3TtsSettings : Lfm3SettingsBase
+{
+    /// <summary>female or male.</summary>
+    public string? Voice { get; set; }
+    /// <summary>A .bin speaker embedding (optional).</summary>
+    public string? SpeakerFile { get; set; }
+}
+
+/// <summary>The LFM3-Audio STT engine: llama-server with the audio projector.</summary>
+public sealed class Lfm3SttSettings : Lfm3SettingsBase
+{
+    /// <summary>Port of the local llama-server (0 or empty: 17610, or the first free port).</summary>
+    public int? Port { get; set; }
+}
+
+/// <summary>The files and the compute options shared by the two LFM3-Audio engines.</summary>
+public abstract class Lfm3SettingsBase
+{
+    /// <summary>The GGUF model (empty: models/llm/lfm3/LFM3-Audio-2B-Q8_0.gguf).</summary>
+    public string? Model { get; set; }
+    /// <summary>The multimodal projector (empty: models/llm/lfm3/mmproj-LFM3-Audio-2B-Q8_0.gguf).</summary>
+    public string? Mmproj { get; set; }
+    /// <summary>Layers offloaded to the GPU (0 = CPU only).</summary>
+    public int? NGpuLayers { get; set; }
+    /// <summary>CPU threads.</summary>
+    public int? Threads { get; set; }
+    /// <summary>Folder of the llama.cpp executable (empty: the bundled build).</summary>
+    public string? LlamaDir { get; set; }
 }
 
 /// <summary>The Qwen3-TTS engine: ONNX, no Python, Italian included.</summary>
@@ -74,4 +114,47 @@ public sealed class LlmEngineSettings
     public int? GpuLayerCount { get; set; }
     public int? Threads { get; set; }
     public string? NativeLibDir { get; set; }
+
+    /// <summary>
+    /// text (the chat only, the default) or omni: LFM3-Omni-2B serves the chat, the
+    /// recognition and the synthesis with a single model (audio in / audio out).
+    /// </summary>
+    public string? Provider { get; set; }
+}
+
+/// <summary>
+/// The omni engine: LFM3-Omni-2B run by llama-server with its audio projector. One process
+/// serves /v1/chat/completions (text), /v1/audio/transcriptions (speech to text) and
+/// /tts (text to speech), so the three services share the same model.
+/// </summary>
+public sealed class OmniEngineSettings
+{
+    /// <summary>The GGUF model (empty: models/llm/LFM3-Omni-2B-Q4_0.gguf).</summary>
+    public string? Model { get; set; }
+    /// <summary>The multimodal projector (empty: models/llm/mmproj-LFM3-Omni-2B-Q4_0.gguf).</summary>
+    public string? Mmproj { get; set; }
+    /// <summary>Context in tokens: the audio costs about 150 tokens per second of speech.</summary>
+    public int? ContextSize { get; set; }
+    /// <summary>Layers offloaded to the GPU (0 = CPU only).</summary>
+    public int? NGpuLayers { get; set; }
+    /// <summary>CPU threads.</summary>
+    public int? Threads { get; set; }
+    /// <summary>female or male. The female voice of LFM3-Omni has a Spanish accent in Italian.</summary>
+    public string? Voice { get; set; }
+    /// <summary>Language of the speech (it, en, ...); empty = the language of the request.</summary>
+    public string? Language { get; set; }
+    /// <summary>Ignore the language of the request: always speak the one above.</summary>
+    public bool? ForceLanguage { get; set; }
+    /// <summary>Ignore the voice of the request: always use the one above.</summary>
+    public bool? ForceVoice { get; set; }
+    /// <summary>Temperature of the text (0 = greedy).</summary>
+    public float? Temperature { get; set; }
+    /// <summary>Temperature of the audio frames (the model card suggests 0.4).</summary>
+    public float? AudioTemperature { get; set; }
+    /// <summary>Repetition penalty of the audio frames (the model card suggests 1.2).</summary>
+    public float? AudioRepeatPenalty { get; set; }
+    /// <summary>The character of the assistant used when the client sends no system message.</summary>
+    public string? SystemPrompt { get; set; }
+    /// <summary>Folder of llama-server.exe (empty: the bundled build).</summary>
+    public string? LlamaDir { get; set; }
 }

@@ -19,6 +19,17 @@ public interface IHardwareCapabilityService
 public interface IChatInferenceService : IAsyncDisposable
 {
     Task<bool> IsLoaded { get; }
+
+    /// <summary>
+    /// The base URL of the llama-server process (null when it is not running). The other
+    /// engines use it to share the same model: in omni mode the recognition and the
+    /// synthesis are served by the same server that answers the chat.
+    /// </summary>
+    string? BaseUrl { get; }
+
+    /// <summary>True when the loaded model is the omni one (LFM3-Omni: audio in and out).</summary>
+    bool IsOmni { get; }
+
     Task LoadAsync(CancellationToken ct = default);
     Task ReloadAsync(CancellationToken ct = default);
     Task StopAsync(CancellationToken ct = default);

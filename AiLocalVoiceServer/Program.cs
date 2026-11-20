@@ -51,6 +51,8 @@ builder.Services.AddSingleton<IVoiceboxStore, VoiceboxStore>();
 builder.Services.AddSingleton<ChatCompletionService>();
 builder.Services.AddSingleton<ISpeechToTextService, SpeechToTextService>();
 builder.Services.AddSingleton<ITextToSpeechService, TextToSpeechService>();
+// One speech-to-speech turn with the omni model (llama-server /v1/realtime).
+builder.Services.AddSingleton<OmniRealtimeService>();
 builder.Services.AddSingleton<IOperationTracker, OperationTracker>();
 builder.Services.AddSingleton<IChatSessionStore, ChatSessionStore>();
 builder.Services.AddSingleton<IAppSettingsStore, AppSettingsStore>();

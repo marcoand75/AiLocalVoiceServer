@@ -221,12 +221,40 @@ public sealed class AppSettingsStore : IAppSettingsStore
         SetString(root, "Models:Llm:GpuLayerCount", "Models", "Llm", "GpuLayerCount");
         SetString(root, "Models:Llm:Threads", "Models", "Llm", "Threads");
         SetString(root, "Models:Llm:NativeLibDir", "Models", "Llm", "NativeLibDir");
+        SetString(root, "Models:Llm:Provider", "Models", "Llm", "Provider");
+        SetString(root, "Models:Omni:Model", "Models", "Omni", "Model");
+        SetString(root, "Models:Omni:Mmproj", "Models", "Omni", "Mmproj");
+        SetString(root, "Models:Omni:ContextSize", "Models", "Omni", "ContextSize");
+        SetString(root, "Models:Omni:NGpuLayers", "Models", "Omni", "NGpuLayers");
+        SetString(root, "Models:Omni:Threads", "Models", "Omni", "Threads");
+        SetString(root, "Models:Omni:Voice", "Models", "Omni", "Voice");
+        SetString(root, "Models:Omni:Language", "Models", "Omni", "Language");
+        SetString(root, "Models:Omni:ForceLanguage", "Models", "Omni", "ForceLanguage");
+        SetString(root, "Models:Omni:ForceVoice", "Models", "Omni", "ForceVoice");
+        SetString(root, "Models:Omni:Temperature", "Models", "Omni", "Temperature");
+        SetString(root, "Models:Omni:AudioTemperature", "Models", "Omni", "AudioTemperature");
+        SetString(root, "Models:Omni:AudioRepeatPenalty", "Models", "Omni", "AudioRepeatPenalty");
+        SetString(root, "Models:Omni:SystemPrompt", "Models", "Omni", "SystemPrompt");
+        SetString(root, "Models:Omni:LlamaDir", "Models", "Omni", "LlamaDir");
         SetString(root, "Models:Stt:Provider", "Models", "Stt", "Provider");
         SetString(root, "Models:Stt:Parakeet:Provider", "Models", "Stt", "Parakeet", "Provider");
         SetString(root, "Models:Stt:Parakeet:NumThreads", "Models", "Stt", "Parakeet", "NumThreads");
+        SetString(root, "Models:Stt:Lfm3:Model", "Models", "Stt", "Lfm3", "Model");
+        SetString(root, "Models:Stt:Lfm3:Mmproj", "Models", "Stt", "Lfm3", "Mmproj");
+        SetString(root, "Models:Stt:Lfm3:Port", "Models", "Stt", "Lfm3", "Port");
+        SetString(root, "Models:Stt:Lfm3:NGpuLayers", "Models", "Stt", "Lfm3", "NGpuLayers");
+        SetString(root, "Models:Stt:Lfm3:Threads", "Models", "Stt", "Lfm3", "Threads");
+        SetString(root, "Models:Stt:Lfm3:LlamaDir", "Models", "Stt", "Lfm3", "LlamaDir");
         SetString(root, "Models:Tts:Provider", "Models", "Tts", "Provider");
         SetString(root, "Models:Tts:Supertonic:NumThreads", "Models", "Tts", "Supertonic", "NumThreads");
         SetString(root, "Models:Tts:Kokoro:NumThreads", "Models", "Tts", "Kokoro", "NumThreads");
+        SetString(root, "Models:Tts:Lfm3:Model", "Models", "Tts", "Lfm3", "Model");
+        SetString(root, "Models:Tts:Lfm3:Mmproj", "Models", "Tts", "Lfm3", "Mmproj");
+        SetString(root, "Models:Tts:Lfm3:Voice", "Models", "Tts", "Lfm3", "Voice");
+        SetString(root, "Models:Tts:Lfm3:SpeakerFile", "Models", "Tts", "Lfm3", "SpeakerFile");
+        SetString(root, "Models:Tts:Lfm3:NGpuLayers", "Models", "Tts", "Lfm3", "NGpuLayers");
+        SetString(root, "Models:Tts:Lfm3:Threads", "Models", "Tts", "Lfm3", "Threads");
+        SetString(root, "Models:Tts:Lfm3:LlamaDir", "Models", "Tts", "Lfm3", "LlamaDir");
         SetString(root, "Models:Tts:Qwen:Mode", "Models", "Tts", "Qwen", "Mode");
         SetString(root, "Models:Tts:Qwen:Variant", "Models", "Tts", "Qwen", "Variant");
         SetString(root, "Models:Tts:Qwen:Device", "Models", "Tts", "Qwen", "Device");
@@ -284,6 +312,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
                     GpuLayerCount = ReadInt(_config["Models:Llm:GpuLayerCount"], 99),
                     Threads = ReadInt(_config["Models:Llm:Threads"], 4),
                     NativeLibDir = _config["Models:Llm:NativeLibDir"] ?? "llamacpp",
+                    Provider = _config["Models:Llm:Provider"] ?? "text",
                 },
                 SttProvider = _config["Models:Stt:Provider"] ?? _config["Models:Stt:Parakeet:Provider"] ?? "cpu",
                 SttThreads = ReadInt(_config["Models:Stt:Parakeet:NumThreads"], 2),
@@ -300,6 +329,42 @@ public sealed class AppSettingsStore : IAppSettingsStore
                     VoiceBoxDir = _config["Models:Tts:Qwen:VoiceBoxDir"] ?? string.Empty,
                 },
                 TtsThreads = ReadInt(_config["Models:Tts:Supertonic:NumThreads"] ?? _config["Models:Tts:Kokoro:NumThreads"], 6),
+                Lfm3 = new Lfm3TtsSettings
+                {
+                    Voice = _config["Models:Tts:Lfm3:Voice"] ?? "female",
+                    Model = _config["Models:Tts:Lfm3:Model"] ?? string.Empty,
+                    Mmproj = _config["Models:Tts:Lfm3:Mmproj"] ?? string.Empty,
+                    SpeakerFile = _config["Models:Tts:Lfm3:SpeakerFile"] ?? string.Empty,
+                    NGpuLayers = ReadInt(_config["Models:Tts:Lfm3:NGpuLayers"], 99),
+                    Threads = ReadInt(_config["Models:Tts:Lfm3:Threads"], 4),
+                    LlamaDir = _config["Models:Tts:Lfm3:LlamaDir"] ?? string.Empty,
+                },
+                SttLfm3 = new Lfm3SttSettings
+                {
+                    Model = _config["Models:Stt:Lfm3:Model"] ?? string.Empty,
+                    Mmproj = _config["Models:Stt:Lfm3:Mmproj"] ?? string.Empty,
+                    Port = ReadInt(_config["Models:Stt:Lfm3:Port"], 17610),
+                    NGpuLayers = ReadInt(_config["Models:Stt:Lfm3:NGpuLayers"] ?? _config["Models:Stt:Lfm3:GpuLayers"], 0),
+                    Threads = ReadInt(_config["Models:Stt:Lfm3:Threads"], 4),
+                    LlamaDir = _config["Models:Stt:Lfm3:LlamaDir"] ?? string.Empty,
+                },
+                Omni = new OmniEngineSettings
+                {
+                    Model = _config["Models:Omni:Model"] ?? "llm/LFM3-Omni-2B-Q4_0.gguf",
+                    Mmproj = _config["Models:Omni:Mmproj"] ?? "llm/mmproj-LFM3-Omni-2B-Q4_0.gguf",
+                    ContextSize = ReadInt(_config["Models:Omni:ContextSize"], 16384),
+                    NGpuLayers = ReadInt(_config["Models:Omni:NGpuLayers"], 99),
+                    Threads = ReadInt(_config["Models:Omni:Threads"], 4),
+                    Voice = _config["Models:Omni:Voice"] ?? "female",
+                    Language = _config["Models:Omni:Language"] ?? "it",
+                    ForceLanguage = ReadBool(_config["Models:Omni:ForceLanguage"], false),
+                    ForceVoice = ReadBool(_config["Models:Omni:ForceVoice"], true),
+                    Temperature = ReadFloat(_config["Models:Omni:Temperature"], 0f),
+                    AudioTemperature = ReadFloat(_config["Models:Omni:AudioTemperature"], 0.4f),
+                    AudioRepeatPenalty = ReadFloat(_config["Models:Omni:AudioRepeatPenalty"], 1.2f),
+                    SystemPrompt = _config["Models:Omni:SystemPrompt"] ?? string.Empty,
+                    LlamaDir = _config["Models:Omni:LlamaDir"] ?? string.Empty,
+                },
             }
         };
     }
@@ -328,12 +393,41 @@ public sealed class AppSettingsStore : IAppSettingsStore
         llm["GpuLayerCount"] = llmSettings.GpuLayerCount ?? 99;
         llm["Threads"] = llmSettings.Threads ?? 4;
         llm["NativeLibDir"] = llmSettings.NativeLibDir ?? "llamacpp";
+        llm["Provider"] = llmSettings.Provider ?? "text";
+
+        var omniSettings = engines.Omni ?? new OmniEngineSettings();
+        var omni = GetOrAddObject(models, "Omni");
+        omni["Model"] = omniSettings.Model ?? "llm/LFM3-Omni-2B-Q4_0.gguf";
+        omni["Mmproj"] = omniSettings.Mmproj ?? "llm/mmproj-LFM3-Omni-2B-Q4_0.gguf";
+        omni["ContextSize"] = omniSettings.ContextSize ?? 16384;
+        omni["NGpuLayers"] = omniSettings.NGpuLayers ?? 99;
+        omni["Threads"] = omniSettings.Threads ?? 4;
+        omni["Voice"] = omniSettings.Voice ?? "female";
+        omni["Language"] = omniSettings.Language ?? "it";
+        omni["ForceLanguage"] = omniSettings.ForceLanguage ?? false;
+        omni["ForceVoice"] = omniSettings.ForceVoice ?? true;
+        omni["Temperature"] = omniSettings.Temperature ?? 0f;
+        omni["AudioTemperature"] = omniSettings.AudioTemperature ?? 0.4f;
+        omni["AudioRepeatPenalty"] = omniSettings.AudioRepeatPenalty ?? 1.2f;
+        omni["SystemPrompt"] = omniSettings.SystemPrompt ?? string.Empty;
+        omni["LlamaDir"] = omniSettings.LlamaDir ?? string.Empty;
 
         var stt = GetOrAddObject(models, "Stt");
-        stt["Provider"] = engines.SttProvider ?? "cpu";
+        var sttProvider = engines.SttProvider ?? "cpu";
+        stt["Provider"] = sttProvider;
         var parakeet = GetOrAddObject(stt, "Parakeet");
-        parakeet["Provider"] = engines.SttProvider ?? "cpu";
+        // Parakeet only understands cpu/cuda: lfm3 is a different engine (Models:Stt:Provider).
+        parakeet["Provider"] = sttProvider is "cuda" ? "cuda" : "cpu";
         parakeet["NumThreads"] = engines.SttThreads ?? 2;
+
+        var sttLfm3Settings = engines.SttLfm3 ?? new Lfm3SttSettings();
+        var sttLfm3 = GetOrAddObject(stt, "Lfm3");
+        sttLfm3["Model"] = sttLfm3Settings.Model ?? string.Empty;
+        sttLfm3["Mmproj"] = sttLfm3Settings.Mmproj ?? string.Empty;
+        sttLfm3["Port"] = sttLfm3Settings.Port ?? 17610;
+        sttLfm3["NGpuLayers"] = sttLfm3Settings.NGpuLayers ?? 0;
+        sttLfm3["Threads"] = sttLfm3Settings.Threads ?? 4;
+        sttLfm3["LlamaDir"] = sttLfm3Settings.LlamaDir ?? string.Empty;
 
         var tts = GetOrAddObject(models, "Tts");
         tts["Provider"] = engines.TtsProvider ?? "cpu";
@@ -352,6 +446,16 @@ public sealed class AppSettingsStore : IAppSettingsStore
         supertonic["NumThreads"] = engines.TtsThreads ?? 6;
         var kokoro = GetOrAddObject(tts, "Kokoro");
         kokoro["NumThreads"] = engines.TtsThreads ?? 6;
+
+        var lfm3Settings = engines.Lfm3 ?? new Lfm3TtsSettings();
+        var lfm3 = GetOrAddObject(tts, "Lfm3");
+        lfm3["Model"] = lfm3Settings.Model ?? string.Empty;
+        lfm3["Mmproj"] = lfm3Settings.Mmproj ?? string.Empty;
+        lfm3["Voice"] = lfm3Settings.Voice ?? "female";
+        lfm3["SpeakerFile"] = lfm3Settings.SpeakerFile ?? string.Empty;
+        lfm3["NGpuLayers"] = lfm3Settings.NGpuLayers ?? 99;
+        lfm3["Threads"] = lfm3Settings.Threads ?? 4;
+        lfm3["LlamaDir"] = lfm3Settings.LlamaDir ?? string.Empty;
 
         var hardware = GetOrAddObject(root, "Hardware");
         hardware["Device"] = hardwareSettings.Device ?? "auto";
@@ -457,6 +561,26 @@ public sealed class AppSettingsStore : IAppSettingsStore
                     ReferencesDir = Pick(requestEngines?.Qwen?.ReferencesDir, currentEngines.Qwen?.ReferencesDir) ?? string.Empty,
                     VoiceBoxDir = Pick(requestEngines?.Qwen?.VoiceBoxDir, currentEngines.Qwen?.VoiceBoxDir) ?? string.Empty,
                 },
+                Lfm3 = new Lfm3TtsSettings
+                {
+                    Voice = Pick(requestEngines?.Lfm3?.Voice, currentEngines.Lfm3?.Voice),
+                    Model = Pick(requestEngines?.Lfm3?.Model, currentEngines.Lfm3?.Model) ?? string.Empty,
+                    Mmproj = Pick(requestEngines?.Lfm3?.Mmproj, currentEngines.Lfm3?.Mmproj) ?? string.Empty,
+                    SpeakerFile = Pick(requestEngines?.Lfm3?.SpeakerFile, currentEngines.Lfm3?.SpeakerFile) ??
+                        string.Empty,
+                    NGpuLayers = requestEngines?.Lfm3?.NGpuLayers ?? currentEngines.Lfm3?.NGpuLayers,
+                    Threads = requestEngines?.Lfm3?.Threads ?? currentEngines.Lfm3?.Threads,
+                    LlamaDir = Pick(requestEngines?.Lfm3?.LlamaDir, currentEngines.Lfm3?.LlamaDir) ?? string.Empty,
+                },
+                SttLfm3 = new Lfm3SttSettings
+                {
+                    Model = Pick(requestEngines?.SttLfm3?.Model, currentEngines.SttLfm3?.Model) ?? string.Empty,
+                    Mmproj = Pick(requestEngines?.SttLfm3?.Mmproj, currentEngines.SttLfm3?.Mmproj) ?? string.Empty,
+                    Port = requestEngines?.SttLfm3?.Port ?? currentEngines.SttLfm3?.Port,
+                    NGpuLayers = requestEngines?.SttLfm3?.NGpuLayers ?? currentEngines.SttLfm3?.NGpuLayers,
+                    Threads = requestEngines?.SttLfm3?.Threads ?? currentEngines.SttLfm3?.Threads,
+                    LlamaDir = Pick(requestEngines?.SttLfm3?.LlamaDir, currentEngines.SttLfm3?.LlamaDir) ?? string.Empty,
+                },
                 Llm = new LlmEngineSettings
                 {
                     FileName = Pick(requestLlm?.FileName, currentLlm.FileName),
@@ -465,6 +589,24 @@ public sealed class AppSettingsStore : IAppSettingsStore
                     GpuLayerCount = requestLlm?.GpuLayerCount ?? currentLlm.GpuLayerCount,
                     Threads = requestLlm?.Threads ?? currentLlm.Threads,
                     NativeLibDir = Pick(requestLlm?.NativeLibDir, currentLlm.NativeLibDir),
+                    Provider = Pick(requestLlm?.Provider, currentLlm.Provider),
+                },
+                Omni = new OmniEngineSettings
+                {
+                    Model = Pick(requestEngines?.Omni?.Model, currentEngines.Omni?.Model) ?? string.Empty,
+                    Mmproj = Pick(requestEngines?.Omni?.Mmproj, currentEngines.Omni?.Mmproj) ?? string.Empty,
+                    ContextSize = requestEngines?.Omni?.ContextSize ?? currentEngines.Omni?.ContextSize,
+                    NGpuLayers = requestEngines?.Omni?.NGpuLayers ?? currentEngines.Omni?.NGpuLayers,
+                    Threads = requestEngines?.Omni?.Threads ?? currentEngines.Omni?.Threads,
+                    Voice = Pick(requestEngines?.Omni?.Voice, currentEngines.Omni?.Voice),
+                    Language = Pick(requestEngines?.Omni?.Language, currentEngines.Omni?.Language),
+                    ForceLanguage = requestEngines?.Omni?.ForceLanguage ?? currentEngines.Omni?.ForceLanguage,
+                    ForceVoice = requestEngines?.Omni?.ForceVoice ?? currentEngines.Omni?.ForceVoice,
+                    Temperature = requestEngines?.Omni?.Temperature ?? currentEngines.Omni?.Temperature,
+                    AudioTemperature = requestEngines?.Omni?.AudioTemperature ?? currentEngines.Omni?.AudioTemperature,
+                    AudioRepeatPenalty = requestEngines?.Omni?.AudioRepeatPenalty ?? currentEngines.Omni?.AudioRepeatPenalty,
+                    SystemPrompt = Pick(requestEngines?.Omni?.SystemPrompt, currentEngines.Omni?.SystemPrompt) ?? string.Empty,
+                    LlamaDir = Pick(requestEngines?.Omni?.LlamaDir, currentEngines.Omni?.LlamaDir) ?? string.Empty,
                 },
             },
         };
@@ -527,6 +669,11 @@ public sealed class AppSettingsStore : IAppSettingsStore
         if (basePath.Length == 0) throw new ArgumentException("The models folder cannot be empty.");
 
         var llm = engines.Llm ?? new LlmEngineSettings();
+
+        // LFM3-Audio: the two engines share the model files, so the paths are trimmed once.
+        var lfm3 = engines.Lfm3 ?? new Lfm3TtsSettings();
+        var lfm3Voice = string.Equals(lfm3.Voice, "male", StringComparison.OrdinalIgnoreCase) ? "male" : "female";
+        var sttLfm3 = engines.SttLfm3 ?? new Lfm3SttSettings();
         return new AppSettingsSnapshot
         {
             Defaults = NormalizeDefaults(source.Defaults ?? new ServerDefaults()),
@@ -561,6 +708,25 @@ public sealed class AppSettingsStore : IAppSettingsStore
                     VoiceBoxDir = (engines.Qwen?.VoiceBoxDir ?? string.Empty).Trim(),
                 },
                 TtsThreads = Math.Clamp(engines.TtsThreads ?? 6, 1, 512),
+                Lfm3 = new Lfm3TtsSettings
+                {
+                    Voice = lfm3Voice,
+                    Model = (lfm3.Model ?? string.Empty).Trim(),
+                    Mmproj = (lfm3.Mmproj ?? string.Empty).Trim(),
+                    SpeakerFile = (lfm3.SpeakerFile ?? string.Empty).Trim(),
+                    NGpuLayers = Math.Clamp(lfm3.NGpuLayers ?? 99, 0, 999),
+                    Threads = Math.Clamp(lfm3.Threads ?? 4, 1, 512),
+                    LlamaDir = (lfm3.LlamaDir ?? string.Empty).Trim(),
+                },
+                SttLfm3 = new Lfm3SttSettings
+                {
+                    Model = (sttLfm3.Model ?? string.Empty).Trim(),
+                    Mmproj = (sttLfm3.Mmproj ?? string.Empty).Trim(),
+                    Port = Math.Clamp(sttLfm3.Port ?? 17610, 1, 65535),
+                    NGpuLayers = Math.Clamp(sttLfm3.NGpuLayers ?? 0, 0, 999),
+                    Threads = Math.Clamp(sttLfm3.Threads ?? 4, 1, 512),
+                    LlamaDir = (sttLfm3.LlamaDir ?? string.Empty).Trim(),
+                },
                 Llm = new LlmEngineSettings
                 {
                     FileName = NormalizeLlmFileName(llm.FileName),
@@ -569,7 +735,29 @@ public sealed class AppSettingsStore : IAppSettingsStore
                     GpuLayerCount = Math.Clamp(llm.GpuLayerCount ?? 99, 0, 999),
                     Threads = Math.Clamp(llm.Threads ?? 4, 1, 512),
                     NativeLibDir = string.IsNullOrWhiteSpace(llm.NativeLibDir) ? "llamacpp" : llm.NativeLibDir.Trim(),
-                }
+                    Provider = string.Equals(llm.Provider, "omni", StringComparison.OrdinalIgnoreCase) ? "omni" : "text",
+                },
+                Omni = new OmniEngineSettings
+                {
+                    Model = string.IsNullOrWhiteSpace(engines.Omni?.Model)
+                        ? "llm/LFM3-Omni-2B-Q4_0.gguf"
+                        : engines.Omni!.Model!.Trim(),
+                    Mmproj = string.IsNullOrWhiteSpace(engines.Omni?.Mmproj)
+                        ? "llm/mmproj-LFM3-Omni-2B-Q4_0.gguf"
+                        : engines.Omni!.Mmproj!.Trim(),
+                    ContextSize = Math.Clamp(engines.Omni?.ContextSize ?? 16384, 2048, 262144),
+                    NGpuLayers = Math.Clamp(engines.Omni?.NGpuLayers ?? 99, 0, 999),
+                    Threads = Math.Clamp(engines.Omni?.Threads ?? 4, 1, 512),
+                    Voice = string.Equals(engines.Omni?.Voice, "male", StringComparison.OrdinalIgnoreCase) ? "male" : "female",
+                    Language = (engines.Omni?.Language ?? "it").Trim().ToLowerInvariant(),
+                    ForceLanguage = engines.Omni?.ForceLanguage ?? false,
+                    ForceVoice = engines.Omni?.ForceVoice ?? true,
+                    Temperature = Math.Clamp(engines.Omni?.Temperature ?? 0f, 0f, 2f),
+                    AudioTemperature = Math.Clamp(engines.Omni?.AudioTemperature ?? 0.4f, 0f, 2f),
+                    AudioRepeatPenalty = Math.Clamp(engines.Omni?.AudioRepeatPenalty ?? 1.2f, 1f, 2f),
+                    SystemPrompt = (engines.Omni?.SystemPrompt ?? string.Empty).Trim(),
+                    LlamaDir = (engines.Omni?.LlamaDir ?? string.Empty).Trim(),
+                },
             }
         };
     }
@@ -614,4 +802,10 @@ public sealed class AppSettingsStore : IAppSettingsStore
 
     private static float ReadFloat(string? value, float fallback) =>
         float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) ? parsed : fallback;
+
+    private static bool ReadBool(string? value, bool fallback) =>
+        bool.TryParse(value, out var parsed) ? parsed
+            : string.Equals(value, "1", StringComparison.Ordinal) ? true
+            : string.Equals(value, "0", StringComparison.Ordinal) ? false
+            : fallback;
 }

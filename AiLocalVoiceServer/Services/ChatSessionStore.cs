@@ -26,11 +26,23 @@ public class ChatSessionStore : IChatSessionStore
     public ChatSession GetOrCreate(string? id)
     {
         Cleanup();
-        if (!string.IsNullOrEmpty(id) && _sessions.TryGetValue(id, out var existing) && !existing.IsExpired(Ttl))
+
+        if (!string.IsNullOrEmpty(id))
         {
-            existing.LastActivity = DateTime.UtcNow;
-            return existing;
+            if (_sessions.TryGetValue(id, out var existing) && !existing.IsExpired(Ttl))
+            {
+                existing.LastActivity = DateTime.UtcNow;
+                return existing;
+            }
+
+            // The first time this id is seen: the session keeps it, so the next request
+            // with the same chat_id finds it and the conversation goes on. (Creating a
+            // session with a fresh GUID here lost the history on every single turn.)
+            var known = new ChatSession { Id = id };
+            _sessions[id] = known;
+            return known;
         }
+
         var session = new ChatSession();
         _sessions[session.Id] = session;
         return session;
