@@ -236,6 +236,10 @@ public sealed class AppSettingsStore : IAppSettingsStore
         SetString(root, "Models:Omni:AudioRepeatPenalty", "Models", "Omni", "AudioRepeatPenalty");
         SetString(root, "Models:Omni:SystemPrompt", "Models", "Omni", "SystemPrompt");
         SetString(root, "Models:Omni:LlamaDir", "Models", "Omni", "LlamaDir");
+        SetString(root, "Models:Omni:TtsMaxChars", "Models", "Omni", "TtsMaxChars");
+        SetString(root, "Models:Omni:TtsGapMs", "Models", "Omni", "TtsGapMs");
+        SetString(root, "Models:Tts:Lfm3:MaxChars", "Models", "Tts", "Lfm3", "MaxChars");
+        SetString(root, "Models:Tts:Lfm3:GapMs", "Models", "Tts", "Lfm3", "GapMs");
         SetString(root, "Models:Stt:Provider", "Models", "Stt", "Provider");
         SetString(root, "Models:Stt:Parakeet:Provider", "Models", "Stt", "Parakeet", "Provider");
         SetString(root, "Models:Stt:Parakeet:NumThreads", "Models", "Stt", "Parakeet", "NumThreads");
@@ -364,8 +368,10 @@ public sealed class AppSettingsStore : IAppSettingsStore
                     AudioRepeatPenalty = ReadFloat(_config["Models:Omni:AudioRepeatPenalty"], 1.2f),
                     SystemPrompt = _config["Models:Omni:SystemPrompt"] ?? string.Empty,
                     LlamaDir = _config["Models:Omni:LlamaDir"] ?? string.Empty,
+                    TtsMaxChars = ReadInt(_config["Models:Omni:TtsMaxChars"], 200),
+                    TtsGapMs = ReadInt(_config["Models:Omni:TtsGapMs"], 120),
                 },
-            }
+            },
         };
     }
 
@@ -411,6 +417,8 @@ public sealed class AppSettingsStore : IAppSettingsStore
         omni["AudioRepeatPenalty"] = omniSettings.AudioRepeatPenalty ?? 1.2f;
         omni["SystemPrompt"] = omniSettings.SystemPrompt ?? string.Empty;
         omni["LlamaDir"] = omniSettings.LlamaDir ?? string.Empty;
+        omni["TtsMaxChars"] = omniSettings.TtsMaxChars ?? 200;
+        omni["TtsGapMs"] = omniSettings.TtsGapMs ?? 120;
 
         var stt = GetOrAddObject(models, "Stt");
         var sttProvider = engines.SttProvider ?? "cpu";
@@ -456,6 +464,8 @@ public sealed class AppSettingsStore : IAppSettingsStore
         lfm3["NGpuLayers"] = lfm3Settings.NGpuLayers ?? 99;
         lfm3["Threads"] = lfm3Settings.Threads ?? 4;
         lfm3["LlamaDir"] = lfm3Settings.LlamaDir ?? string.Empty;
+        lfm3["MaxChars"] = lfm3Settings.MaxChars ?? 200;
+        lfm3["GapMs"] = lfm3Settings.GapMs ?? 120;
 
         var hardware = GetOrAddObject(root, "Hardware");
         hardware["Device"] = hardwareSettings.Device ?? "auto";
@@ -571,6 +581,8 @@ public sealed class AppSettingsStore : IAppSettingsStore
                     NGpuLayers = requestEngines?.Lfm3?.NGpuLayers ?? currentEngines.Lfm3?.NGpuLayers,
                     Threads = requestEngines?.Lfm3?.Threads ?? currentEngines.Lfm3?.Threads,
                     LlamaDir = Pick(requestEngines?.Lfm3?.LlamaDir, currentEngines.Lfm3?.LlamaDir) ?? string.Empty,
+                    MaxChars = requestEngines?.Lfm3?.MaxChars ?? currentEngines.Lfm3?.MaxChars,
+                    GapMs = requestEngines?.Lfm3?.GapMs ?? currentEngines.Lfm3?.GapMs,
                 },
                 SttLfm3 = new Lfm3SttSettings
                 {
@@ -717,6 +729,8 @@ public sealed class AppSettingsStore : IAppSettingsStore
                     NGpuLayers = Math.Clamp(lfm3.NGpuLayers ?? 99, 0, 999),
                     Threads = Math.Clamp(lfm3.Threads ?? 4, 1, 512),
                     LlamaDir = (lfm3.LlamaDir ?? string.Empty).Trim(),
+                    MaxChars = Math.Clamp(lfm3.MaxChars ?? 200, 40, 2000),
+                    GapMs = Math.Clamp(lfm3.GapMs ?? 120, 0, 2000),
                 },
                 SttLfm3 = new Lfm3SttSettings
                 {
@@ -757,8 +771,10 @@ public sealed class AppSettingsStore : IAppSettingsStore
                     AudioRepeatPenalty = Math.Clamp(engines.Omni?.AudioRepeatPenalty ?? 1.2f, 1f, 2f),
                     SystemPrompt = (engines.Omni?.SystemPrompt ?? string.Empty).Trim(),
                     LlamaDir = (engines.Omni?.LlamaDir ?? string.Empty).Trim(),
+                    TtsMaxChars = Math.Clamp(engines.Omni?.TtsMaxChars ?? 200, 40, 2000),
+                    TtsGapMs = Math.Clamp(engines.Omni?.TtsGapMs ?? 120, 0, 2000),
                 },
-            }
+            },
         };
     }
 

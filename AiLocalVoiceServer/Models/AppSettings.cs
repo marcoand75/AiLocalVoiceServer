@@ -53,6 +53,7 @@ public sealed class AppEngineSettings
     public OmniEngineSettings? Omni { get; set; }
 }
 
+
 /// <summary>The LFM3-Audio TTS engine: a single GGUF + mmproj run by llama-tts, no Python.</summary>
 public sealed class Lfm3TtsSettings : Lfm3SettingsBase
 {
@@ -60,6 +61,10 @@ public sealed class Lfm3TtsSettings : Lfm3SettingsBase
     public string? Voice { get; set; }
     /// <summary>A .bin speaker embedding (optional).</summary>
     public string? SpeakerFile { get; set; }
+    /// <summary>Max characters per llama-tts call: a long text is spoken in chunks.</summary>
+    public int? MaxChars { get; set; }
+    /// <summary>Silence (ms) inserted between two chunks.</summary>
+    public int? GapMs { get; set; }
 }
 
 /// <summary>The LFM3-Audio STT engine: llama-server with the audio projector.</summary>
@@ -147,6 +152,10 @@ public sealed class OmniEngineSettings
     public bool? ForceLanguage { get; set; }
     /// <summary>Ignore the voice of the request: always use the one above.</summary>
     public bool? ForceVoice { get; set; }
+    /// <summary>Max characters per TTS call: a long text is spoken in chunks (LFM3 drifts).</summary>
+    public int? TtsMaxChars { get; set; }
+    /// <summary>Silence (ms) inserted between two TTS chunks.</summary>
+    public int? TtsGapMs { get; set; }
     /// <summary>Temperature of the text (0 = greedy).</summary>
     public float? Temperature { get; set; }
     /// <summary>Temperature of the audio frames (the model card suggests 0.4).</summary>

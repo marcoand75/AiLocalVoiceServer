@@ -595,6 +595,25 @@ public class TextToSpeechService : ITextToSpeechService
             throw new ModelNotLoadedException("The omni engine is not running: start it with POST /api/services/llm/start.");
 
         var omni = _config.GetSection("Models:Omni");
+        // A long text makes LFM3 drift (it starts in one language and ends in another):
+        // it is spoken one chunk at a time and the pieces are joined.
+        var maxChars = ReadInt(omni["TtsMaxChars"], 200);
+        var gapMs = ReadInt(omni["TtsGapMs"], 120);
+        var chunks = SplitForSpeech(text, maxChars);
+        if (chunks.Count <= 1)
+            return await SynthesizeOmniChunk(baseUrl, omni, text, voice, language, speed, ct);
+
+        _logger.LogInformation("Omni speech: {Chunks} chunks (max {MaxChars} chars)", chunks.Count, maxChars);
+        var wavs = new List<byte[]>(chunks.Count);
+        foreach (var chunk in chunks)
+            wavs.Add(await SynthesizeOmniChunk(baseUrl, omni, chunk, voice, language, speed, ct));
+        return ConcatenateWav(wavs, gapMs);
+    }
+
+    /// <summary>One /tts call: a single chunk of text.</summary>
+    private async Task<byte[]> SynthesizeOmniChunk(string baseUrl, IConfigurationSection omni, string text,
+        string? voice, string? language, float speed, CancellationToken ct)
+    {
         var forceLang = ReadFlag(omni["ForceLanguage"]);
         var forceVoice = ReadFlag(omni["ForceVoice"]);
         var omniLang = (omni["Language"] ?? string.Empty).Trim().ToLowerInvariant();
@@ -659,6 +678,23 @@ public class TextToSpeechService : ITextToSpeechService
     /// <summary>Synthesizes with llama-tts (LFM3-Audio) and returns the WAV bytes.</summary>
     private async Task<byte[]> SynthesizeLfm3(string text, string? voice, string? language, CancellationToken ct)
     {
+        // Same drift as the omni engine on long texts: one call per chunk, then join.
+        var maxChars = ReadInt(_config["Models:Tts:Lfm3:MaxChars"], 200);
+        var gapMs = ReadInt(_config["Models:Tts:Lfm3:GapMs"], 120);
+        var chunks = SplitForSpeech(text, maxChars);
+        if (chunks.Count <= 1)
+            return await SynthesizeLfm3Chunk(text, voice, language, ct);
+
+        _logger.LogInformation("LFM3 TTS: {Chunks} chunks (max {MaxChars} chars)", chunks.Count, maxChars);
+        var wavs = new List<byte[]>(chunks.Count);
+        foreach (var chunk in chunks)
+            wavs.Add(await SynthesizeLfm3Chunk(chunk, voice, language, ct));
+        return ConcatenateWav(wavs, gapMs);
+    }
+
+    /// <summary>One llama-tts call: a single chunk of text.</summary>
+    private async Task<byte[]> SynthesizeLfm3Chunk(string text, string? voice, string? language, CancellationToken ct)
+    {
         var output = Path.Combine(Path.GetTempPath(), $"ailocal-lfm3-{Guid.NewGuid():N}.wav");
         var psi = new ProcessStartInfo(_lfm3TtsExe!)
         {
@@ -713,6 +749,137 @@ public class TextToSpeechService : ITextToSpeechService
     /// <summary>Reads a boolean written as true/false (or 1) in the configuration.</summary>
     private static bool ReadFlag(string? value) =>
         bool.TryParse(value, out var parsed) ? parsed : string.Equals(value, "1", StringComparison.Ordinal);
+
+    private static int ReadInt(string? value, int fallback) =>
+        int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) ? parsed : fallback;
+
+    /// <summary>
+    /// Splits a text into chunks of at most <paramref name="maxChars"/>, at sentence boundaries
+    /// (".", "!", "?", newline), then at commas and finally at spaces. LFM3 drifts on long
+    /// texts (it starts in one language and ends in another): a fresh call per chunk keeps it.
+    /// </summary>
+    private static List<string> SplitForSpeech(string text, int maxChars)
+    {
+        var result = new List<string>();
+        if (string.IsNullOrWhiteSpace(text)) return result;
+        text = text.Trim();
+        if (maxChars <= 0 || text.Length <= maxChars)
+        {
+            AddChunk(result, text);
+            return result;
+        }
+
+        var start = 0;
+        while (start < text.Length)
+        {
+            if (text.Length - start <= maxChars)
+            {
+                AddChunk(result, text[start..]);
+                break;
+            }
+
+            var window = text.Substring(start, maxChars);
+            var cut = window.LastIndexOfAny(new[] { '.', '!', '?', '\n', ';', ':' });
+            if (cut < maxChars / 3) cut = window.LastIndexOf(',');
+            if (cut < maxChars / 3) cut = window.LastIndexOfAny(new[] { ' ', '\t' });
+            if (cut <= 0) cut = maxChars - 1;   // one very long word: hard cut
+
+            AddChunk(result, text.Substring(start, cut + 1));
+            start += cut + 1;
+            while (start < text.Length && char.IsWhiteSpace(text[start])) start++;
+        }
+        return result;
+    }
+
+    private static void AddChunk(List<string> list, string chunk)
+    {
+        var trimmed = chunk.Trim();
+        if (trimmed.Length > 0) list.Add(trimmed);
+    }
+
+    /// <summary>
+    /// Joins WAV chunks of the same format (PCM 16 bit mono) with a short silence between
+    /// them. The data subchunk of every input is copied into a new WAV.
+    /// </summary>
+    private static byte[] ConcatenateWav(IReadOnlyList<byte[]> wavs, int gapMs)
+    {
+        if (wavs.Count == 0) return Array.Empty<byte>();
+        if (wavs.Count == 1) return wavs[0];
+
+        // A chunk that came back empty would corrupt the join: it is dropped.
+        var valid = wavs.Where(w => w.Length > 44).ToList();
+        if (valid.Count == 0) return wavs[0];
+        if (valid.Count == 1) return valid[0];
+        wavs = valid;
+
+        var sampleRate = ReadWavSampleRate(wavs[0]);
+        var parts = new List<byte[]>(wavs.Count * 2);
+        var gap = gapMs > 0 ? new byte[(int)(sampleRate * gapMs / 1000) * 2] : Array.Empty<byte>();
+
+        for (var i = 0; i < wavs.Count; i++)
+        {
+            parts.Add(ExtractWavData(wavs[i]));
+            if (i < wavs.Count - 1 && gap.Length > 0) parts.Add(gap);
+        }
+
+        var dataLength = parts.Sum(p => p.Length);
+        var buffer = new byte[44 + dataLength];
+        WriteWavHeader(buffer, sampleRate, dataLength);
+        var offset = 44;
+        foreach (var part in parts)
+        {
+            part.CopyTo(buffer, offset);
+            offset += part.Length;
+        }
+        return buffer;
+    }
+
+    /// <summary>The PCM payload of a WAV (walks the subchunks, so extra headers are fine).</summary>
+    private static byte[] ExtractWavData(byte[] wav)
+    {
+        if (wav.Length < 44) return Array.Empty<byte>();
+        var pos = 12;
+        while (pos + 8 <= wav.Length)
+        {
+            var id = Encoding.ASCII.GetString(wav, pos, 4);
+            var size = BitConverter.ToInt32(wav, pos + 4);
+            if (id == "data")
+            {
+                var length = Math.Max(0, Math.Min(size, wav.Length - (pos + 8)));
+                var data = new byte[length];
+                Array.Copy(wav, pos + 8, data, 0, length);
+                return data;
+            }
+            pos += 8 + size + (size % 2);   // chunks are word-aligned
+        }
+
+        // Not a standard WAV: assume a 44-byte header.
+        var fallback = new byte[Math.Max(0, wav.Length - 44)];
+        Array.Copy(wav, 44, fallback, 0, fallback.Length);
+        return fallback;
+    }
+
+    /// <summary>A 44-byte PCM WAV header for the given payload (mono, 16 bit).</summary>
+    private static void WriteWavHeader(byte[] buffer, int sampleRate, int dataLength)
+    {
+        const short channels = 1;
+        const short bits = 16;
+        var byteRate = sampleRate * channels * (bits / 8);
+
+        Encoding.ASCII.GetBytes("RIFF").CopyTo(buffer, 0);
+        BitConverter.GetBytes(36 + dataLength).CopyTo(buffer, 4);
+        Encoding.ASCII.GetBytes("WAVE").CopyTo(buffer, 8);
+        Encoding.ASCII.GetBytes("fmt ").CopyTo(buffer, 12);
+        BitConverter.GetBytes(16).CopyTo(buffer, 16);
+        BitConverter.GetBytes((short)1).CopyTo(buffer, 20);              // PCM
+        BitConverter.GetBytes(channels).CopyTo(buffer, 22);
+        BitConverter.GetBytes(sampleRate).CopyTo(buffer, 24);
+        BitConverter.GetBytes(byteRate).CopyTo(buffer, 28);
+        BitConverter.GetBytes((short)(channels * (bits / 8))).CopyTo(buffer, 32);
+        BitConverter.GetBytes(bits).CopyTo(buffer, 34);
+        Encoding.ASCII.GetBytes("data").CopyTo(buffer, 36);
+        BitConverter.GetBytes(dataLength).CopyTo(buffer, 40);
+    }
 
     /// <summary>Sample rate of a PCM WAV (bytes 24-27 of the header); 22050 if it is not a WAV.</summary>
     private static int ReadWavSampleRate(byte[] wav)
