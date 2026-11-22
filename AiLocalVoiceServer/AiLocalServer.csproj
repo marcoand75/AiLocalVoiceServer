@@ -30,6 +30,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="wwwroot\index.html" LogicalName="dashboard.html" />
+    <!-- One JSON file per language: the dashboard fetches /i18n/<lang>.json. -->
+    <EmbeddedResource Include="wwwroot\i18n\*.json" LogicalName="i18n-%(Filename).json" />
   </ItemGroup>
 
 </Project>

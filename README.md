@@ -304,6 +304,8 @@ Motore alternativo sia per il **riconoscimento** sia per la **sintesi**: un unic
 
 **Prestazioni misurate** (RTX 4060 Laptop, modello 1.7B Q8): TTS ~7,5 s per 5,8 s di audio (0,76× reale); STT ~7,5 s per un turno.
 
+**Testi lunghi**: come per Omni, il testo viene diviso in blocchi di `Models:Tts:Lfm3:MaxChars` (200) separati da `Models:Tts:Lfm3:GapMs` (120 ms) — la voce resta coerente anche su risposte lunghe.
+
 **Nota**: richiede llama.cpp b11960+ (la build `llamacpp` è quella usata; `native/llama-b12547` resta come fallback).
 
 ---
@@ -352,6 +354,15 @@ Motore alternativo sia per il **riconoscimento** sia per la **sintesi**: un unic
 | `Models:Omni:Voice` | `male` (consigliato per l'italiano) o `female` |
 | `Models:Omni:ForceVoice` | ignora la voce richiesta dal client (default `true`) |
 
+**Testi lunghi (continuità).** LFM3 cambia lingua o voce a metà di un testo lungo. Il server non manda tutto in un colpo: divide il testo in **blocchi** (a fine frase, poi virgola, poi spazio), sintetizza ogni blocco con una chiamata `/tts` e **unisce i WAV** con una breve pausa.
+
+| Chiave | Default | Effetto |
+|---|---|---|
+| `Models:Omni:TtsMaxChars` | `200` | caratteri per blocco (40–2000) |
+| `Models:Omni:TtsGapMs` | `120` | silenzio tra un blocco e l'altro (ms) |
+
+Le stesse chiavi esistono per LFM3-Audio: `Models:Tts:Lfm3:MaxChars` e `Models:Tts:Lfm3:GapMs`. Un valore più basso (180–200) tiene la voce più stabile; uno più alto riduce le pause ma fa ricomparire la deriva.
+
 **Prestazioni**: l'audio in tempo reale richiede ~150 token/s; con la GPU (RTX 4060) il modello 2B Q4_0 regge circa 0,4–0,8× reale (da misurare), solo CPU molto più lento.
 
 ---
@@ -364,7 +375,7 @@ Motore alternativo sia per il **riconoscimento** sia per la **sintesi**: un unic
   "Models": {
     "BasePath": "../models",
     "Llm":   { "FileName": "llm/qwen2.5-0.5b-instruct-q4_k_m.gguf", "ContextSize": 4096, "Threads": 4, "NativeLibDir": "llamacpp", "Provider": "text" },
-    "Omni":  { "Model": "llm/LFM3-Omni-2B-Q4_0.gguf", "Mmproj": "llm/mmproj-LFM3-Omni-2B-Q4_0.gguf", "ContextSize": 16384, "NGpuLayers": 99, "Threads": 4, "Voice": "female", "Language": "it", "ForceLanguage": false, "ForceVoice": true, "Temperature": 0 },
+    "Omni":  { "Model": "llm/LFM3-Omni-2B-Q4_0.gguf", "Mmproj": "llm/mmproj-LFM3-Omni-2B-Q4_0.gguf", "ContextSize": 16384, "NGpuLayers": 99, "Threads": 4, "Voice": "female", "Language": "it", "ForceLanguage": false, "ForceVoice": true, "Temperature": 0, "TtsMaxChars": 200, "TtsGapMs": 120 },
     "Stt":   { "Provider": "cuda", "Parakeet": { "NumThreads": 2, "Language": "it" }, "Lfm3": { "Model": "", "Mmproj": "", "Port": 17610, "NGpuLayers": 0, "Threads": 4 } },
     "Tts":   { "Provider": "cuda", "Supertonic": { "NumThreads": 6 }, "Kokoro": { "NumThreads": 2 }, "Qwen": { "Mode": "presets", "Variant": "0.6b", "Device": "cuda" }, "Lfm3": { "Voice": "female", "NGpuLayers": 99, "Threads": 4 } }
   },
@@ -482,6 +493,27 @@ curl http://localhost:17500/transcribe -F "file=@voce.wav"
 - **Finestra di contesto**: al modello vanno gli **ultimi 8 messaggi** più il system; LFM3-Omni-2B perde il filo con troppi turni.
 - **Anti-loop**: se la risposta ripete quasi identica la precedente, il turno è riprovato senza storico.
 - **Limite noto**: LFM3-Omni-2B è un 2B *non-reasoning*; in italiano può rispondere in modo debole. Per una qualità alta usare la modalità **Testo** con un LLM più grande (Qwen2.5-3B/7B, Llama 3.1 8B…).
+
+## Interfaccia multilingua
+
+La dashboard e il launcher sono tradotti con **file JSON separati per lingua**, con chiavi indipendenti dal testo.
+
+| File | Lingua |
+|---|---|
+| `AiLocalVoiceServer/wwwroot/i18n/it.json` | Italiano (lingua sorgente) |
+| `AiLocalVoiceServer/wwwroot/i18n/en.json` | Inglese |
+
+- **Formato**: JSON piatto `chiave → testo`. Le chiavi sono semantiche (`settings.save`, `engines.title`, `tabs.overview`…), mai il testo italiano. Un eventuale `{nome}` è sostituito a runtime.
+- **Selettore**: in alto a destra (`IT` / `EN`). La scelta è salvata in `localStorage` (per browser) **e** in `Ui:Language` del file locale di impostazioni, così vale anche per il launcher.
+- **Fallback**: se manca una chiave viene mostrata la chiave stessa (traduzione incompleta visibile); se manca una lingua si ripiega sull'italiano. `document.documentElement.lang` segue la lingua scelta.
+- **Launcher**: incorpora gli stessi JSON (`EmbeddedResource`) e legge `Ui:Language` da `%LOCALAPPDATA%\AiLocalVoiceServer\settings.json`.
+
+**Aggiungere una lingua** (es. spagnolo):
+
+1. Copia `it.json` in `es.json` e traduci i valori (non le chiavi).
+2. Aggiungi `<option value="es">ES</option>` a `#langSelect` in `index.html`.
+3. Aggiungi `"es"` alla normalizzazione di `UiSettings` in `AppSettingsStore.Normalize`.
+4. Riavvia: i file sono già inclusi come embedded resource (`wwwroot\i18n\*.json`).
 
 ## Test
 

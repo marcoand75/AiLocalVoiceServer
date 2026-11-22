@@ -249,6 +249,18 @@ using (var s = asm.GetManifestResourceStream("dashboard.html"))
 
 app.MapGet("/", () => Results.Content(dashboardHtml, "text/html"));
 
+// One JSON file per language, embedded (wwwroot/i18n/*.json). The fallback below would
+// otherwise answer the dashboard HTML for any unknown path.
+app.MapGet("/i18n/{lang}.json", (string lang) =>
+{
+    var code = string.Equals(lang, "en", StringComparison.OrdinalIgnoreCase) ? "en" : "it";
+    var asm = typeof(Program).Assembly;
+    using var stream = asm.GetManifestResourceStream($"i18n-{code}.json");
+    if (stream == null) return Results.NotFound();
+    using var reader = new StreamReader(stream);
+    return Results.Content(reader.ReadToEnd(), "application/json; charset=utf-8");
+});
+
 app.MapFallback(async (HttpContext ctx) =>
 {
     if (ctx.Request.Path.StartsWithSegments("/api") || ctx.Request.Path.StartsWithSegments("/v1"))

@@ -240,6 +240,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
         SetString(root, "Models:Omni:TtsGapMs", "Models", "Omni", "TtsGapMs");
         SetString(root, "Models:Tts:Lfm3:MaxChars", "Models", "Tts", "Lfm3", "MaxChars");
         SetString(root, "Models:Tts:Lfm3:GapMs", "Models", "Tts", "Lfm3", "GapMs");
+        SetString(root, "Ui:Language", "Ui", "Language");
         SetString(root, "Models:Stt:Provider", "Models", "Stt", "Provider");
         SetString(root, "Models:Stt:Parakeet:Provider", "Models", "Stt", "Parakeet", "Provider");
         SetString(root, "Models:Stt:Parakeet:NumThreads", "Models", "Stt", "Parakeet", "NumThreads");
@@ -372,6 +373,10 @@ public sealed class AppSettingsStore : IAppSettingsStore
                     TtsGapMs = ReadInt(_config["Models:Omni:TtsGapMs"], 120),
                 },
             },
+            Ui = new UiSettings
+            {
+                Language = _config["Ui:Language"] ?? "it",
+            },
         };
     }
 
@@ -467,6 +472,9 @@ public sealed class AppSettingsStore : IAppSettingsStore
         lfm3["MaxChars"] = lfm3Settings.MaxChars ?? 200;
         lfm3["GapMs"] = lfm3Settings.GapMs ?? 120;
 
+        var ui = GetOrAddObject(root, "Ui");
+        ui["Language"] = settings.Ui?.Language ?? "it";
+
         var hardware = GetOrAddObject(root, "Hardware");
         hardware["Device"] = hardwareSettings.Device ?? "auto";
         hardware["CudaDeviceId"] = hardwareSettings.CudaDeviceId ?? 0;
@@ -536,6 +544,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
         var requestServices = request.Services;
         var requestEngines = request.Engines;
         var requestLlm = requestEngines?.Llm;
+        var requestUi = request.Ui;
 
         return new AppSettingsSnapshot
         {
@@ -620,6 +629,10 @@ public sealed class AppSettingsStore : IAppSettingsStore
                     SystemPrompt = Pick(requestEngines?.Omni?.SystemPrompt, currentEngines.Omni?.SystemPrompt) ?? string.Empty,
                     LlamaDir = Pick(requestEngines?.Omni?.LlamaDir, currentEngines.Omni?.LlamaDir) ?? string.Empty,
                 },
+            },
+            Ui = new UiSettings
+            {
+                Language = Pick(requestUi?.Language, current.Ui?.Language),
             },
         };
     }
@@ -774,6 +787,10 @@ public sealed class AppSettingsStore : IAppSettingsStore
                     TtsMaxChars = Math.Clamp(engines.Omni?.TtsMaxChars ?? 200, 40, 2000),
                     TtsGapMs = Math.Clamp(engines.Omni?.TtsGapMs ?? 120, 0, 2000),
                 },
+            },
+            Ui = new UiSettings
+            {
+                Language = string.Equals(source.Ui?.Language, "en", StringComparison.OrdinalIgnoreCase) ? "en" : "it",
             },
         };
     }

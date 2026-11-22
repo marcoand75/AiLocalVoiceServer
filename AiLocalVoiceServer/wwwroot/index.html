@@ -198,6 +198,13 @@
 
   .titlebar-actions { display: flex; gap: 7px; align-items: center; }
 
+  .lang-select {
+    height: 30px; padding: 0 6px; border-radius: var(--radius-sm);
+    border: 1px solid var(--stroke); background: var(--surface-2); color: var(--text);
+    font: inherit; font-size: 11.5px; cursor: pointer;
+  }
+  .lang-select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
   .btn {
     display: inline-flex; align-items: center; gap: 7px;
     padding: 8px 14px;
@@ -634,27 +641,31 @@
   <header class="titlebar">
     <div class="brand">
       <span class="brand-mark" data-icon="robot" aria-hidden="true"></span>
-      <span class="brand-name">AiLocalVoiceServer<em>Centro di controllo locale</em></span>
+      <span class="brand-name">AiLocalVoiceServer<em data-i18n="app.subtitle">Centro di controllo locale</em></span>
     </div>
 
     <div class="titlebar-spacer"></div>
 
-    <div class="server-state" title="Stato del server">
+    <div class="server-state" data-i18n-title="server.title" title="Stato del server">
       <span class="dot" id="serverDot"></span>
-      <span id="serverState">Connessione…</span>
+      <span id="serverState" data-i18n="server.connecting">Connessione…</span>
     </div>
 
     <div class="titlebar-actions">
-      <button class="icon-btn" id="consoleToggle" title="Mostra/nascondi console (Ctrl+\)" aria-label="Mostra o nascondi la console" aria-expanded="true">
+      <select id="langSelect" class="lang-select" data-i18n-aria="action.language" aria-label="Lingua" title="Lingua">
+        <option value="it">IT</option>
+        <option value="en">EN</option>
+      </select>
+      <button class="icon-btn" id="consoleToggle" data-i18n-title="action.console" title="Mostra/nascondi console (Ctrl+\)" aria-label="Mostra o nascondi la console" aria-expanded="true">
         <span class="ico" data-icon="terminal" aria-hidden="true"></span>
       </button>
-      <button class="icon-btn" id="themeBtn" title="Cambia tema" aria-label="Cambia tema"></button>
-      <button class="btn quiet" id="refreshBtn"><span class="ico ico-sm" data-icon="refresh"></span>Aggiorna</button>
+      <button class="icon-btn" id="themeBtn" data-i18n-title="action.theme" data-i18n-aria="action.theme" title="Cambia tema" aria-label="Cambia tema"></button>
+      <button class="btn quiet" id="refreshBtn"><span class="ico ico-sm" data-icon="refresh"></span><span data-i18n="action.refresh">Aggiorna</span></button>
     </div>
   </header>
 
   <!-- ============================= tab bar ============================= -->
-  <nav class="tabbar" id="tabbar" role="tablist" aria-label="Sezioni"></nav>
+  <nav class="tabbar" id="tabbar" role="tablist" data-i18n-aria="nav.sections" aria-label="Sezioni"></nav>
 
   <!-- ============================= content ============================= -->
   <main class="content" id="content">
@@ -664,25 +675,25 @@
       <section class="view active" id="view-overview" role="tabpanel">
         <div class="view-head">
           <div>
-            <h1>Panoramica</h1>
-            <p>Stato del server, dei motori e dell'accelerazione hardware.</p>
+            <h1 data-i18n="overview.title">Panoramica</h1>
+            <p data-i18n="overview.subtitle">Stato del server, dei motori e dell'accelerazione hardware.</p>
           </div>
-          <button class="btn ghost" id="overviewConsoleBtn"><span class="ico ico-sm" data-icon="terminal"></span>Apri console</button>
+          <button class="btn ghost" id="overviewConsoleBtn"><span class="ico ico-sm" data-icon="terminal"></span><span data-i18n="overview.openConsole">Apri console</span></button>
         </div>
 
         <div class="stat-grid" id="overviewStats"></div>
         <div class="split" style="margin-top:16px;">
           <div class="card">
             <div class="card-head">
-              <h2><span class="ico" data-icon="layers"></span>Servizi</h2>
-              <button class="btn ghost sm" data-goto="engines">Gestisci</button>
+              <h2><span class="ico" data-icon="layers"></span><span data-i18n="overview.services">Servizi</span></h2>
+              <button class="btn ghost sm" data-goto="engines" data-i18n="action.manage">Gestisci</button>
             </div>
             <div class="svc-list" id="overviewServices"></div>
           </div>
           <div class="card">
             <div class="card-head">
-              <h2><span class="ico" data-icon="gpu"></span>Accelerazione</h2>
-              <button class="btn ghost sm" data-goto="acceleration">Dettagli</button>
+              <h2><span class="ico" data-icon="gpu"></span><span data-i18n="overview.acceleration">Accelerazione</span></h2>
+              <button class="btn ghost sm" data-goto="acceleration" data-i18n="action.details">Dettagli</button>
             </div>
             <div class="kv" id="overviewHardware"></div>
           </div>
@@ -693,24 +704,24 @@
       <section class="view" id="view-engines" role="tabpanel">
         <div class="view-head">
           <div>
-            <h1>Motori</h1>
-            <p>LLM, riconoscimento vocale e sintesi: stato, avvio e avvio automatico.</p>
+            <h1 data-i18n="engines.title">Motori</h1>
+            <p data-i18n="engines.subtitle">LLM, riconoscimento vocale e sintesi: stato, avvio e avvio automatico.</p>
           </div>
-          <button class="btn ghost" data-goto="settings"><span class="ico ico-sm" data-icon="gear"></span>Impostazioni</button>
+          <button class="btn ghost" data-goto="settings"><span class="ico ico-sm" data-icon="gear"></span><span data-i18n="engines.settings">Impostazioni</span></button>
         </div>
 
         <div class="grid-3" id="engineCards"></div>
 
         <div class="card">
           <div class="card-head">
-            <h2><span class="ico" data-icon="folder"></span>Modelli LLM disponibili</h2>
+            <h2><span class="ico" data-icon="folder"></span><span data-i18n="engines.llmModels">Modelli LLM disponibili</span></h2>
             <span class="muted" id="modelsPath"></span>
           </div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;">
             <select id="llmModelSelect" style="flex:1 1 340px;"></select>
-            <button class="btn" id="llmModelApply">Applica il modello</button>
+            <button class="btn" id="llmModelApply" data-i18n="engines.applyModel">Applica il modello</button>
           </div>
-          <p class="hint" style="margin-top:10px;">Il modello viene salvato nel file locale delle impostazioni e il motore viene ricaricato subito.</p>
+          <p class="hint" style="margin-top:10px;" data-i18n="engines.modelHint">Il modello viene salvato nel file locale delle impostazioni e il motore viene ricaricato subito.</p>
         </div>
       </section>
 
@@ -718,41 +729,41 @@
       <section class="view" id="view-acceleration" role="tabpanel">
         <div class="view-head">
           <div>
-            <h1>Accelerazione</h1>
-            <p>Dispositivo di calcolo, rilevamento CUDA e riserva di VRAM.</p>
+            <h1 data-i18n="accel.title">Accelerazione</h1>
+            <p data-i18n="accel.subtitle">Dispositivo di calcolo, rilevamento CUDA e riserva di VRAM.</p>
           </div>
         </div>
 
         <div class="split">
           <div class="card">
-            <h2><span class="ico" data-icon="gpu" style="color:var(--accent)"></span>Dispositivo</h2>
-            <div class="segmented" id="deviceSegmented" role="group" aria-label="Dispositivo">
-              <button data-device="auto">Auto</button>
+            <h2><span class="ico" data-icon="gpu" style="color:var(--accent)"></span><span data-i18n="accel.device">Dispositivo</span></h2>
+            <div class="segmented" id="deviceSegmented" role="group" data-i18n-aria="accel.device" aria-label="Dispositivo">
+              <button data-device="auto" data-i18n="accel.auto">Auto</button>
               <button data-device="cuda">CUDA</button>
-              <button data-device="cpu">Solo CPU</button>
+              <button data-device="cpu" data-i18n="accel.cpuOnly">Solo CPU</button>
             </div>
             <div class="row-2">
               <div class="field">
-                <label for="accelCudaId">Indice del dispositivo CUDA</label>
+                <label for="accelCudaId" data-i18n="accel.cudaIndex">Indice del dispositivo CUDA</label>
                 <input type="number" id="accelCudaId" min="0" max="15" step="1" />
               </div>
               <div class="field">
-                <label for="accelHeadroom">Riserva VRAM (MB)</label>
+                <label for="accelHeadroom" data-i18n="accel.vram">Riserva VRAM (MB)</label>
                 <input type="number" id="accelHeadroom" min="0" max="32768" step="64" />
               </div>
             </div>
             <label class="switch">
               <input type="checkbox" id="accelProbe" />
               <span class="track" aria-hidden="true"></span>
-              <span>Rileva la GPU CUDA all'avvio</span>
+              <span data-i18n="accel.probe">Rileva la GPU CUDA all'avvio</span>
             </label>
             <div class="actions">
-              <button class="btn" id="accelSave">Salva e ricarica</button>
+              <button class="btn" id="accelSave" data-i18n="accel.save">Salva e ricarica</button>
               <span class="hint" id="accelMsg"></span>
             </div>
           </div>
           <div class="card">
-            <h2><span class="ico" data-icon="activity" style="color:var(--accent)"></span>Hardware rilevato</h2>
+            <h2><span class="ico" data-icon="activity" style="color:var(--accent)"></span><span data-i18n="accel.hardware">Hardware rilevato</span></h2>
             <div class="kv" id="accelTelemetry"></div>
           </div>
         </div>
@@ -762,15 +773,15 @@
       <section class="view" id="view-settings" role="tabpanel">
         <div class="view-head">
           <div>
-            <h1>Impostazioni</h1>
-            <p>Un pannello per motore: compaiono solo le opzioni del motore selezionato.</p>
+            <h1 data-i18n="settings.title">Impostazioni</h1>
+            <p data-i18n="settings.subtitle">Un pannello per motore: compaiono solo le opzioni del motore selezionato.</p>
           </div>
         </div>
 
         <div class="card path-card">
           <span class="ico" data-icon="folder" aria-hidden="true"></span>
           <div>
-            <strong>File locale delle impostazioni</strong>
+            <strong data-i18n="settings.localFile">File locale delle impostazioni</strong>
             <code id="settingsPath">…</code>
           </div>
         </div>
@@ -778,11 +789,11 @@
         <!-- ======================= MOTORE LLM ======================= -->
         <div class="card">
           <div class="card-head">
-            <h2><span class="ico" data-icon="cpu"></span>Motore LLM</h2>
+            <h2><span class="ico" data-icon="cpu"></span><span data-i18n="settings.card.llm">Motore LLM</span></h2>
             <span class="hint">llama.cpp · modello GGUF</span>
           </div>
           <div class="field">
-            <label for="sLlmProvider">Modalità</label>
+            <label for="sLlmProvider" data-i18n="settings.sLlmProvider">Modalità</label>
             <select id="sLlmProvider">
               <option value="text">Testo (chat GGUF)</option>
               <option value="omni">Omni · audio↔audio (LFM3-Omni)</option>
@@ -792,27 +803,27 @@
 
           <div class="engine-pane" data-llm-pane="text">
             <div class="field">
-              <label for="sLlmModel">Modello</label>
+              <label for="sLlmModel" data-i18n="settings.sLlmModel">Modello</label>
               <select id="sLlmModel"></select>
               <span class="hint">Cercato in <code>Models:BasePath</code>. Il motore viene ricaricato al salvataggio.</span>
             </div>
             <div class="row-2">
               <div class="field">
-                <label for="sContext">Contesto (token)</label>
+                <label for="sContext" data-i18n="settings.sContext">Contesto (token)</label>
                 <input type="number" id="sContext" min="512" max="131072" step="512" />
               </div>
               <div class="field">
-                <label for="sBatch">Batch</label>
+                <label for="sBatch" data-i18n="settings.sBatch">Batch</label>
                 <input type="number" id="sBatch" min="1" max="8192" step="1" />
               </div>
             </div>
             <div class="row-2">
               <div class="field">
-                <label for="sGpuLayers">Livelli su GPU</label>
+                <label for="sGpuLayers" data-i18n="settings.sGpuLayers">Livelli su GPU</label>
                 <input type="number" id="sGpuLayers" min="0" max="999" step="1" />
               </div>
               <div class="field">
-                <label for="sLlmThreads">Thread CPU</label>
+                <label for="sLlmThreads" data-i18n="settings.sLlmThreads">Thread CPU</label>
                 <input type="number" id="sLlmThreads" min="1" max="512" step="1" />
               </div>
             </div>
@@ -822,34 +833,34 @@
             <p class="hint">LFM3-Omni-2B (GGUF + proiettore audio): un solo llama-server per <code>/v1/chat/completions</code>, <code>/v1/audio/transcriptions</code> e <code>/tts</code>.</p>
             <div class="row-2">
               <div class="field">
-                <label for="sOmniModel">Modello GGUF</label>
+                <label for="sOmniModel" data-i18n="settings.sOmniModel">Modello GGUF</label>
                 <input type="text" id="sOmniModel" spellcheck="false" placeholder="llm/LFM3-Omni-2B-Q4_0.gguf" />
                 <span class="hint">Relativo a <code>Models:BasePath</code> oppure assoluto.</span>
               </div>
               <div class="field">
-                <label for="sOmniMmproj">File multimodale (mmproj)</label>
+                <label for="sOmniMmproj" data-i18n="settings.sOmniMmproj">File multimodale (mmproj)</label>
                 <input type="text" id="sOmniMmproj" spellcheck="false" placeholder="llm/mmproj-LFM3-Omni-2B-Q4_0.gguf" />
               </div>
             </div>
             <div class="row-2">
               <div class="field">
-                <label for="sOmniContext">Contesto (token)</label>
+                <label for="sOmniContext" data-i18n="settings.sOmniContext">Contesto (token)</label>
                 <input type="number" id="sOmniContext" min="2048" max="262144" step="1024" />
                 <span class="hint">L'audio costa ~150 token per secondo di parlato.</span>
               </div>
               <div class="field">
-                <label for="sOmniThreads">Thread CPU</label>
+                <label for="sOmniThreads" data-i18n="settings.sOmniThreads">Thread CPU</label>
                 <input type="number" id="sOmniThreads" min="1" max="512" step="1" />
               </div>
             </div>
             <div class="row-2">
               <div class="field">
-                <label for="sOmniNGpu">Livelli su GPU</label>
+                <label for="sOmniNGpu" data-i18n="settings.sOmniNGpu">Livelli su GPU</label>
                 <input type="number" id="sOmniNGpu" min="0" max="999" step="1" />
                 <span class="hint">0 = solo CPU. L'audio in tempo reale richiede la GPU.</span>
               </div>
               <div class="field">
-                <label for="sOmniVoice">Voce</label>
+                <label for="sOmniVoice" data-i18n="settings.sOmniVoice">Voce</label>
                 <select id="sOmniVoice">
                   <option value="female">Female</option>
                   <option value="male">Male</option>
@@ -858,7 +869,7 @@
             </div>
             <div class="row-2">
               <div class="field">
-                <label for="sOmniLanguage">Lingua della sintesi</label>
+                <label for="sOmniLanguage" data-i18n="settings.sOmniLanguage">Lingua della sintesi</label>
                 <select id="sOmniLanguage">
                   <option value="it">Italiano</option>
                   <option value="en">Inglese</option>
@@ -883,33 +894,44 @@
               </div>
             </div>
             <p class="hint">La voce <strong>female</strong> di LFM3-Omni pronuncia l'italiano con accento spagnolo: per l'italiano scegli <strong>male</strong> e attiva «Forza la voce», così il client non può cambiarla.</p>
+            <div class="row-2">
+              <div class="field">
+                <label for="sOmniTtsMaxChars" data-i18n="settings.sOmniTtsMaxChars">Caratteri per sintesi</label>
+                <input type="number" id="sOmniTtsMaxChars" min="40" max="2000" step="10" />
+                <span class="hint">I testi lunghi vengono divisi in frasi e poi uniti: LFM3 non cambia lingua a metà risposta.</span>
+              </div>
+              <div class="field">
+                <label for="sOmniTtsGapMs" data-i18n="settings.sOmniTtsGapMs">Pausa tra i blocchi (ms)</label>
+                <input type="number" id="sOmniTtsGapMs" min="0" max="2000" step="10" />
+              </div>
+            </div>
             <div class="field">
-              <label for="sOmniTemperature">Temperatura testo</label>
+              <label for="sOmniTemperature" data-i18n="settings.sOmniTemperature">Temperatura testo</label>
               <input type="number" id="sOmniTemperature" min="0" max="2" step="0.05" />
               <span class="hint">0 = deterministica. I parametri audio (0.4 / 1.2) sono quelli del modello.</span>
             </div>
             <div class="field">
-              <label for="sOmniSystemPrompt">Istruzioni di sistema (solo Omni)</label>
+              <label for="sOmniSystemPrompt" data-i18n="settings.sOmniSystemPrompt">Istruzioni di sistema (solo Omni)</label>
               <textarea id="sOmniSystemPrompt" rows="3" placeholder="Vuoto = usa le istruzioni globali di sistema."></textarea>
             </div>
             <div class="field">
-              <label for="sOmniLlamaDir">Cartella di llama-server.exe</label>
+              <label for="sOmniLlamaDir" data-i18n="settings.sOmniLlamaDir">Cartella di llama-server.exe</label>
               <input type="text" id="sOmniLlamaDir" spellcheck="false" placeholder="llamacpp" />
             </div>
           </div>
 
           <div class="row-2">
             <div class="field">
-              <label for="sBasePath">Cartella dei modelli</label>
+              <label for="sBasePath" data-i18n="settings.sBasePath">Cartella dei modelli</label>
               <input type="text" id="sBasePath" spellcheck="false" />
             </div>
             <div class="field">
-              <label for="sNativeLib">Cartella libreria nativa</label>
+              <label for="sNativeLib" data-i18n="settings.sNativeLib">Cartella libreria nativa</label>
               <input type="text" id="sNativeLib" spellcheck="false" />
             </div>
           </div>
           <div class="field">
-            <label for="sLlmStartup">Avvio del servizio</label>
+            <label for="sLlmStartup" data-i18n="settings.sLlmStartup">Avvio del servizio</label>
             <select id="sLlmStartup">
               <option value="auto">Auto (carica all'avvio)</option>
               <option value="manual">Manuale</option>
@@ -921,7 +943,7 @@
         <!-- ======================= MOTORE TTS ======================= -->
         <div class="card">
           <div class="card-head">
-            <h2><span class="ico" data-icon="speaker"></span>Motore TTS</h2>
+            <h2><span class="ico" data-icon="speaker"></span><span data-i18n="settings.card.tts">Motore TTS</span></h2>
             <span class="hint">Sintesi vocale · <code>/v1/audio/speech</code>, <code>/v1/voice/chat</code></span>
           </div>
 
@@ -947,20 +969,20 @@
               <em class="badge ok" data-engine-badge>in uso</em>
             </button>
           </div>
-          <p class="hint" style="margin-top:10px;">Scegli il motore: compaiono solo le sue opzioni. La scelta si applica con <strong>Salva le impostazioni</strong> e il servizio viene ricaricato.</p>
+          <p class="hint" style="margin-top:10px;" data-i18n="settings.chooseEngine">Scegli il motore: compaiono solo le sue opzioni. La scelta si applica con <strong>Salva le impostazioni</strong> e il servizio viene ricaricato.</p>
 
           <!-- ---- TTS: Supertonic ---- -->
           <div class="engine-pane" data-tts-pane="supertonic">
             <div class="row-2">
               <div class="field">
-                <label for="sTtsDevice">Esecuzione</label>
+                <label for="sTtsDevice" data-i18n="settings.sTtsDevice">Esecuzione</label>
                 <select id="sTtsDevice">
                   <option value="cuda">CUDA (GPU)</option>
                   <option value="cpu">CPU</option>
                 </select>
               </div>
               <div class="field">
-                <label for="sTtsThreads">Thread</label>
+                <label for="sTtsThreads" data-i18n="settings.sTtsThreads">Thread</label>
                 <input type="number" id="sTtsThreads" min="1" max="512" step="1" />
               </div>
             </div>
@@ -971,7 +993,7 @@
           <div class="engine-pane" data-tts-pane="qwen" hidden>
             <div class="row-2">
               <div class="field">
-                <label for="sQwenMode">Modalità</label>
+                <label for="sQwenMode" data-i18n="settings.sQwenMode">Modalità</label>
                 <select id="sQwenMode">
                   <option value="presets">Voci preimpostate (9 voci)</option>
                   <option value="clone">Voce clonata (da audio di riferimento)</option>
@@ -979,7 +1001,7 @@
                 </select>
               </div>
               <div class="field">
-                <label for="sQwenVariant">Modello</label>
+                <label for="sQwenVariant" data-i18n="settings.sQwenVariant">Modello</label>
                 <select id="sQwenVariant">
                   <option value="0.6b">0.6B · fp16 (~5,5 GB)</option>
                   <option value="0.6b_int4">0.6B · INT4 (~1,9 GB)</option>
@@ -989,24 +1011,24 @@
             </div>
             <div class="row-2">
               <div class="field">
-                <label for="sQwenDevice">Esecuzione</label>
+                <label for="sQwenDevice" data-i18n="settings.sQwenDevice">Esecuzione</label>
                 <select id="sQwenDevice">
                   <option value="cuda">CUDA (GPU)</option>
                   <option value="cpu">CPU</option>
                 </select>
               </div>
               <div class="field">
-                <label for="sQwenSpeaker">Voce predefinita</label>
+                <label for="sQwenSpeaker" data-i18n="settings.sQwenSpeaker">Voce predefinita</label>
                 <select id="sQwenSpeaker"></select>
               </div>
             </div>
             <div class="field">
-              <label for="sQwenModelDir">Cartella del modello ONNX (percorso assoluto)</label>
+              <label for="sQwenModelDir" data-i18n="settings.sQwenModelDir">Cartella del modello ONNX (percorso assoluto)</label>
               <input type="text" id="sQwenModelDir" spellcheck="false" placeholder="C:/Users/.../ElBruno/QwenTTS/models" />
               <span class="hint">Il modello di VoiceBox è in PyTorch: non è caricabile da questo motore ONNX. Qui va la cartella con i file <code>.onnx</code> (predefinita <code>%LOCALAPPDATA%\ElBruno\QwenTTS\models</code>).</span>
             </div>
             <div class="field">
-              <label for="sQwenEffects">Effetti voce (voci clonate)</label>
+              <label for="sQwenEffects" data-i18n="settings.sQwenEffects">Effetti voce (voci clonate)</label>
               <select id="sQwenEffects">
                 <option value="auto">Auto — catena del profilo VoiceBox, altrimenti Deep Voice</option>
                 <option value="deep">Deep Voice — -3 semitoni, suono caldo</option>
@@ -1018,12 +1040,12 @@
               <span class="hint">VoiceBox non restituisce l'audio grezzo del modello: applica una catena di effetti (tipicamente -3 semitoni, lowpass 6 kHz, compressore). Qui la stessa catena viene riprodotta con ffmpeg.</span>
             </div>
             <div class="field">
-              <label for="sQwenVoiceBoxDir">Cartella dati VoiceBox</label>
+              <label for="sQwenVoiceBoxDir" data-i18n="settings.sQwenVoiceBoxDir">Cartella dati VoiceBox</label>
               <input type="text" id="sQwenVoiceBoxDir" spellcheck="false" placeholder="%APPDATA%\sh.voicebox.app" />
               <span class="hint">Da qui arrivano profili, audio di riferimento, testi ed effetti, letti direttamente. Vuota = cartella standard di VoiceBox.</span>
             </div>
             <div class="field">
-              <label for="sQwenRefsDir">Cartella degli audio di riferimento (voci clonate)</label>
+              <label for="sQwenRefsDir" data-i18n="settings.sQwenRefsDir">Cartella degli audio di riferimento (voci clonate)</label>
               <input type="text" id="sQwenRefsDir" spellcheck="false" placeholder="models/tts/qwen/references" />
               <span class="hint">Lasciare vuoto per usare <code>models/tts/qwen/references</code> e, se assente, i profili di VoiceBox.</span>
             </div>
@@ -1043,46 +1065,57 @@
           <div class="engine-pane" data-tts-pane="lfm3" hidden>
             <div class="row-2">
               <div class="field">
-                <label for="sLfm3Voice">Voce</label>
+                <label for="sLfm3Voice" data-i18n="settings.sLfm3Voice">Voce</label>
                 <select id="sLfm3Voice">
                   <option value="female">Female</option>
                   <option value="male">Male</option>
                 </select>
               </div>
               <div class="field">
-                <label for="sLfm3SpeakerFile">File speaker (.bin, opzionale)</label>
+                <label for="sLfm3SpeakerFile" data-i18n="settings.sLfm3SpeakerFile">File speaker (.bin, opzionale)</label>
                 <input type="text" id="sLfm3SpeakerFile" spellcheck="false" placeholder="models/llm/lfm3/speaker.bin" />
               </div>
             </div>
             <div class="row-2">
               <div class="field">
-                <label for="sLfm3NGpu">Livelli su GPU</label>
+                <label for="sLfm3MaxChars" data-i18n="settings.sLfm3MaxChars">Caratteri per sintesi</label>
+                <input type="number" id="sLfm3MaxChars" min="40" max="2000" step="10" />
+                <span class="hint">I testi lunghi vengono divisi in frasi e poi uniti: LFM3 non cambia lingua a metà risposta.</span>
+              </div>
+              <div class="field">
+                <label for="sLfm3GapMs" data-i18n="settings.sLfm3GapMs">Pausa tra i blocchi (ms)</label>
+                <input type="number" id="sLfm3GapMs" min="0" max="2000" step="10" />
+              </div>
+            </div>
+            <div class="row-2">
+              <div class="field">
+                <label for="sLfm3NGpu" data-i18n="settings.sLfm3NGpu">Livelli su GPU</label>
                 <input type="number" id="sLfm3NGpu" min="0" max="999" step="1" />
                 <span class="hint">0 = solo CPU. Con poca VRAM libera il modello resta su CPU.</span>
               </div>
               <div class="field">
-                <label for="sLfm3Threads">Thread CPU</label>
+                <label for="sLfm3Threads" data-i18n="settings.sLfm3Threads">Thread CPU</label>
                 <input type="number" id="sLfm3Threads" min="1" max="512" step="1" />
               </div>
             </div>
             <div class="field">
-              <label for="sLfm3Model">Modello GGUF</label>
+              <label for="sLfm3Model" data-i18n="settings.sLfm3Model">Modello GGUF</label>
               <input type="text" id="sLfm3Model" spellcheck="false" placeholder="llm/lfm3/LFM3-Audio-2B-Q8_0.gguf" />
               <span class="hint">Relativo a <code>Models:BasePath</code> oppure assoluto. Vuoto = <code>models/llm/lfm3/LFM3-Audio-2B-Q8_0.gguf</code>.</span>
             </div>
             <div class="field">
-              <label for="sLfm3Mmproj">File multimodale (mmproj)</label>
+              <label for="sLfm3Mmproj" data-i18n="settings.sLfm3Mmproj">File multimodale (mmproj)</label>
               <input type="text" id="sLfm3Mmproj" spellcheck="false" placeholder="llm/lfm3/mmproj-LFM3-Audio-2B-Q8_0.gguf" />
             </div>
             <div class="field">
-              <label for="sLfm3LlamaDir">Cartella di llama-tts.exe</label>
+              <label for="sLfm3LlamaDir" data-i18n="settings.sLfm3LlamaDir">Cartella di llama-tts.exe</label>
               <input type="text" id="sLfm3LlamaDir" spellcheck="false" placeholder="llamacpp" />
               <span class="hint">Vuoto = la build bundled <code>native/llama-b12547</code>, poi la cartella <code>llamacpp</code>.</span>
             </div>
           </div>
 
           <div class="field">
-            <label for="sTtsStartup">Avvio del servizio</label>
+            <label for="sTtsStartup" data-i18n="settings.sTtsStartup">Avvio del servizio</label>
             <select id="sTtsStartup">
               <option value="auto">Auto (carica all'avvio)</option>
               <option value="manual">Manuale</option>
@@ -1094,7 +1127,7 @@
         <!-- ======================= MOTORE STT ======================= -->
         <div class="card">
           <div class="card-head">
-            <h2><span class="ico" data-icon="mic"></span>Motore STT</h2>
+            <h2><span class="ico" data-icon="mic"></span><span data-i18n="settings.card.stt">Motore STT</span></h2>
             <span class="hint">Riconoscimento vocale · <code>/v1/audio/transcriptions</code></span>
           </div>
 
@@ -1121,14 +1154,14 @@
           <div class="engine-pane" data-stt-pane="parakeet">
             <div class="row-2">
               <div class="field">
-                <label for="sSttDevice">Esecuzione</label>
+                <label for="sSttDevice" data-i18n="settings.sSttDevice">Esecuzione</label>
                 <select id="sSttDevice">
                   <option value="cuda">CUDA (GPU)</option>
                   <option value="cpu">CPU</option>
                 </select>
               </div>
               <div class="field">
-                <label for="sSttThreads">Thread</label>
+                <label for="sSttThreads" data-i18n="settings.sSttThreads">Thread</label>
                 <input type="number" id="sSttThreads" min="1" max="512" step="1" />
               </div>
             </div>
@@ -1139,40 +1172,40 @@
           <div class="engine-pane" data-stt-pane="lfm3" hidden>
             <div class="row-2">
               <div class="field">
-                <label for="sSttLfm3Threads">Thread CPU</label>
+                <label for="sSttLfm3Threads" data-i18n="settings.sSttLfm3Threads">Thread CPU</label>
                 <input type="number" id="sSttLfm3Threads" min="1" max="512" step="1" />
               </div>
               <div class="field">
-                <label for="sSttLfm3NGpu">Livelli su GPU</label>
+                <label for="sSttLfm3NGpu" data-i18n="settings.sSttLfm3NGpu">Livelli su GPU</label>
                 <input type="number" id="sSttLfm3NGpu" min="0" max="999" step="1" />
                 <span class="hint">0 = solo CPU (consigliato: il proiettore audio su GPU non è stabile).</span>
               </div>
             </div>
             <div class="row-2">
               <div class="field">
-                <label for="sSttLfm3Port">Porta locale</label>
+                <label for="sSttLfm3Port" data-i18n="settings.sSttLfm3Port">Porta locale</label>
                 <input type="number" id="sSttLfm3Port" min="1" max="65535" step="1" />
                 <span class="hint">Se occupata ne viene scelta una libera.</span>
               </div>
               <div class="field">
-                <label for="sSttLfm3LlamaDir">Cartella di llama-server.exe</label>
+                <label for="sSttLfm3LlamaDir" data-i18n="settings.sSttLfm3LlamaDir">Cartella di llama-server.exe</label>
                 <input type="text" id="sSttLfm3LlamaDir" spellcheck="false" placeholder="llamacpp" />
               </div>
             </div>
             <div class="field">
-              <label for="sSttLfm3Model">Modello GGUF</label>
+              <label for="sSttLfm3Model" data-i18n="settings.sSttLfm3Model">Modello GGUF</label>
               <input type="text" id="sSttLfm3Model" spellcheck="false" placeholder="llm/lfm3/LFM3-Audio-2B-Q8_0.gguf" />
               <span class="hint">Relativo a <code>Models:BasePath</code> oppure assoluto. Vuoto = <code>models/llm/lfm3/LFM3-Audio-2B-Q8_0.gguf</code>.</span>
             </div>
             <div class="field">
-              <label for="sSttLfm3Mmproj">File multimodale (mmproj)</label>
+              <label for="sSttLfm3Mmproj" data-i18n="settings.sSttLfm3Mmproj">File multimodale (mmproj)</label>
               <input type="text" id="sSttLfm3Mmproj" spellcheck="false" placeholder="llm/lfm3/mmproj-LFM3-Audio-2B-Q8_0.gguf" />
             </div>
           </div>
 
           <div class="row-2">
             <div class="field">
-              <label for="sSttLang">Lingua di riconoscimento</label>
+              <label for="sSttLang" data-i18n="settings.sSttLang">Lingua di riconoscimento</label>
               <select id="sSttLang">
                 <option value="auto">Rilevamento automatico</option>
                 <option value="it">Italiano</option>
@@ -1183,7 +1216,7 @@
               </select>
             </div>
             <div class="field">
-              <label for="sSttStartup">Avvio del servizio</label>
+              <label for="sSttStartup" data-i18n="settings.sSttStartup">Avvio del servizio</label>
               <select id="sSttStartup">
                 <option value="auto">Auto (carica all'avvio)</option>
                 <option value="manual">Manuale</option>
@@ -1196,12 +1229,12 @@
         <!-- ======================= VALORI PREDEFINITI ======================= -->
         <div class="card">
           <div class="card-head">
-            <h2><span class="ico" data-icon="chat"></span>Risposte e voce predefinita</h2>
+            <h2><span class="ico" data-icon="chat"></span><span data-i18n="settings.card.defaults">Risposte e voce predefinita</span></h2>
             <span class="hint">Valori globali: valgono con qualunque motore</span>
           </div>
           <div class="row-2">
             <div class="field">
-              <label for="sTtsLang">Lingua della sintesi</label>
+              <label for="sTtsLang" data-i18n="settings.sTtsLang">Lingua della sintesi</label>
               <select id="sTtsLang">
                 <option value="it">Italiano</option>
                 <option value="en">Inglese</option>
@@ -1211,22 +1244,22 @@
               </select>
             </div>
             <div class="field">
-              <label for="sVoice">Voce predefinita</label>
+              <label for="sVoice" data-i18n="settings.sVoice">Voce predefinita</label>
               <select id="sVoice"></select>
             </div>
           </div>
           <div class="row-2">
             <div class="field">
-              <label for="sSpeed">Velocità</label>
+              <label for="sSpeed" data-i18n="settings.sSpeed">Velocità</label>
               <input type="number" id="sSpeed" min="0.1" max="5" step="0.1" />
             </div>
             <div class="field">
-              <label for="sMaxTokens">Token massimi per risposta</label>
+              <label for="sMaxTokens" data-i18n="settings.sMaxTokens">Token massimi per risposta</label>
               <input type="number" id="sMaxTokens" min="16" max="4096" step="16" />
             </div>
           </div>
           <div class="field">
-            <label for="sSystemPrompt">Istruzioni di sistema (il carattere dell'assistente)</label>
+            <label for="sSystemPrompt" data-i18n="settings.sSystemPrompt">Istruzioni di sistema (il carattere dell'assistente)</label>
             <textarea id="sSystemPrompt" rows="6" placeholder="Come deve rispondere l'assistente…"></textarea>
             <span class="hint">Si applica a ogni richiesta. Se il client invia già un proprio system, quello ha la precedenza.</span>
           </div>
@@ -1234,8 +1267,8 @@
 
         <div class="card">
           <div class="actions">
-            <button class="btn" id="settingsSave">Salva le impostazioni</button>
-            <button class="btn ghost" id="settingsDiscard">Scarta le modifiche</button>
+            <button class="btn" id="settingsSave" data-i18n="settings.save">Salva le impostazioni</button>
+            <button class="btn ghost" id="settingsDiscard" data-i18n="settings.discard">Scarta le modifiche</button>
             <span class="hint" id="settingsMsg"></span>
           </div>
         </div>
@@ -1245,24 +1278,24 @@
       <section class="view" id="view-playground" role="tabpanel">
         <div class="view-head">
           <div>
-            <h1>Playground</h1>
-            <p>Prova chat, voce e riconoscimento direttamente sul server.</p>
+            <h1 data-i18n="pg.title">Playground</h1>
+            <p data-i18n="pg.subtitle">Prova chat, voce e riconoscimento direttamente sul server.</p>
           </div>
         </div>
 
         <div class="tabs" id="pgTabs">
-          <button class="tab-pill active" data-pane="chat"><span class="ico" data-icon="chat"></span>Chat</button>
-          <button class="tab-pill" data-pane="tts"><span class="ico" data-icon="speaker"></span>Sintesi vocale</button>
-          <button class="tab-pill" data-pane="stt"><span class="ico" data-icon="mic"></span>Riconoscimento</button>
-          <button class="tab-pill" data-pane="api"><span class="ico" data-icon="code"></span>API</button>
+          <button class="tab-pill active" data-pane="chat"><span class="ico" data-icon="chat"></span><span data-i18n="pg.chat">Chat</span></button>
+          <button class="tab-pill" data-pane="tts"><span class="ico" data-icon="speaker"></span><span data-i18n="pg.tts">Sintesi vocale</span></button>
+          <button class="tab-pill" data-pane="stt"><span class="ico" data-icon="mic"></span><span data-i18n="pg.stt">Riconoscimento</span></button>
+          <button class="tab-pill" data-pane="api"><span class="ico" data-icon="code"></span><span data-i18n="pg.api">API</span></button>
         </div>
 
         <div class="card">
           <div class="pane active" id="pane-chat">
             <textarea id="chatInput" placeholder="Scrivi un messaggio…">Ciao, chi sei?</textarea>
             <div class="actions">
-              <button class="btn" id="chatSend">Invia</button>
-              <button class="btn ghost" id="chatStream">Risposta in streaming</button>
+              <button class="btn" id="chatSend" data-i18n="pg.send">Invia</button>
+              <button class="btn ghost" id="chatStream" data-i18n="pg.stream">Risposta in streaming</button>
               <span class="hint" id="chatStatus"></span>
             </div>
             <div class="log" id="chatOut" style="margin-top:14px;"></div>
@@ -1272,16 +1305,16 @@
             <textarea id="ttsInput" placeholder="Testo da sintetizzare…">Ciao, questo è il server vocale locale.</textarea>
             <div class="row-2">
               <div class="field">
-                <label for="ttsVoice">Voce</label>
+                <label for="ttsVoice" data-i18n="settings.ttsVoice">Voce</label>
                 <select id="ttsVoice"></select>
               </div>
               <div class="field">
-                <label for="ttsLang">Lingua</label>
+                <label for="ttsLang" data-i18n="settings.ttsLang">Lingua</label>
                 <select id="ttsLang"></select>
               </div>
             </div>
             <div class="actions">
-              <button class="btn" id="ttsRun">Sintetizza</button>
+              <button class="btn" id="ttsRun" data-i18n="pg.synthesize">Sintetizza</button>
               <span class="hint" id="ttsStatus"></span>
             </div>
             <span class="hint" id="ttsInfo" style="display:block;margin-top:10px;"></span>
@@ -1290,11 +1323,11 @@
 
           <div class="pane" id="pane-stt">
             <div class="field" style="margin-top:0;">
-              <label for="sttFile">File audio</label>
+              <label for="sttFile" data-i18n="settings.sttFile">File audio</label>
               <input type="file" id="sttFile" accept="audio/*" />
             </div>
             <div class="field">
-              <label for="sttLang">Lingua</label>
+              <label for="sttLang" data-i18n="settings.sttLang">Lingua</label>
               <select id="sttLang">
                 <option value="auto">Rilevamento automatico</option>
                 <option value="it">Italiano</option>
@@ -1305,7 +1338,7 @@
               </select>
             </div>
             <div class="actions">
-              <button class="btn" id="sttRun">Trascrivi</button>
+              <button class="btn" id="sttRun" data-i18n="pg.transcribe">Trascrivi</button>
               <span class="hint" id="sttStatus"></span>
             </div>
             <div class="log" id="sttOut" style="margin-top:14px;"></div>
@@ -1434,6 +1467,51 @@ const esc = (value) => String(value ?? "").replace(/[&<>"']/g, c => (
   { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
 ));
 
+// ------------------------------- i18n -------------------------------
+// One JSON file per language in /i18n (flat keys, no logic). Missing keys are shown
+// as-is, so an incomplete translation is easy to spot instead of failing silently.
+const I18N = {
+  lang: "it",
+  dict: {},
+  t(key, params) {
+    let value = this.dict[key];
+    if (value == null) return key;
+    if (params) {
+      for (const [name, replacement] of Object.entries(params))
+        value = value.split(`{${name}}`).join(String(replacement));
+    }
+    return value;
+  },
+  apply(root = document) {
+    root.querySelectorAll("[data-i18n]").forEach(el => {
+      const value = this.t(el.dataset.i18n);
+      if (el.hasAttribute("data-i18n-html")) el.innerHTML = value;
+      else el.textContent = value;
+    });
+    root.querySelectorAll("[data-i18n-title]").forEach(el => el.setAttribute("title", this.t(el.dataset.i18nTitle)));
+    root.querySelectorAll("[data-i18n-aria]").forEach(el => el.setAttribute("aria-label", this.t(el.dataset.i18nAria)));
+    root.querySelectorAll("[data-i18n-placeholder]").forEach(el => el.setAttribute("placeholder", this.t(el.dataset.i18nPlaceholder)));
+  },
+  async load(lang) {
+    const code = lang === "en" ? "en" : "it";
+    try {
+      const res = await fetch(`i18n/${code}.json`, { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      this.dict = await res.json();
+      this.lang = code;
+      try { localStorage.setItem("ai-local-lang", code); } catch { /* private mode */ }
+      document.documentElement.lang = code;
+      this.apply();
+      if (typeof buildTabs === "function") buildTabs();
+      if (typeof render === "function") render();
+    } catch (err) {
+      console.warn("i18n: cannot load", code, err);
+      if (code !== "it") this.load("it");   // Italian is the source language
+    }
+  },
+};
+function t(key, params) { return I18N.t(key, params); }
+
 function toast(message, kind) {
   const el = $("toast");
   el.className = "toast " + (kind || "ok");
@@ -1478,7 +1556,7 @@ function buildTabs() {
   bar.innerHTML = Object.entries(VIEWS).map(([key, view]) => `
     <button class="tab${key === state.view ? " active" : ""}" data-view="${key}" role="tab"
             aria-selected="${key === state.view}">
-      <span class="ico">${SVG(view.icon)}</span>${esc(view.title)}
+      <span class="ico">${SVG(view.icon)}</span>${esc(t("tabs." + key))}
     </button>`).join("");
 
   bar.querySelectorAll(".tab").forEach(button => {
@@ -1805,10 +1883,10 @@ function render() {
 const serviceByName = (name) => state.services.find(s => s.name === name) || null;
 
 function statusBadge(service) {
-  if (!service) return '<span class="badge warn"><span class="dot warn"></span>sconosciuto</span>';
-  if (service.disabled) return '<span class="badge err"><span class="dot err"></span>disabilitato</span>';
-  if (service.loaded) return '<span class="badge ok"><span class="dot ok"></span>in esecuzione</span>';
-  return '<span class="badge"><span class="dot"></span>fermo</span>';
+  if (!service) return `<span class="badge warn"><span class="dot warn"></span>${esc(t("status.unknown"))}</span>`;
+  if (service.disabled) return `<span class="badge err"><span class="dot err"></span>${esc(t("status.disabled"))}</span>`;
+  if (service.loaded) return `<span class="badge ok"><span class="dot ok"></span>${esc(t("status.running"))}</span>`;
+  return `<span class="badge"><span class="dot"></span>${esc(t("status.stopped"))}</span>`;
 }
 
 function renderOverview() {
@@ -1927,7 +2005,7 @@ function renderEngines() {
 
   const startupOptions = (current) => ["auto", "manual", "disabled"]
     .map(value => `<option value="${value}"${value === (current || "auto") ? " selected" : ""}>${
-      value === "auto" ? "Auto (carica all'avvio)" : value === "manual" ? "Manuale" : "Disabilitato"
+      t(`startup.${value}`)
     }</option>`)
     .join("");
 
@@ -1941,14 +2019,14 @@ function renderEngines() {
         </div>
         <div class="kv">${kv(card.rows)}</div>
         <div class="field">
-          <label>Avvio del servizio</label>
+          <label>${esc(t("engines.startup"))}</label>
           <select data-startup="${card.key}">${startupOptions(service?.startup)}</select>
         </div>
         <div class="actions">
           ${service && service.loaded
-            ? `<button class="btn ghost sm" data-svc="stop" data-name="${card.key}"><span class="ico ico-sm">${SVG("stop")}</span>Ferma</button>`
-            : `<button class="btn sm" data-svc="start" data-name="${card.key}"><span class="ico ico-sm">${SVG("play")}</span>Avvia</button>`}
-          <button class="btn quiet sm" data-svc="reload" data-name="${card.key}">Ricarica</button>
+            ? `<button class="btn ghost sm" data-svc="stop" data-name="${card.key}"><span class="ico ico-sm">${SVG("stop")}</span>${esc(t("action.stop"))}</button>`
+            : `<button class="btn sm" data-svc="start" data-name="${card.key}"><span class="ico ico-sm">${SVG("play")}</span>${esc(t("action.start"))}</button>`}
+          <button class="btn quiet sm" data-svc="reload" data-name="${card.key}">${esc(t("action.reload"))}</button>
         </div>
       </div>`;
   }).join("");
@@ -1965,7 +2043,7 @@ function renderEngines() {
   if (modelSelect && modelApply) {
     modelSelect.disabled = llmIsOmni;
     modelApply.disabled = llmIsOmni;
-    modelApply.textContent = llmIsOmni ? "Modello scelto nelle Impostazioni (Omni)" : "Applica il modello";
+    modelApply.textContent = llmIsOmni ? t("engines.omniNote") : t("engines.applyModel");
   }
 }
 
@@ -2064,6 +2142,8 @@ function fillSettingsForm() {
   $("sOmniLanguage").value = omni.language || "it";
   $("sOmniForceLanguage").checked = omni.forceLanguage === true;
   $("sOmniForceVoice").checked = omni.forceVoice === true;
+  $("sOmniTtsMaxChars").value = omni.ttsMaxChars ?? 200;
+  $("sOmniTtsGapMs").value = omni.ttsGapMs ?? 120;
   $("sOmniTemperature").value = omni.temperature ?? 0;
   $("sOmniSystemPrompt").value = omni.systemPrompt || "";
   $("sOmniLlamaDir").value = omni.llamaDir || "";
@@ -2100,6 +2180,8 @@ function fillSettingsForm() {
   $("sLfm3NGpu").value = lfm3.nGpuLayers ?? 99;
   $("sLfm3Threads").value = lfm3.threads ?? 4;
   $("sLfm3LlamaDir").value = lfm3.llamaDir || "";
+  $("sLfm3MaxChars").value = lfm3.maxChars ?? 200;
+  $("sLfm3GapMs").value = lfm3.gapMs ?? 120;
 
   const sttLfm3 = engines.sttLfm3 || {};
   $("sSttLfm3Model").value = sttLfm3.model || "";
@@ -2147,7 +2229,7 @@ function fillSettingsForm() {
 
 function markDirty() {
   state.settingsDirty = true;
-  $("settingsMsg").textContent = "modifiche non salvate";
+  $("settingsMsg").textContent = t("settings.modified");
 }
 
 // Supertonic keeps its cpu/cuda choice, so a provider of cpu or cuda means Supertonic.
@@ -2263,6 +2345,8 @@ function collectSettings() {
         model: $("sLfm3Model").value.trim(),
         mmproj: $("sLfm3Mmproj").value.trim(),
         speakerFile: $("sLfm3SpeakerFile").value.trim(),
+        maxChars: Number($("sLfm3MaxChars").value) || 200,
+        gapMs: Number($("sLfm3GapMs").value) || 0,
         nGpuLayers: Number($("sLfm3NGpu").value) || 0,
         threads: Number($("sLfm3Threads").value) || 4,
         llamaDir: $("sLfm3LlamaDir").value.trim(),
@@ -2285,6 +2369,8 @@ function collectSettings() {
         language: $("sOmniLanguage").value,
         forceLanguage: $("sOmniForceLanguage").checked,
         forceVoice: $("sOmniForceVoice").checked,
+        ttsMaxChars: Number($("sOmniTtsMaxChars").value) || 200,
+        ttsGapMs: Number($("sOmniTtsGapMs").value) || 0,
         temperature: Number($("sOmniTemperature").value) || 0,
         systemPrompt: $("sOmniSystemPrompt").value,
         llamaDir: $("sOmniLlamaDir").value.trim(),
@@ -2303,7 +2389,7 @@ function collectSettings() {
 
 async function saveSettings(payload, button, messageNode) {
   const label = button ? button.innerHTML : null;
-  if (button) { button.disabled = true; button.innerHTML = '<span class="spin"></span>Salvataggio…'; }
+  if (button) { button.disabled = true; button.innerHTML = `<span class="spin"></span>${esc(t("settings.saving"))}`; }
   if (messageNode) messageNode.textContent = "";
   try {
     const result = await api("/api/settings", jsonRequest("PUT", payload));
@@ -2313,9 +2399,9 @@ async function saveSettings(payload, button, messageNode) {
     state.settingsDirty = false;
 
     const reloaded = result.reloaded || [];
-    const detail = reloaded.length ? ` · ricaricati: ${reloaded.join(", ")}` : "";
-    toast("Impostazioni salvate" + detail);
-    if (messageNode) messageNode.textContent = "Salvato" + detail;
+    const detail = reloaded.length ? t("settings.reloaded", { list: reloaded.join(", ") }) : "";
+    toast(t("settings.saved") + detail);
+    if (messageNode) messageNode.textContent = t("settings.saved") + detail;
 
     await refreshAll();
   } catch (error) {
@@ -2530,8 +2616,9 @@ function bindStaticEvents() {
    "sLlmStartup", "sSttStartup", "sTtsStartup", "sLlmModel",
    "sLlmProvider", "sOmniModel", "sOmniMmproj", "sOmniContext", "sOmniNGpu", "sOmniThreads",
    "sOmniVoice", "sOmniLanguage", "sOmniForceLanguage", "sOmniForceVoice", "sOmniTemperature", "sOmniSystemPrompt", "sOmniLlamaDir",
+   "sOmniTtsMaxChars", "sOmniTtsGapMs",
    "sQwenMode", "sQwenVariant", "sQwenDevice", "sQwenSpeaker", "sQwenRefsDir", "sQwenModelDir", "sQwenEffects", "sQwenVoiceBoxDir",
-   "sLfm3Voice", "sLfm3Model", "sLfm3Mmproj", "sLfm3SpeakerFile", "sLfm3NGpu", "sLfm3Threads", "sLfm3LlamaDir",
+   "sLfm3Voice", "sLfm3Model", "sLfm3Mmproj", "sLfm3SpeakerFile", "sLfm3NGpu", "sLfm3Threads", "sLfm3LlamaDir", "sLfm3MaxChars", "sLfm3GapMs",
    "sSttLfm3Model", "sSttLfm3Mmproj", "sSttLfm3Port", "sSttLfm3NGpu", "sSttLfm3Threads", "sSttLfm3LlamaDir",
    "accelCudaId", "accelHeadroom", "accelProbe"]
     .forEach(id => {
@@ -2658,10 +2745,34 @@ initConsole();
 bindStaticEvents();
 render();
 renderConsole();
-refreshAll();
-setInterval(() => {
-  if (document.visibilityState === "visible") refreshAll();
-}, 8000);
+
+// The language comes from localStorage (per browser) or from the server default.
+(async () => {
+  await refreshAll();
+
+  let savedLang = null;
+  try { savedLang = localStorage.getItem("ai-local-lang"); } catch { /* private mode */ }
+  await I18N.load(savedLang || state.settings?.ui?.language || "it");
+
+  const langSelect = $("langSelect");
+  if (langSelect) {
+    langSelect.value = I18N.lang;
+    langSelect.addEventListener("change", async () => {
+      await I18N.load(langSelect.value);
+      // Persist it for the next visit and for the launcher (best effort).
+      try { await saveSettings({ ui: { language: langSelect.value } }, null, $("settingsMsg")); }
+      catch { /* the language changed locally anyway */ }
+    });
+  }
+
+  setInterval(() => {
+    if (document.visibilityState === "visible") refreshAll();
+  }, 8000);
+})().catch((error) => {
+  $("serverState").textContent = t("server.offline");
+  $("serverDot").classList.add("bad");
+  console.error(error);
+});
 </script>
 </body>
 </html>

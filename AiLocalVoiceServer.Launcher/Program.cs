@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net.Http;
+using System.Text.Json;
 using Microsoft.Web.WebView2.WinForms;
 using Microsoft.Web.WebView2.Core;
 
@@ -10,8 +11,75 @@ internal static class Program
     [STAThread]
     static void Main()
     {
+        Lang.Load(ReadUiLanguage());
         ApplicationConfiguration.Initialize();
         Application.Run(new MainForm());
+    }
+
+    /// <summary>
+    /// The language of the dashboard (Ui:Language in the local settings file).
+    /// The same JSON files are embedded in the launcher, so the two stay aligned
+    /// without a network call.
+    /// </summary>
+    private static string? ReadUiLanguage()
+    {
+        try
+        {
+            var path = Environment.GetEnvironmentVariable("AILOCALSERVER_SETTINGS_PATH");
+            if (string.IsNullOrWhiteSpace(path))
+                path = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "AiLocalVoiceServer", "settings.json");
+
+            if (!File.Exists(path)) return null;
+            using var doc = JsonDocument.Parse(File.ReadAllText(path));
+            if (doc.RootElement.TryGetProperty("ui", out var ui)
+                && ui.TryGetProperty("language", out var language))
+                return language.GetString();
+        }
+        catch { /* a missing or corrupt file: the default language wins */ }
+
+        return null;
+    }
+}
+
+/// <summary>The launcher is translated with the same JSON files as the dashboard.</summary>
+internal static class Lang
+{
+    private static Dictionary<string, string> _it = new(StringComparer.Ordinal);
+    private static Dictionary<string, string> _en = new(StringComparer.Ordinal);
+
+    /// <summary>it (default) or en.</summary>
+    public static string Code { get; private set; } = "it";
+
+    public static void Load(string? code)
+    {
+        Code = string.Equals(code, "en", StringComparison.OrdinalIgnoreCase) ? "en" : "it";
+        _it = Read("it");
+        _en = Read("en");
+    }
+
+    private static Dictionary<string, string> Read(string code)
+    {
+        try
+        {
+            var asm = typeof(Lang).Assembly;
+            using var stream = asm.GetManifestResourceStream($"i18n-{code}.json");
+            if (stream == null) return new(StringComparer.Ordinal);
+            using var reader = new StreamReader(stream);
+            return JsonSerializer.Deserialize<Dictionary<string, string>>(reader.ReadToEnd())
+                ?? new(StringComparer.Ordinal);
+        }
+        catch { return new(StringComparer.Ordinal); }
+    }
+
+    /// <summary>The translation, with the Italian one as fallback and then the given default.</summary>
+    public static string T(string key, string fallback = "")
+    {
+        var primary = Code == "en" ? _en : _it;
+        if (primary.TryGetValue(key, out var value) && !string.IsNullOrEmpty(value)) return value;
+        if (Code != "it" && _it.TryGetValue(key, out var italian)) return italian;
+        return fallback;
     }
 }
 
@@ -31,9 +99,9 @@ public class MainForm : Form
         MinimumSize = new Size(900, 600);
 
         var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
-        var btnStart = new ToolStripButton("Avvia server");
-        var btnStop = new ToolStripButton("Arresta server");
-        var status = new ToolStripLabel("Pronto");
+        var btnStart = new ToolStripButton(Lang.T("action.startServer", "Avvia server"));
+        var btnStop = new ToolStripButton(Lang.T("action.stopServer", "Arresta server"));
+        var status = new ToolStripLabel(Lang.T("launcher.ready", "Pronto"));
         btnStart.Click += (_, _) => StartServer(status);
         btnStop.Click += (_, _) => StopServer(status);
         toolbar.Items.Add(btnStart);
@@ -96,7 +164,7 @@ public class MainForm : Form
         serverExe = candidates.FirstOrDefault(File.Exists) ?? candidates[0];
         if (!File.Exists(serverExe))
         {
-            status.Text = "Server exe non trovato";
+            status.Text = Lang.T("launcher.exeNotFound", "Server exe non trovato");
             return;
         }
 
@@ -124,13 +192,13 @@ public class MainForm : Form
         }
         catch (Exception ex)
         {
-            status.Text = $"Server non avviato: {ex.Message}";
+            status.Text = Lang.T("launcher.failed", "Server non avviato: {error}").Replace("{error}", ex.Message);
             return;
         }
 
         if (serverProcess == null)
         {
-            status.Text = "Server non avviato";
+            status.Text = Lang.T("launcher.failedShort", "Server non avviato");
             return;
         }
 
@@ -139,7 +207,7 @@ public class MainForm : Form
         serverProcess.BeginOutputReadLine();
         serverProcess.BeginErrorReadLine();
 
-        status.Text = $"Server in avvio... (log: {logPath})";
+        status.Text = Lang.T("launcher.starting", "Server in avvio... (log: {path})").Replace("{path}", logPath);
     }
 
     private static readonly object LogLock = new();
@@ -169,7 +237,7 @@ public class MainForm : Form
     {
         try { if (serverProcess != null && !serverProcess.HasExited) serverProcess.Kill(entireProcessTree: true); } catch { }
         serverProcess = null;
-        status.Text = "Server arrestato";
+        status.Text = Lang.T("launcher.stopped", "Server arrestato");
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)

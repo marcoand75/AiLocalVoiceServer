@@ -12,6 +12,7 @@ public sealed class AppSettingsSnapshot
     public AppHardwareSettings? Hardware { get; set; }
     public AppServiceSettings? Services { get; set; }
     public AppEngineSettings? Engines { get; set; }
+    public UiSettings? Ui { get; set; }
 }
 
 public sealed class AppHardwareSettings
@@ -53,6 +54,12 @@ public sealed class AppEngineSettings
     public OmniEngineSettings? Omni { get; set; }
 }
 
+/// <summary>Preferences of the dashboard.</summary>
+public sealed class UiSettings
+{
+    /// <summary>Language code of the interface: it (default) or en.</summary>
+    public string? Language { get; set; }
+}
 
 /// <summary>The LFM3-Audio TTS engine: a single GGUF + mmproj run by llama-tts, no Python.</summary>
 public sealed class Lfm3TtsSettings : Lfm3SettingsBase

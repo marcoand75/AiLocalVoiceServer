@@ -13,4 +13,9 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4365-prerelease" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Same JSON files as the dashboard: the launcher is translated with them. -->
+    <EmbeddedResource Include="..\AiLocalVoiceServer\wwwroot\i18n\*.json" LogicalName="i18n-%(Filename).json" />
+  </ItemGroup>
+
 </Project>
