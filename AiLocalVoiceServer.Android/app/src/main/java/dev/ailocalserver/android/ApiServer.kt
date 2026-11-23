@@ -138,6 +138,11 @@ object ApiServer {
         running = false
     }
 
+    /** Drops every chat history (the button in the Chat screen). */
+    fun clearHistory() {
+        ChatHistory.clear()
+    }
+
     private fun Route.routes() {
         // The status dashboard, the same look as the desktop one.
         get("/") {
@@ -447,6 +452,11 @@ private object ChatHistory {
     private class Entry(var at: Long, val messages: MutableList<ApiServer.ChatMessage>)
 
     private val chats = HashMap<String, Entry>()
+
+    @Synchronized
+    fun clear() {
+        chats.clear()
+    }
 
     @Synchronized
     fun forChat(chatId: String): MutableList<ApiServer.ChatMessage> {

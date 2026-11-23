@@ -7,7 +7,11 @@ import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -27,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -87,6 +92,9 @@ private fun Dashboard() {
     var langCode by remember { mutableStateOf(Lang.code) }
     // Reading the language makes the tree recompose when it changes.
     val _language = langCode
+    var keepScreenOn by remember { mutableStateOf(false) }
+    val view = LocalView.current
+    LaunchedEffect(keepScreenOn) { view.keepScreenOn = keepScreenOn }
 
     var section by remember { mutableStateOf(Section.MOTORE) }
 
@@ -167,11 +175,41 @@ private fun Dashboard() {
 
     // Auto start, once per process.
     val started = remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        if (autoStart && !started.value) {
+    var storageGranted by remember { mutableStateOf(hasStorageAccess(context)) }
+
+    fun maybeAutoStart() {
+        storageGranted = hasStorageAccess(context)
+        if (autoStart && !started.value && storageGranted) {
             started.value = true
             startEngine(port.toInt(), bindAddress)
         }
+    }
+
+    // Storage access: the model may live in the shared Download folder, which needs
+    // "All files access" (API 30+). It is requested at startup because the SAF grant
+    // used by the folder picker is dropped on every reinstall.
+    val allFilesAccess = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { maybeAutoStart() }
+    val legacyStorage = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { maybeAutoStart() }
+
+    fun requestStorageAccess() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            allFilesAccess.launch(
+                Intent(
+                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:${context.packageName}")
+                )
+            )
+        } else {
+            legacyStorage.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (hasStorageAccess(context)) maybeAutoStart() else requestStorageAccess()
     }
 
     Scaffold(
@@ -251,6 +289,10 @@ private fun Dashboard() {
                 ifaces = NetworkInfo.interfaces(context),
                 bindAddress = bindAddress,
                 onBind = { bindAddress = it },
+                storageGranted = storageGranted,
+                onGrantStorage = { requestStorageAccess() },
+                keepScreenOn = keepScreenOn,
+                onKeepScreenOn = { keepScreenOn = it },
                 onBrowse = { picker.launch(null) },
                 onStart = { p, b -> startEngine(p, b) },
                 onStop = { stopEngine() },
@@ -277,6 +319,10 @@ private fun Dashboard() {
                         busy = false
                     }
                 },
+                onClearChats = {
+                    ApiServer.clearHistory()
+                    chat = emptyList()
+                },
                 onVoice = {
                     busy = true
                     scope.launch {
@@ -298,6 +344,7 @@ private fun Dashboard() {
                 modifier = Modifier.padding(padding),
                 text = logText,
                 onRefresh = { refreshLog() },
+                onClear = { LogFile.clear(context); logText = "" },
                 onShare = {
                     val intent = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
@@ -326,6 +373,8 @@ private fun EngineScreen(
     ips: List<String>,
     ifaces: List<NetworkInfo.Iface>,
     bindAddress: String, onBind: (String) -> Unit,
+    storageGranted: Boolean, onGrantStorage: () -> Unit,
+    keepScreenOn: Boolean, onKeepScreenOn: (Boolean) -> Unit,
     onBrowse: () -> Unit,
     onStart: (Int, String) -> Unit, onStop: () -> Unit,
 ) {
@@ -334,6 +383,21 @@ private fun EngineScreen(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // The shared Download folder (where the model may live) is unreadable without
+        // "All files access" — offer the grant here too, in case the startup dialog
+        // was dismissed.
+        if (!storageGranted) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Accesso ai file non consentito", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Il modello nella cartella Download non è leggibile. Concedi l'accesso per avviare il motore.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Button(onClick = onGrantStorage) { Text("Consenti accesso ai file") }
+                }
+            }
+        }
         Card {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -364,13 +428,18 @@ private fun EngineScreen(
         Card {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Modello", fontWeight = FontWeight.SemiBold)
-                OutlinedTextField(
-                    value = modelPath, onValueChange = onModelPath,
-                    label = { Text("Modello GGUF") }, modifier = Modifier.fillMaxWidth(),
+                // The path is shown as a folder plus a chip with the file name (no extension).
+                Text(
+                    "Cartella: ${modelPath.substringBeforeLast('/', "/sdcard")}",
+                    style = MaterialTheme.typography.labelSmall,
                 )
-                OutlinedTextField(
-                    value = mmprojPath, onValueChange = onMmproj,
-                    label = { Text("File mmproj") }, modifier = Modifier.fillMaxWidth(),
+                AssistChip(
+                    onClick = { },
+                    label = { Text(modelPath.substringAfterLast('/').removeSuffix(".gguf")) },
+                )
+                Text(
+                    "mmproj: ${mmprojPath.substringAfterLast('/')}",
+                    style = MaterialTheme.typography.labelSmall,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
@@ -462,6 +531,23 @@ private fun EngineScreen(
 
         Card {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("SIM", fontWeight = FontWeight.SemiBold)
+                val sims = NetworkInfo.subscriptions(context)
+                if (sims.isEmpty()) {
+                    Text("Nessuna SIM rilevata (serve il permesso Telefono)", style = MaterialTheme.typography.bodySmall)
+                } else {
+                    sims.forEach { sim ->
+                        Text(
+                            "Slot ${sim.slot + 1}: ${sim.carrier.ifBlank { "operatore sconosciuto" }}",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
+        }
+
+        Card {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(Lang.s("android.system", "Sistema"), fontWeight = FontWeight.SemiBold)
                 Text("Backend: ${LlamaEngine.backendLabel()}", style = MaterialTheme.typography.bodySmall)
                 Text("Thread: 4 · Contesto: 16384", style = MaterialTheme.typography.bodySmall)
@@ -494,6 +580,7 @@ private fun ChatScreen(
     onDraft: (String) -> Unit,
     busy: Boolean,
     onSend: () -> Unit,
+    onClearChats: () -> Unit,
     onVoice: () -> Unit,
 ) {
     Column(
@@ -535,6 +622,7 @@ private fun ChatScreen(
             Button(onClick = onSend, enabled = loaded && !busy && draft.isNotBlank(), modifier = Modifier.weight(1f)) {
                 Text(Lang.s("android.send", "Invia"))
             }
+            OutlinedButton(onClick = onClearChats, enabled = chat.isNotEmpty()) { Text("Azzera chat") }
             FilledTonalButton(onClick = onVoice, enabled = loaded && !busy) { Text("🎤") }
         }
     }
@@ -545,6 +633,7 @@ private fun LogScreen(
     modifier: Modifier,
     text: String,
     onRefresh: () -> Unit,
+    onClear: () -> Unit,
     onShare: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -554,6 +643,7 @@ private fun LogScreen(
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onRefresh, modifier = Modifier.weight(1f)) { Text(Lang.s("android.refresh", "Aggiorna")) }
+            OutlinedButton(onClick = onClear) { Text("Svuota") }
             OutlinedButton(onClick = onShare) { Text(Lang.s("android.exportLog", "Condividi")) }
         }
         Card(Modifier.weight(1f)) {
@@ -642,6 +732,13 @@ internal object LogFile {
         return target.readLines().takeLast(400).joinToString("\n")
     }
 
+    fun clear(context: Context) {
+        try {
+            File(context.filesDir, "engine.log").delete()
+        } catch (_: Throwable) {
+        }
+    }
+
     fun append(line: String) {
         val target = file ?: return
         try {
@@ -700,7 +797,13 @@ private object Player {
     }
 }
 
-private val modelDirs = listOf("/sdcard/Download", "/storage/emulated/0/Download", "/sdcard")
+private val modelDirs = listOf(
+    "/sdcard/Download/LFM3",
+    "/sdcard/Download",
+    "/storage/emulated/0/Download/LFM3",
+    "/storage/emulated/0/Download",
+    "/sdcard",
+)
 private const val modelFile = "LFM3-Omni-2B-Q4_0.gguf"
 private const val mmprojFile = "mmproj-LFM3-Omni-2B-Q4_0.gguf"
 
@@ -727,6 +830,22 @@ private fun defaultPaths(context: Context): Pair<String, String> {
         return model.absolutePath to (mmproj?.absolutePath ?: "")
     }
     return findFile(modelFile) to findFile(mmprojFile)
+}
+
+/**
+ * True when the app can read the shared folders (Download) where the model may live.
+ * On API 30+ that is the "All files access" grant; on older releases the legacy
+ * READ_EXTERNAL_STORAGE permission. The app-private folder is always readable,
+ * so a model copied there (folder picker) needs no permission at all.
+ */
+private fun hasStorageAccess(context: Context): Boolean {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        Environment.isExternalStorageManager()
+    } else {
+        ContextCompat.checkSelfPermission(
+            context, Manifest.permission.READ_EXTERNAL_STORAGE
+        ) == PackageManager.PERMISSION_GRANTED
+    }
 }
 
 /** Palette of the desktop dashboard (Win11/Segoe): light. */

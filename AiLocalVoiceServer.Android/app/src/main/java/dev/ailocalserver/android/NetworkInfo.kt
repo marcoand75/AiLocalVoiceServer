@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.net.wifi.WifiManager
 import android.telephony.TelephonyManager
+import android.telephony.SubscriptionManager
 import androidx.core.content.ContextCompat
 import java.net.Inet4Address
 import java.net.NetworkInterface
@@ -73,6 +74,26 @@ object NetworkInfo {
                 ?: tm.networkOperatorName?.takeIf { it.isNotBlank() }
                 ?: ""
         } catch (_: Throwable) { "" }
+    }
+
+    /** The active SIMs: slot, carrier name (TIM, Ho., ...). */
+    data class Sim(val slot: Int, val carrier: String)
+
+    fun subscriptions(context: Context): List<Sim> {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE)
+            != PackageManager.PERMISSION_GRANTED
+        ) return emptyList()
+        return try {
+            val sm = context.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as? SubscriptionManager
+                ?: return emptyList()
+            val list = sm.activeSubscriptionInfoList ?: return emptyList()
+            (0 until list.size).map { i ->
+                val info = list[i]
+                Sim(info.simSlotIndex, info.carrierName?.toString()?.trim().orEmpty())
+            }
+        } catch (_: Throwable) {
+            emptyList()
+        }
     }
 
     /** Friendly name from the interface name (wlan0 = Wi-Fi, ap0 = hotspot, rmnet = mobile). */
