@@ -106,6 +106,14 @@ object ApiServer {
     @Volatile
     private var systemPrompt: String = DEFAULT_SYSTEM_PROMPT
 
+    /** Current engine selection, published by the Activity (mirror of /api/settings). */
+    @Volatile
+    var settings: EngineSettings = EngineSettings()
+
+    /** Persists a POST /api/settings body; set by the Activity to SettingsStore. */
+    @Volatile
+    internal var settingsSaver: ((EngineSettings) -> Unit)? = null
+
     private var server: io.ktor.server.engine.EmbeddedServer<*, *>? = null
 
     /** When this process started, for the `uptime` field of /health. */
@@ -116,7 +124,7 @@ object ApiServer {
         this.port = port
         this.systemPrompt = systemPrompt.ifBlank { DEFAULT_SYSTEM_PROMPT }
         server = embeddedServer(CIO, port = port, host = bindAddress) {
-            install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+            install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true; encodeDefaults = true }) }
             // On Android a missing dependency shows up as a bare 500: the message is
             // returned instead, so the error can be read without a debugger.
             install(StatusPages) {
@@ -179,6 +187,31 @@ object ApiServer {
             )
         }
 
+        // Engine selection, mirroring the desktop /api/settings and /api/services.
+        get("/api/settings") {
+            call.respond(ApiServer.settings)
+        }
+        post("/api/settings") {
+            val incoming = call.receive<EngineSettings>()
+            ApiServer.settings = incoming
+            ApiServer.settingsSaver?.invoke(incoming)
+            call.respond(incoming)
+        }
+        get("/api/services") {
+            call.respond(
+                buildJsonObject {
+                    put("llm", buildJsonObject {
+                        put("provider", ApiServer.settings.llm.provider)
+                        put("loaded", LlamaEngine.loaded)
+                    })
+                    put("stt", buildJsonObject { put("provider", ApiServer.settings.stt.provider) })
+                    put("tts", buildJsonObject { put("provider", ApiServer.settings.tts.provider) })
+                    put("gpuLayers", ApiServer.settings.gpuLayers)
+                    put("threads", ApiServer.settings.threads)
+                    put("contextSize", ApiServer.settings.contextSize)
+                },
+            )
+        }
         get("/v1/models") {
             call.respond(
                 buildJsonObject {

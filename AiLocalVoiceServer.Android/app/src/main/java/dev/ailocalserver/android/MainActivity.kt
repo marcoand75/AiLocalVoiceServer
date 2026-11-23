@@ -16,6 +16,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -111,18 +112,25 @@ private fun Dashboard() {
     val initialPaths = remember { defaultPaths(context) }
     var modelPath by remember { mutableStateOf(initialPaths.first) }
     var mmprojPath by remember { mutableStateOf(initialPaths.second) }
+
+    // Engine selection, persisted (mirrors the desktop settings.json).
+    val initialSettings = remember { SettingsStore.load(context) }
     // CPU by default: on this Adreno 825 OpenCL is correct but slower in decode
     // (~7 tok/s vs ~15-19 on CPU) and aborts on long prompts. Raise it to offload.
-    var gpuLayers by remember { mutableFloatStateOf(0f) }
-    var port by remember { mutableFloatStateOf(17500f) }
-    var language by remember { mutableStateOf("it") }
-    var voice by remember { mutableStateOf("female") }
+    var gpuLayers by remember { mutableFloatStateOf(initialSettings.gpuLayers.toFloat()) }
+    var port by remember { mutableFloatStateOf(initialSettings.port.toFloat()) }
+    var language by remember { mutableStateOf(initialSettings.stt.language) }
+    var voice by remember { mutableStateOf(initialSettings.tts.voice) }
+    var llmProvider by remember { mutableStateOf(initialSettings.llm.provider) }
+    var sttProvider by remember { mutableStateOf(initialSettings.stt.provider) }
+    var ttsProvider by remember { mutableStateOf(initialSettings.tts.provider) }
+    var voices by remember { mutableStateOf(emptyList<TtsVoiceInfo>()) }
 
     var loaded by remember { mutableStateOf(false) }
     var serverUp by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Pronto") }
-    var bindAddress by remember { mutableStateOf("0.0.0.0") }
+    var bindAddress by remember { mutableStateOf(initialSettings.bindAddress) }
 
     var draft by remember { mutableStateOf("") }
     var chat by remember { mutableStateOf(listOf<Pair<String, String>>()) }
@@ -130,7 +138,45 @@ private fun Dashboard() {
 
     // Auto start: on by default, stored in the preferences.
     val prefs = remember { context.getSharedPreferences("ailocal_ui", android.content.Context.MODE_PRIVATE) }
-    var autoStart by remember { mutableStateOf(prefs.getBoolean("auto_start", true)) }
+    var autoStart by remember { mutableStateOf(initialSettings.autoStart) }
+
+    // Voice list comes from the loaded engine (mtmd enumerates its speakers).
+    LaunchedEffect(loaded, ttsProvider) {
+        if (loaded) {
+            voices = withContext(Dispatchers.IO) {
+                runCatching {
+                    LlamaEngine.nativeVoices().split(",")
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .map { TtsVoiceInfo(it, it.replaceFirstChar { c -> c.uppercase() }) }
+                }.getOrDefault(emptyList())
+            }
+        }
+    }
+
+    /** Snapshot of the current selection, used for both the API and persistence. */
+    fun currentSettings() = EngineSettings(
+        llm = LlmEngineSettings(provider = llmProvider, model = modelPath),
+        stt = SttEngineSettings(provider = sttProvider, model = modelPath, language = language),
+        tts = TtsEngineSettings(provider = ttsProvider, voice = voice, language = language),
+        gpuLayers = gpuLayers.toInt(),
+        threads = 4,
+        contextSize = LlamaEngine.contextSize,
+        port = port.toInt(),
+        bindAddress = bindAddress,
+        autoStart = autoStart,
+        keepScreenOn = keepScreenOn,
+        modelPath = modelPath,
+        mmprojPath = mmprojPath,
+    )
+
+    // Persist every setting change, like the desktop AppSettingsStore.
+    LaunchedEffect(
+        llmProvider, sttProvider, ttsProvider, language, voice, gpuLayers, port,
+        bindAddress, autoStart, keepScreenOn,
+    ) {
+        SettingsStore.save(context, currentSettings())
+    }
 
     // Folder picker (SAF): the chosen GGUF are copied into the app storage, because
     // llama.cpp cannot open a content:// URI.
@@ -170,6 +216,8 @@ private fun Dashboard() {
             }
             loaded = ok
             if (ok) {
+                ApiServer.settings = currentSettings()
+                ApiServer.settingsSaver = { SettingsStore.save(context, it) }
                 ApiServer.start(port, bindAddress = bind)
                 serverUp = true
                 status = "Motore attivo · API :$port"
@@ -293,6 +341,10 @@ private fun Dashboard() {
                 port = port, onPort = { port = it },
                 language = language, onLanguage = { language = it },
                 voice = voice, onVoice = { voice = it },
+                llmProvider = llmProvider, onLlmProvider = { llmProvider = it },
+                sttProvider = sttProvider, onSttProvider = { sttProvider = it },
+                ttsProvider = ttsProvider, onTtsProvider = { ttsProvider = it },
+                voices = voices,
                 autoStart = autoStart, onAutoStart = {
                     autoStart = it
                     prefs.edit().putBoolean("auto_start", it).apply()
@@ -383,6 +435,10 @@ private fun EngineScreen(
     port: Float, onPort: (Float) -> Unit,
     language: String, onLanguage: (String) -> Unit,
     voice: String, onVoice: (String) -> Unit,
+    llmProvider: String, onLlmProvider: (String) -> Unit,
+    sttProvider: String, onSttProvider: (String) -> Unit,
+    ttsProvider: String, onTtsProvider: (String) -> Unit,
+    voices: List<TtsVoiceInfo>,
     autoStart: Boolean, onAutoStart: (Boolean) -> Unit,
     loaded: Boolean, serverUp: Boolean, busy: Boolean, status: String, backend: String,
     ips: List<String>,
@@ -413,6 +469,76 @@ private fun EngineScreen(
                 }
             }
         }
+
+        // Engine routing, mirroring the desktop settings (Models:Llm/Stt/Tts:Provider).
+        Card {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Motori", fontWeight = FontWeight.SemiBold)
+                Text("LLM", style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = llmProvider == EngineSettings.PROVIDER_OMNI,
+                        onClick = { onLlmProvider(EngineSettings.PROVIDER_OMNI) },
+                        label = { Text("Omni") },
+                    )
+                    FilterChip(
+                        selected = llmProvider == EngineSettings.PROVIDER_TEXT,
+                        onClick = { onLlmProvider(EngineSettings.PROVIDER_TEXT) },
+                        label = { Text("Solo testo") },
+                    )
+                }
+                Text("STT", style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = sttProvider == EngineSettings.PROVIDER_OMNI,
+                        onClick = { onSttProvider(EngineSettings.PROVIDER_OMNI) },
+                        label = { Text("Omni") },
+                    )
+                    FilterChip(
+                        selected = sttProvider == EngineSettings.PROVIDER_SHERPA,
+                        onClick = { onSttProvider(EngineSettings.PROVIDER_SHERPA) },
+                        label = { Text("Sherpa-onnx") },
+                    )
+                }
+                Text("TTS", style = MaterialTheme.typography.labelMedium)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterChip(
+                        selected = ttsProvider == EngineSettings.TTS_OMNI,
+                        onClick = { onTtsProvider(EngineSettings.TTS_OMNI) },
+                        label = { Text("LFM3-Omni") },
+                    )
+                    FilterChip(
+                        selected = ttsProvider == EngineSettings.TTS_SUPERTONIC,
+                        onClick = { onTtsProvider(EngineSettings.TTS_SUPERTONIC) },
+                        label = { Text("Supertonic") },
+                    )
+                    FilterChip(
+                        selected = ttsProvider == EngineSettings.TTS_KOKORO,
+                        onClick = { onTtsProvider(EngineSettings.TTS_KOKORO) },
+                        label = { Text("Kokoro") },
+                    )
+                }
+                if (voices.isNotEmpty()) {
+                    Text("Voce", style = MaterialTheme.typography.labelMedium)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        for (v in voices) {
+                            FilterChip(
+                                selected = voice == v.id,
+                                onClick = { onVoice(v.id) },
+                                label = { Text(v.name) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         Card {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
