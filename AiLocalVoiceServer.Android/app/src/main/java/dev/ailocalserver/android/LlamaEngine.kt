@@ -20,6 +20,9 @@ import kotlinx.serialization.json.Json
 object LlamaEngine {
     private const val TAG = "LlamaEngine"
 
+    /** Optional KEY=VALUE overrides for the Vulkan env, pushed for experiments. */
+    private const val ENV_FILE = "/data/local/tmp/ggml_vk.env"
+
     @Serializable
     data class Msg(val role: String, val content: String)
 
@@ -49,8 +52,41 @@ object LlamaEngine {
     external fun nativeSpeak(text: String, voice: String, lang: String): String
     external fun nativeVoices(): String
 
+    /**
+     * The Adreno Vulkan drivers advertise cooperative-matrix features they do not
+     * implement correctly: llama.cpp then loads the model on the GPU but produces
+     * garbled text. Turn the feature off before the native library reads its
+     * environment (it samples these once, when the device is initialised).
+     *
+     * Extra KEY=VALUE lines can be dropped in [ENV_FILE] to experiment without a
+     * rebuild; they override the defaults.
+     */
+    private fun tuneVulkanEnv() {
+        val set = linkedMapOf(
+            "GGML_VK_DISABLE_COOPMAT" to "1",
+            "GGML_VK_DISABLE_COOPMAT2" to "1",
+            "GGML_VK_DISABLE_COOPMAT_MAINTENANCE1" to "1",
+            "GGML_VK_DISABLE_COOPMAT2_DECODE_VECTOR" to "1",
+        )
+        runCatching {
+            val file = java.io.File(ENV_FILE)
+            if (file.isFile) {
+                for (raw in file.readLines()) {
+                    val t = raw.trim()
+                    if (t.isEmpty() || t.startsWith("#")) continue
+                    val i = t.indexOf('=')
+                    if (i > 0) set[t.substring(0, i).trim()] = t.substring(i + 1).trim()
+                }
+            }
+        }
+        for ((key, value) in set) {
+            runCatching { android.system.Os.setenv(key, value, true) }
+        }
+    }
+
     private fun ensureLibrary(): Boolean {
         if (available) return true
+        tuneVulkanEnv()
         available = try {
             System.loadLibrary("ailocal_llama")
             true
