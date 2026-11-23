@@ -42,7 +42,13 @@ object LlamaEngine {
     private var backend = "CPU"
 
     fun setBackend(value: String) { backend = value }
-    fun backendLabel(): String = backend
+
+    /** Offloaded layers actually in use; 0 means the model runs on the CPU. */
+    @Volatile
+    var gpuLayers: Int = 0
+
+    /** The GPU actually doing the work, or CPU when nothing is offloaded. */
+    fun backendLabel(): String = if (gpuLayers > 0) backend else "CPU"
 
     /** Writable dir for the compiled OpenCL kernels; set it from the Activity. */
     @Volatile

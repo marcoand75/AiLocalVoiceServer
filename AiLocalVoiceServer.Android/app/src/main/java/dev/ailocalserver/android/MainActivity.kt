@@ -163,6 +163,7 @@ private fun Dashboard() {
         status = "Caricamento del modello…"
         // Apply the env overrides before contextSize is read.
         LlamaEngine.prepare()
+        LlamaEngine.gpuLayers = gpuLayers.toInt()
         scope.launch {
             val ok = withContext(Dispatchers.Default) {
                 LlamaEngine.load(modelPath.trim(), mmprojPath.trim(), gpuLayers.toInt(), 4, LlamaEngine.contextSize)
