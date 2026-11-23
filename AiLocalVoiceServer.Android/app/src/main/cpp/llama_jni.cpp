@@ -21,6 +21,7 @@
 #include "mtmd.h"
 #include "mtmd-helper.h"
 #include "ggml.h"
+#include "ggml-backend.h"
 #include "common/chat.h"
 
 #define TAG "ailocal_llama"
@@ -179,6 +180,9 @@ bool loadNative(const std::string & model_path, const std::string & mmproj_path,
     g_n_threads = threads > 0 ? threads : 4;
     g_n_ctx = ctx_size > 0 ? ctx_size : 16384;
 
+    // Register the dynamically loaded backends (OpenCL lives in libggml-opencl.so).
+    // Without this call only the CPU backend is registered, so n_gpu_layers is ignored.
+    ggml_backend_load_all();
     llama_backend_init();
     LOGI("omni devices: %zu", ggml_backend_dev_count());
 

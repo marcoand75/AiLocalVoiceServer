@@ -28,6 +28,11 @@
         android:theme="@style/Theme.AiLocalVoiceServer.Splash"
         android:usesCleartextTraffic="true">
 
+        <!-- Vendor (non-NDK) OpenCL loader: optional, resolved at runtime. -->
+        <uses-native-library
+            android:name="libOpenCL.so"
+            android:required="false" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

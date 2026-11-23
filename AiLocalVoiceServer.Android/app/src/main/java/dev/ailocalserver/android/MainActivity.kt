@@ -60,9 +60,19 @@ class MainActivity : ComponentActivity() {
         LogFile.init(this)
         // The language is saved in the preferences (the chip in the top bar switches it).
         Lang.load(this, getSharedPreferences("ailocal_ui", MODE_PRIVATE).getString("lang", "it") ?: "it")
-        // Vulkan is used only when libggml-vulkan.so is bundled: otherwise the CPU backend runs.
+        // OpenCL (Adreno) is the preferred GPU path; Vulkan is kept for other devices.
+        // Only used when the matching backend .so is bundled: otherwise CPU.
+        val hasOpenCL = File(applicationInfo.nativeLibraryDir, "libggml-opencl.so").exists()
         val hasVulkan = File(applicationInfo.nativeLibraryDir, "libggml-vulkan.so").exists()
-        LlamaEngine.setBackend(if (hasVulkan) "GPU · Vulkan" else "CPU")
+        LlamaEngine.setBackend(
+            when {
+                hasOpenCL -> "GPU · OpenCL"
+                hasVulkan -> "GPU · Vulkan"
+                else -> "CPU"
+            },
+        )
+        // Compiled OpenCL kernels are cached here instead of being rebuilt each start.
+        LlamaEngine.kernelCacheDir = File(cacheDir, "opencl-kernels").apply { mkdirs() }.absolutePath
 
         setContent {
             MaterialTheme(
@@ -101,7 +111,9 @@ private fun Dashboard() {
     val initialPaths = remember { defaultPaths(context) }
     var modelPath by remember { mutableStateOf(initialPaths.first) }
     var mmprojPath by remember { mutableStateOf(initialPaths.second) }
-    var gpuLayers by remember { mutableFloatStateOf(99f) }
+    // CPU by default: on this Adreno 825 OpenCL is correct but slower in decode
+    // (~7 tok/s vs ~15-19 on CPU) and aborts on long prompts. Raise it to offload.
+    var gpuLayers by remember { mutableFloatStateOf(0f) }
     var port by remember { mutableFloatStateOf(17500f) }
     var language by remember { mutableStateOf("it") }
     var voice by remember { mutableStateOf("female") }

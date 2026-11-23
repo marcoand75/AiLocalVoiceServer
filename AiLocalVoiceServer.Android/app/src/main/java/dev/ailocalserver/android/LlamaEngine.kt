@@ -44,6 +44,10 @@ object LlamaEngine {
     fun setBackend(value: String) { backend = value }
     fun backendLabel(): String = backend
 
+    /** Writable dir for the compiled OpenCL kernels; set it from the Activity. */
+    @Volatile
+    var kernelCacheDir: String? = null
+
     external fun nativeLoad(modelPath: String, mmprojPath: String, gpuLayers: Int, threads: Int, contextSize: Int): String
     external fun nativeFree()
     external fun nativeTranscribe(pcm16Base64: String, language: String?): String
@@ -81,6 +85,11 @@ object LlamaEngine {
         }
         for ((key, value) in set) {
             runCatching { android.system.Os.setenv(key, value, true) }
+        }
+        // Keep the compiled OpenCL kernels on disk: rebuilding them costs seconds
+        // on every start otherwise.
+        kernelCacheDir?.let { dir ->
+            runCatching { android.system.Os.setenv("GGML_OPENCL_KERNEL_CACHE_DIR", dir, true) }
         }
     }
 
