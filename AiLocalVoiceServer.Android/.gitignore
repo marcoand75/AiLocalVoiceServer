@@ -1,0 +1,11 @@
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# The llama.cpp clone (~655 MB, its own git repo): reproducible, not in git.
+native/
