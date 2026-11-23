@@ -180,18 +180,19 @@ bool loadNative(const std::string & model_path, const std::string & mmproj_path,
     g_n_threads = threads > 0 ? threads : 4;
     g_n_ctx = ctx_size > 0 ? ctx_size : 16384;
 
-    // Register the dynamically loaded backends (OpenCL lives in libggml-opencl.so).
-    // Without this call only the CPU backend is registered, so n_gpu_layers is ignored.
-    ggml_backend_load_all();
-    llama_backend_init();
-    LOGI("omni devices: %zu", ggml_backend_dev_count());
-
-    // Route the llama.cpp/ggml log to logcat: without it the load errors are invisible.
+    // Route the llama.cpp/ggml log to logcat FIRST: the backend init below is the
+    // noisiest part (Vulkan device enumeration, OpenCL platforms) and would be lost.
     auto log_line = [](ggml_log_level level, const char * text, void *) {
         __android_log_print(ANDROID_LOG_INFO, "llama", "%s", text);
     };
     llama_log_set(log_line, nullptr);
     ggml_log_set(log_line, nullptr);
+
+    // Register the dynamically loaded backends (OpenCL lives in libggml-opencl.so).
+    // Without this call only the CPU backend is registered, so n_gpu_layers is ignored.
+    ggml_backend_load_all();
+    llama_backend_init();
+    LOGI("omni devices: %zu", ggml_backend_dev_count());
 
     llama_model_params model_params = llama_model_default_params();
     model_params.n_gpu_layers = gpu_layers;
