@@ -20,6 +20,7 @@
 #include "llama.h"
 #include "mtmd.h"
 #include "mtmd-helper.h"
+#include "ggml.h"
 #include "common/chat.h"
 
 #define TAG "ailocal_llama"
@@ -42,6 +43,10 @@ const llama_vocab * g_vocab = nullptr;
 int g_n_threads = 4;
 int g_n_ctx = 16384;
 bool g_loaded = false;
+
+// Statistics of the last chat turn (tokens generated and wall time).
+int64_t g_last_tokens = 0;
+int64_t g_last_ms = 0;
 
 std::string jstringToStd(JNIEnv * env, jstring value) {
     if (value == nullptr) return {};
@@ -175,6 +180,14 @@ bool loadNative(const std::string & model_path, const std::string & mmproj_path,
     g_n_ctx = ctx_size > 0 ? ctx_size : 16384;
 
     llama_backend_init();
+    LOGI("omni devices: %zu", ggml_backend_dev_count());
+
+    // Route the llama.cpp/ggml log to logcat: without it the load errors are invisible.
+    auto log_line = [](ggml_log_level level, const char * text, void *) {
+        __android_log_print(ANDROID_LOG_INFO, "llama", "%s", text);
+    };
+    llama_log_set(log_line, nullptr);
+    ggml_log_set(log_line, nullptr);
 
     llama_model_params model_params = llama_model_default_params();
     model_params.n_gpu_layers = gpu_layers;
@@ -203,7 +216,9 @@ bool loadNative(const std::string & model_path, const std::string & mmproj_path,
     g_vocab = llama_model_get_vocab(g_model);
 
     mtmd_context_params mparams = mtmd_context_params_default();
-    mparams.use_gpu = gpu_layers > 0;
+    // The audio projector stays on the CPU: on some drivers (Adreno) the GPU path
+    // makes the whole model load fail.
+    mparams.use_gpu = false;
     g_mtmd = mtmd_init_from_file(mmproj_path.c_str(), g_model, mparams);
     if (g_mtmd == nullptr) {
         error = "mtmd_init_from_file failed: " + mmproj_path;
@@ -229,7 +244,9 @@ void freeNative() {
 // ---------------------------------------------------------------- sampling
 
 std::string generate(int max_tokens, float temperature) {
+    auto start = std::chrono::steady_clock::now();
     std::string out;
+    int tokens = 0;
     llama_sampler * sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
     if (temperature > 0.0f) llama_sampler_chain_add(sampler, llama_sampler_init_temp(temperature));
     llama_sampler_chain_add(sampler, llama_sampler_init_dist(0));
@@ -243,9 +260,13 @@ std::string generate(int max_tokens, float temperature) {
 
         llama_batch batch = llama_batch_get_one(&id, 1);
         if (llama_decode(g_ctx, batch) != 0) break;
+        tokens++;
     }
 
     llama_sampler_free(sampler);
+    g_last_tokens = tokens;
+    g_last_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - start).count();
     return out;
 }
 
@@ -285,6 +306,11 @@ Java_dev_ailocalserver_android_LlamaEngine_nativeVoices(JNIEnv * env, jobject) {
 }
 
 extern "C" JNIEXPORT jstring JNICALL
+Java_dev_ailocalserver_android_LlamaEngine_nativeLastStats(JNIEnv * env, jobject) {
+    return stdToJstring(env, std::to_string(g_last_tokens) + "," + std::to_string(g_last_ms));
+}
+
+extern "C" JNIEXPORT jstring JNICALL
 Java_dev_ailocalserver_android_LlamaEngine_nativeChat(JNIEnv * env, jobject, jstring jMessages,
                                                       jint maxTokens, jfloat temperature) {
     std::lock_guard<std::mutex> lock(g_mutex);
@@ -311,7 +337,25 @@ Java_dev_ailocalserver_android_LlamaEngine_nativeChat(JNIEnv * env, jobject, jst
         start = end + 1;
     }
 
-    std::string prompt = buildChatPrompt(hasSystem ? system : std::string(), roles, contents);
+    std::string prompt;
+
+    // The model's own Jinja template (the same one used by llama-server and the desktop):
+        // a hand-built ChatML is subtly different and makes the model answer the system prompt.
+    auto tmpls = common_chat_templates_init(g_model, "");
+    common_chat_templates_inputs inputs;
+    if (!system.empty() || hasSystem) inputs.messages.push_back({"system", system});
+    for (size_t i = 0; i < roles.size(); i++) inputs.messages.push_back({roles[i], contents[i]});
+    inputs.add_generation_prompt = true;
+    inputs.use_jinja = true;
+    inputs.enable_thinking = false;
+    inputs.add_bos = true;
+    try {
+        prompt = common_chat_templates_apply(tmpls.get(), inputs).prompt.str();
+    } catch (const std::exception & e) {
+        LOGE("omni chat: template failed: %s", e.what());
+    }
+    if (prompt.empty()) prompt = buildChatPrompt(hasSystem ? system : std::string(), roles, contents);
+
     LOGI("omni chat prompt: %s", prompt.substr(0, 400).c_str());
 
     clearKV();

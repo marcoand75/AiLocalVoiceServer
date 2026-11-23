@@ -34,9 +34,17 @@ object LlamaEngine {
     @Volatile
     private var available = false
 
+    // "CPU" or "GPU · Vulkan": set at startup from the bundled libraries.
+    @Volatile
+    private var backend = "CPU"
+
+    fun setBackend(value: String) { backend = value }
+    fun backendLabel(): String = backend
+
     external fun nativeLoad(modelPath: String, mmprojPath: String, gpuLayers: Int, threads: Int, contextSize: Int): String
     external fun nativeFree()
     external fun nativeTranscribe(pcm16Base64: String, language: String?): String
+    external fun nativeLastStats(): String
     external fun nativeChat(messagesJson: String, maxTokens: Int, temperature: Float): String
     external fun nativeSpeak(text: String, voice: String, lang: String): String
     external fun nativeVoices(): String
@@ -61,6 +69,20 @@ object LlamaEngine {
             if (result.equals("ok", ignoreCase = true)) {
                 lastError = null
                 true
+            } else if (gpuLayers > 0) {
+                // The GPU could not be used (no Vulkan device, or the model does not fit):
+                // fall back to the CPU instead of leaving the engine unusable.
+        android.util.Log.w("LlamaEngine", "GPU load failed ($result), retrying on CPU")
+        try { nativeFree() } catch (_: Throwable) { }
+        val cpu = nativeLoad(modelPath, mmprojPath, 0, threads, contextSize)
+        if (cpu.equals("ok", ignoreCase = true)) {
+            setBackend("CPU · fallback")
+            lastError = null
+            true
+        } else {
+            lastError = cpu
+            false
+        }
             } else {
                 lastError = result
                 Log.e(TAG, "load failed: $result")
@@ -90,8 +112,21 @@ object LlamaEngine {
         if (result.startsWith("not implemented")) {
             throw IllegalStateException("Il riconoscimento vocale non è ancora collegato (nativeTranscribe)")
         }
+        LogFile.append("ASR: ${result.length} chars")
         return stripThink(result)
     }
+
+    // Statistics of the last turn, for the performance card.
+    @Volatile
+    var lastTokens: Int = 0
+        private set
+
+    @Volatile
+    var lastMs: Long = 0L
+        private set
+
+    val lastTps: Double
+        get() = if (lastMs > 0) lastTokens * 1000.0 / lastMs else 0.0
 
     /** Chat: the messages go to the model as they are (the omni template is applied). */
     fun chat(messages: List<Pair<String, String>>, maxTokens: Int, temperature: Float): String {
@@ -100,7 +135,13 @@ object LlamaEngine {
         val encoded = messages.joinToString("\n") { (role, content) ->
             "$role\t${content.replace('\n', ' ').replace('\t', ' ')}"
         }
-        return stripThink(nativeChat(encoded, maxTokens, temperature))
+        val answer = stripThink(nativeChat(encoded, maxTokens, temperature))
+        val stats = nativeLastStats().split(',')
+        lastTokens = stats.getOrNull(0)?.toIntOrNull() ?: 0
+        lastMs = stats.getOrNull(1)?.toLongOrNull() ?: 0L
+        Log.d(TAG, "chat: ${answer.length} chars | $lastTokens tok in ${lastMs} ms (${String.format("%.1f", lastTps)} tok/s)")
+        LogFile.append("chat: $answer")
+        return answer
     }
 
     /** The model may emit an empty think block: it is not part of the answer. */
@@ -114,6 +155,7 @@ object LlamaEngine {
         if (base64.startsWith("not implemented")) {
             throw IllegalStateException("La sintesi vocale non è ancora collegata (nativeSpeak)")
         }
+        LogFile.append("tts: ${text.length} chars -> ${base64.length} b64")
         return Base64.decode(base64, Base64.DEFAULT)
     }
 

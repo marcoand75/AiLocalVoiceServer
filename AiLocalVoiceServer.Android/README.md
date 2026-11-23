@@ -145,10 +145,21 @@ Stesso modello del server desktop:
 
 - **Storico per `chat_id`**, TTL **2 minuti** (`ChatHistory`).
 - A ogni turno il client manda l'audio; il server trascrive, aggiunge il messaggio **user** allo storico, interroga il modello con **tutti** i turni (max 8) e aggiunge la risposta **assistant**.
-- **System prompt**: se il client non manda un messaggio `system`, viene anteposto quello configurato (`ApiServer.DEFAULT_SYSTEM_PROMPT`, lo stesso "Sei Sparky…" del desktop). Senza di esso il modello perdeva il personaggio e la lingua.
-- Il prompt è costruito con il **template chat di LFM3-Omni** (`<|im_start|>role … <|im_end|>`), come `/v1/chat/completions`.
+- **System prompt**: se il client non manda un messaggio `system`, viene anteposto `ApiServer.DEFAULT_SYSTEM_PROMPT` (lo stesso "Sei Sparky…" del desktop).
+- **Template**: il prompt è costruito con il **template Jinja del modello** (`common_chat_templates_apply`, `enable_thinking=false`, `add_generation_prompt=true`) — **non** con un ChatML scritto a mano. La differenza era visibile: con il ChatML manuale il modello ripeteva il system prompt; con il template del modello risponde correttamente.
 
-## 6. Limiti e rischi
+## 6. UI (Material 3)
+
+- **Un solo pulsante** *Avvia / Ferma* per motore + API.
+- **Switch "Avvio automatico"** (default ON): all'apertura l'app carica il modello e avvia l'API; con OFF si avvia a mano.
+- **Backend** mostrato nella top bar: `CPU` oppure `GPU · Vulkan` (dipende da `libggml-vulkan.so`).
+- **Log**: sezione dedicata con il file `engine.log` (max 2 MB), pulsanti *Aggiorna* e *Condividi*.
+- **Contatori di performance**: dopo ogni risposta la chat mostra **token generati, millisecondi e tok/s** (misurati dal JNI); durante la generazione compare una barra di avanzamento.
+- **Sistema**: card con backend (`CPU`), thread, contesto e modello.
+- **Sfoglia cartella** (SAF): i GGUF scelti vengono copiati in `files/models` (llama.cpp non apre `content://`).
+- Layout: `Scaffold` + `TopAppBar` + `NavigationBar` (Motore / Chat / Log), palette Win11 (accento `#0067C0`), tema scuro automatico.
+
+## 7. Limiti e rischi
 
 | Limite | Note |
 |---|---|
@@ -161,7 +172,7 @@ Stesso modello del server desktop:
 
 ---
 
-## 7. Stato
+## 8. Stato
 
 - [x] Progetto Gradle + Compose (APK compilato)
 - [x] Dashboard: stato, modello, API, chat, voce

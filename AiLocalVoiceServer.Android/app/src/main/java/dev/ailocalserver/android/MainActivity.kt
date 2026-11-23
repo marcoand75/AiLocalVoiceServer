@@ -1,15 +1,17 @@
 package dev.ailocalserver.android
 
 import android.Manifest
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -27,12 +29,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.net.Inet4Address
-import java.net.NetworkInterface
 
 /**
- * The dashboard of the phone: it loads the omni model, starts the HTTP API and shows
- * the status of the three engines (chat, STT, TTS), all on the same model.
+ * The dashboard of the phone: one button starts the whole engine (model + HTTP API),
+ * with an option to start automatically at launch. Three sections: Motore, Chat, Log.
  */
 class MainActivity : ComponentActivity() {
 
@@ -47,370 +47,539 @@ class MainActivity : ComponentActivity() {
             permission.launch(Manifest.permission.RECORD_AUDIO)
         }
 
+        LogFile.init(this)
+        // Vulkan is used only when libggml-vulkan.so is bundled: otherwise the CPU backend runs.
+        val hasVulkan = File(applicationInfo.nativeLibraryDir, "libggml-vulkan.so").exists()
+        LlamaEngine.setBackend(if (hasVulkan) "GPU · Vulkan" else "CPU")
+
         setContent {
-            // The palette of the desktop dashboard (Segoe/Win11): light by default, dark with the system.
-            val colors = if (isSystemInDarkTheme()) DarkColors else LightColors
-            MaterialTheme(colorScheme = colors) {
-                Surface(modifier = Modifier.fillMaxSize(), color = colors.background) { Dashboard() }
+            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors) {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    Dashboard()
+                }
+            }
+        }
+    }
+}
+
+private enum class Section(val label: String) {
+    MOTORE("Motore"),
+    CHAT("Chat"),
+    LOG("Log"),
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Dashboard() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+
+    var section by remember { mutableStateOf(Section.MOTORE) }
+
+    val initialPaths = remember { defaultPaths(context) }
+    var modelPath by remember { mutableStateOf(initialPaths.first) }
+    var mmprojPath by remember { mutableStateOf(initialPaths.second) }
+    var gpuLayers by remember { mutableFloatStateOf(99f) }
+    var port by remember { mutableFloatStateOf(17500f) }
+    var language by remember { mutableStateOf("it") }
+    var voice by remember { mutableStateOf("female") }
+
+    var loaded by remember { mutableStateOf(false) }
+    var serverUp by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("Pronto") }
+
+    var draft by remember { mutableStateOf("") }
+    var chat by remember { mutableStateOf(listOf<Pair<String, String>>()) }
+    var logText by remember { mutableStateOf("") }
+
+    // Auto start: on by default, stored in the preferences.
+    val prefs = remember { context.getSharedPreferences("ailocal_ui", android.content.Context.MODE_PRIVATE) }
+    var autoStart by remember { mutableStateOf(prefs.getBoolean("auto_start", true)) }
+
+    // Folder picker (SAF): the chosen GGUF are copied into the app storage, because
+    // llama.cpp cannot open a content:// URI.
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            ModelPicker.saveTree(context, uri)
+            scope.launch {
+                busy = true
+                val files = withContext(Dispatchers.IO) { ModelPicker.listGguf(context, uri) }
+                val paths = withContext(Dispatchers.IO) {
+                    val model = ModelPicker.guessModel(files)?.let { ModelPicker.copyToApp(context, it) }
+                    val mmproj = ModelPicker.guessMmproj(files)?.let { ModelPicker.copyToApp(context, it) }
+                    model to mmproj
+                }
+                if (paths.first != null) modelPath = paths.first!!
+                if (paths.second != null) mmprojPath = paths.second!!
+                busy = false
+                status = if (files.isEmpty()) "Nessun file .gguf nella cartella" else "File copiati nella cartella dell'app"
+            }
+        }
+    }
+
+    fun refreshLog() {
+        logText = LogFile.read(context)
+    }
+
+    fun startEngine() {
+        if (busy) return
+        busy = true
+        status = "Caricamento del modello…"
+        scope.launch {
+            val ok = withContext(Dispatchers.Default) {
+                LlamaEngine.load(modelPath.trim(), mmprojPath.trim(), gpuLayers.toInt(), 4, 16384)
+            }
+            loaded = ok
+            if (ok) {
+                ApiServer.start(port.toInt())
+                serverUp = true
+                status = "Motore attivo · API :${port.toInt()}"
+            } else {
+                status = LlamaEngine.lastError ?: "errore di caricamento"
+            }
+            busy = false
+        }
+    }
+
+    fun stopEngine() {
+        ApiServer.stop()
+        LlamaEngine.free()
+        serverUp = false
+        loaded = false
+        status = "Motore fermo"
+    }
+
+    // Auto start, once per process.
+    val started = remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (autoStart && !started.value) {
+            started.value = true
+            startEngine()
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text("AiLocalVoiceServer", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (loaded) "LFM3-Omni · ${LlamaEngine.backendLabel()}" else "motore fermo",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
+                actions = {
+                    AssistChip(
+                        onClick = { },
+                        label = { Text(if (serverUp) "API" else "off") },
+                        colors = AssistChipDefaults.assistChipColors(
+                            containerColor = if (serverUp) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant,
+                        ),
+                    )
+                },
+            )
+        },
+        bottomBar = {
+            NavigationBar {
+                Section.entries.forEach { item ->
+                    NavigationBarItem(
+                        selected = section == item,
+                        onClick = { section = item },
+                        icon = { Text(if (section == item) "●" else "○") },
+                        label = { Text(item.label) },
+                    )
+                }
+            }
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        when (section) {
+            Section.MOTORE -> EngineScreen(
+                modifier = Modifier.padding(padding),
+                modelPath = modelPath, onModelPath = { modelPath = it },
+                mmprojPath = mmprojPath, onMmproj = { mmprojPath = it },
+                gpuLayers = gpuLayers, onGpu = { gpuLayers = it },
+                port = port, onPort = { port = it },
+                language = language, onLanguage = { language = it },
+                voice = voice, onVoice = { voice = it },
+                autoStart = autoStart, onAutoStart = {
+                    autoStart = it
+                    prefs.edit().putBoolean("auto_start", it).apply()
+                    if (it && !loaded) startEngine()
+                },
+                loaded = loaded, serverUp = serverUp, busy = busy, status = status,
+                backend = LlamaEngine.backendLabel(),
+                ips = LocalIps.list(),
+                onBrowse = { picker.launch(null) },
+                onStart = { startEngine() },
+                onStop = { stopEngine() },
+            )
+
+            Section.CHAT -> ChatScreen(
+                modifier = Modifier.padding(padding),
+                loaded = loaded,
+                chat = chat,
+                draft = draft,
+                onDraft = { draft = it },
+                busy = busy,
+                onSend = {
+                    val text = draft.trim()
+                    if (text.isEmpty()) return@ChatScreen
+                    draft = ""
+                    chat = chat + ("user" to text)
+                    busy = true
+                    scope.launch {
+                        val answer = withContext(Dispatchers.Default) {
+                            LlamaEngine.chat(chat.map { it.first to it.second }, 256, 0.7f)
+                        }
+                        chat = chat + ("assistant" to answer)
+                        busy = false
+                    }
+                },
+                onVoice = {
+                    busy = true
+                    scope.launch {
+                        val wav = withContext(Dispatchers.Default) { Recorder.record(4000) }
+                        val pcm = Pcm.wavToPcm16(wav)
+                        val text = withContext(Dispatchers.Default) { LlamaEngine.transcribe(pcm, language) }
+                        val answer = withContext(Dispatchers.Default) {
+                            LlamaEngine.chat(listOf("user" to text), 256, 0.7f)
+                        }
+                        val speech = withContext(Dispatchers.Default) { LlamaEngine.speak(answer, voice, language) }
+                        chat = chat + ("user" to text) + ("assistant" to answer)
+                        Player.play(speech)
+                        busy = false
+                    }
+                },
+            )
+
+            Section.LOG -> LogScreen(
+                modifier = Modifier.padding(padding),
+                text = logText,
+                onRefresh = { refreshLog() },
+                onShare = {
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, logText.take(20000))
+                        putExtra(Intent.EXTRA_SUBJECT, "AiLocalVoiceServer log")
+                    }
+                    context.startActivity(Intent.createChooser(intent, "Condividi log"))
+                },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EngineScreen(
+    modifier: Modifier,
+    modelPath: String, onModelPath: (String) -> Unit,
+    mmprojPath: String, onMmproj: (String) -> Unit,
+    gpuLayers: Float, onGpu: (Float) -> Unit,
+    port: Float, onPort: (Float) -> Unit,
+    language: String, onLanguage: (String) -> Unit,
+    voice: String, onVoice: (String) -> Unit,
+    autoStart: Boolean, onAutoStart: (Boolean) -> Unit,
+    loaded: Boolean, serverUp: Boolean, busy: Boolean, status: String, backend: String,
+    ips: List<String>,
+    onBrowse: () -> Unit,
+    onStart: () -> Unit, onStop: () -> Unit,
+) {
+    val context = LocalContext.current
+    Column(
+        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Card {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Motore omni", fontWeight = FontWeight.SemiBold)
+                        Text(status, style = MaterialTheme.typography.bodySmall)
+                    }
+                    FilledTonalButton(onClick = { if (loaded) onStop() else onStart() }, enabled = !busy) {
+                        Text(if (loaded) "Ferma" else "Avvia")
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AssistChip(onClick = { }, label = { Text(backend) })
+                    Spacer(Modifier.width(8.dp))
+                    AssistChip(onClick = { }, label = { Text(if (serverUp) "API :${port.toInt()}" else "API ferma") })
+                }
+                HorizontalDivider()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Avvio automatico", style = MaterialTheme.typography.bodyMedium)
+                        Text("All'apertura dell'app", style = MaterialTheme.typography.labelSmall)
+                    }
+                    Switch(checked = autoStart, onCheckedChange = onAutoStart)
+                }
+            }
+        }
+
+        Card {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Modello", fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(
+                    value = modelPath, onValueChange = onModelPath,
+                    label = { Text("Modello GGUF") }, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = mmprojPath, onValueChange = onMmproj,
+                    label = { Text("File mmproj") }, modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = onBrowse,
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Sfoglia cartella") }
+                }
+                Text(
+                    "I file restano nella cartella scelta; il motore li apre direttamente.",
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+        }
+
+        Card {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val gpu = remember { GpuInfo.detect(context) }
+                val vulkanLib = remember {
+                    File(context.applicationInfo.nativeLibraryDir, "libggml-vulkan.so").exists()
+                }
+                val gpuSelected = gpuLayers > 0f
+
+                Text("Motore", fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (!gpuSelected) "CPU" else if (vulkanLib) "GPU · Vulkan" else "GPU (build senza Vulkan)",
+                    style = MaterialTheme.typography.labelSmall,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !gpuSelected,
+                        onClick = { onGpu(0f) },
+                        label = { Text("CPU") },
+                    )
+                    FilterChip(
+                        selected = gpuSelected,
+                        enabled = vulkanLib && gpu.vulkan,
+                        onClick = { onGpu(99f) },
+                        label = { Text("GPU") },
+                    )
+                }
+                if (!vulkanLib) {
+                    Text(
+                        "Build senza Vulkan: ricompila con -DGGML_VULKAN=ON per usare la GPU.",
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+
+                HorizontalDivider()
+                Text("Rilevamento", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall)
+                Text("GPU: ${gpu.gpu}", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "GLES ${gpu.gles} · Vulkan: ${if (gpu.vulkan) "sì" else "no"} · CPU ${gpu.cpuCores} core",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+
+                Slider(value = gpuLayers, onValueChange = onGpu, valueRange = 0f..99f)
+                Text("Livelli su GPU: ${gpuLayers.toInt()}", style = MaterialTheme.typography.labelSmall)
+                Slider(value = port, onValueChange = onPort, valueRange = 1024f..65535f)
+                Text("Porta API: ${port.toInt()}", style = MaterialTheme.typography.labelSmall)
+            }
+        }
+
+        Card {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("API HTTP", fontWeight = FontWeight.SemiBold)
+                if (serverUp) {
+                    ips.forEach { Text("http://$it:${port.toInt()}", style = MaterialTheme.typography.bodyMedium) }
+                    if (ips.isEmpty()) Text("http://0.0.0.0:${port.toInt()}")
+                } else {
+                    Text("Server fermo", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+
+        Card {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Sistema", fontWeight = FontWeight.SemiBold)
+                Text("Backend: ${LlamaEngine.backendLabel()}", style = MaterialTheme.typography.bodySmall)
+                Text("Thread: 4 · Contesto: 16384", style = MaterialTheme.typography.bodySmall)
+                Text("Modello: LFM3-Omni-2B (Q4_0)", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+
+        Card {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Sintesi e riconoscimento", fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(
+                    value = language, onValueChange = onLanguage,
+                    label = { Text("Lingua") }, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = voice, onValueChange = onVoice,
+                    label = { Text("Voce (female/male)") }, modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }
 }
 
 @Composable
-private fun Dashboard() {
-    var modelPath by remember { mutableStateOf(defaultModelPath()) }
-    var mmprojPath by remember { mutableStateOf(defaultMmprojPath()) }
-    var gpuLayers by remember { mutableFloatStateOf(99f) }
-    var port by remember { mutableFloatStateOf(17500f) }
-    var language by remember { mutableStateOf("it") }
-    var voice by remember { mutableStateOf("female") }
-
-    var status by remember { mutableStateOf("Pronto") }
-    var loaded by remember { mutableStateOf(false) }
-    var serverUp by remember { mutableStateOf(false) }
-
-    var draft by remember { mutableStateOf("") }
-    var chat by remember { mutableStateOf(listOf<Pair<String, String>>()) }
-    var busy by remember { mutableStateOf(false) }
-    var ips by remember { mutableStateOf(localIpv4Addresses()) }
-
-    val context = LocalContext.current
-
-    // The folder the user chose: the app lists the .gguf files and copies the selected ones
-    // to its private storage (llama.cpp needs real paths).
-    var ggufFiles by remember { mutableStateOf<List<ModelPicker.Entry>>(emptyList()) }
-    var modelEntry by remember { mutableStateOf<ModelPicker.Entry?>(null) }
-    var mmprojEntry by remember { mutableStateOf<ModelPicker.Entry?>(null) }
-
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) {
-            ModelPicker.saveTree(context, uri)
-            val files = ModelPicker.listGguf(context, uri)
-            ggufFiles = files
-            modelEntry = ModelPicker.guessModel(files)
-            mmprojEntry = ModelPicker.guessMmproj(files)
-            status = if (files.isEmpty()) "Nessun file .gguf nella cartella"
-            else "Trovati ${files.size} file .gguf"
-        }
-    }
-
-    val scope = rememberCoroutineScope()
-    val scroll = rememberScrollState()
-
-    // The folder is remembered between launches.
-    LaunchedEffect(Unit) {
-        // 1) the app's own external storage (files pushed with adb or copied earlier): no
-    //    permission and a real path, which llama.cpp can open.
-        var model: String? = null
-        var mmproj: String? = null
-        val ownDir = context.getExternalFilesDir(null)
-        val ownModels = ownDir?.let { File(it, "models").apply { mkdirs() } }
-        val ownModel = ownModels?.let { File(it, "LFM3-Omni-2B-Q4_0.gguf") }
-        android.util.Log.d("AiLocal", "externalDir=$ownDir")
-        android.util.Log.d("AiLocal", "model=$ownModel exists=${ownModel?.isFile}")
-        if (ownModel != null && ownModel.isFile) {
-            model = ownModel.absolutePath
-            mmproj = ownModel.parentFile?.let { File(it, "mmproj-LFM3-Omni-2B-Q4_0.gguf") }
-                ?.takeIf { it.isFile }?.absolutePath
-        }
-
-        // 2) the folder chosen with SAF.
-        if (model == null) {
-            val saved = ModelPicker.loadTree(context)
-            if (saved != null) {
-                val files = ModelPicker.listGguf(context, saved)
-                if (files.isNotEmpty()) {
-                    ggufFiles = files
-                    modelEntry = ModelPicker.guessModel(files)
-                    mmprojEntry = ModelPicker.guessMmproj(files)
-                }
-            }
-        }
-
-        if (model != null && !loaded) {
-            modelPath = model
-            mmprojPath = mmproj ?: ""
-            status = "Caricamento del modello…"
-            val ok = withContext(Dispatchers.Default) {
-                LlamaEngine.load(model, mmproj ?: "", gpuLayers.toInt(), 4, 16384)
-            }
-            loaded = ok
-            if (ok) {
-                ApiServer.start(port.toInt())
-                serverUp = true
-                ips = localIpv4Addresses()
-                status = "modello caricato · API :${port.toInt()}"
-            } else {
-                status = LlamaEngine.lastError ?: "errore di caricamento"
-            }
-        }
-    }
-
+private fun ChatScreen(
+    modifier: Modifier,
+    loaded: Boolean,
+    chat: List<Pair<String, String>>,
+    draft: String,
+    onDraft: (String) -> Unit,
+    busy: Boolean,
+    onSend: () -> Unit,
+    onVoice: () -> Unit,
+) {
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp)
-            .verticalScroll(scroll),
+        modifier = modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("AiLocalVoiceServer · Android", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("LFM3-Omni-2B · chat, STT e TTS con un solo modello", style = MaterialTheme.typography.bodySmall)
-
-        Card {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Motore omni", fontWeight = FontWeight.SemiBold)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AssistChip(onClick = { }, label = { Text(if (loaded) "caricato" else "non caricato") })
-                    Spacer(Modifier.width(8.dp))
-                    Text(status, style = MaterialTheme.typography.bodySmall)
+        Card(Modifier.weight(1f)) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (busy) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
-                // ---- file del modello: si sceglie la cartella, non i permessi globali ----
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { picker.launch(null) }) { Text("Sfoglia cartella") }
-                    if (ggufFiles.isNotEmpty()) {
-                        AssistChip(onClick = { }, label = { Text("${ggufFiles.size} .gguf") })
-                    }
+                if (chat.isEmpty()) {
+                    Text("Nessun messaggio.", style = MaterialTheme.typography.bodySmall)
                 }
-
-                if (ggufFiles.isNotEmpty()) {
-                    ModelDropdown("Modello", ggufFiles, modelEntry) { modelEntry = it }
-                    ModelDropdown("mmproj", ggufFiles, mmprojEntry) { mmprojEntry = it }
-                }
-
-                if (modelPath.isNotBlank()) Text("Modello: $modelPath", style = MaterialTheme.typography.labelSmall)
-                if (mmprojPath.isNotBlank()) Text("mmproj: $mmprojPath", style = MaterialTheme.typography.labelSmall)
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        enabled = !busy && modelEntry != null,
-                        onClick = {
-                            busy = true
-                            status = "Copia dei file nell'archivio dell'app…"
-                            scope.launch {
-                                val chosenModel = modelEntry
-                                val chosenMmproj = mmprojEntry
-                                val paths = withContext(Dispatchers.IO) {
-                                    val model = chosenModel?.let { ModelPicker.copyToApp(context, it) }
-                                    val mmproj = chosenMmproj?.let { ModelPicker.copyToApp(context, it) }
-                                    model to mmproj
-                                }
-                                val (model, mmproj) = paths
-                                modelPath = model ?: ""
-                                mmprojPath = mmproj ?: ""
-                                if (model == null) {
-                                    status = "Impossibile copiare il modello nella cartella dell'app"
-                                    busy = false
-                                    return@launch
-                                }
-                                val ok = withContext(Dispatchers.Default) {
-                                    LlamaEngine.load(model, mmproj ?: "", gpuLayers.toInt(), 4, 16384)
-                                }
-                                loaded = ok
-                                status = if (ok) "modello caricato" else (LlamaEngine.lastError ?: "errore")
-                                busy = false
-                            }
-                        },
-                    ) { Text("Carica modello") }
-
-                    OutlinedButton(
-                        enabled = loaded,
-                        onClick = {
-                            LlamaEngine.free()
-                            loaded = false
-                            status = "modello scaricato"
-                        },
-                    ) { Text("Scarica") }
-                }
-            }
-        }
-
-        Card {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("API HTTP", fontWeight = FontWeight.SemiBold)
-                if (serverUp) {
-                    val shown = ips.map { "http://$it:${port.toInt()}" }
-                    shown.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
-                    if (shown.isEmpty()) {
-                        Text("http://0.0.0.0:${port.toInt()}", style = MaterialTheme.typography.bodySmall)
-                    }
+                if (LlamaEngine.lastTokens > 0) {
+                    HorizontalDivider()
                     Text(
-                        "Stessa API del server Windows · /v1/chat/completions, /v1/audio/transcriptions, /v1/audio/speech, /v1/voice/chat",
+                        "Ultima risposta: ${LlamaEngine.lastTokens} token · ${LlamaEngine.lastMs} ms · ${"%.1f".format(LlamaEngine.lastTps)} tok/s",
                         style = MaterialTheme.typography.labelSmall,
                     )
-                } else {
-                    Text("server fermo", style = MaterialTheme.typography.bodySmall)
                 }
-                Slider(value = port, onValueChange = { port = it }, valueRange = 1024f..65535f)
-                Text("Porta ${port.toInt()}", style = MaterialTheme.typography.labelSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = {
-                        ApiServer.start(port.toInt())
-                        serverUp = true
-                        ips = localIpv4Addresses()
-                        status = if (ips.isEmpty()) "API in ascolto sulla porta ${port.toInt()}"
-                        else "API in ascolto su ${ips.joinToString(", ")}:${port.toInt()}"
-                    }) { Text("Avvia API") }
-                    OutlinedButton(onClick = {
-                        ApiServer.stop()
-                        serverUp = false
-                        status = "API fermata"
-                    }) { Text("Ferma API") }
-                }
-            }
-        }
-
-        Card {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Chat", fontWeight = FontWeight.SemiBold)
-                chat.takeLast(6).forEach { (role, text) ->
+                chat.forEach { (role, text) ->
                     Text(
                         if (role == "user") "Tu: $text" else "Omni: $text",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = if (role == "user") FontWeight.Normal else FontWeight.SemiBold,
                     )
                 }
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    label = { Text("Messaggio") },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Button(
-                    enabled = loaded && !busy && draft.isNotBlank(),
-                    onClick = {
-                        val text = draft.trim()
-                        draft = ""
-                        busy = true
-                        chat = chat + ("user" to text)
-                        scope.launch {
-                            val answer = withContext(Dispatchers.Default) {
-                                LlamaEngine.chat(chat.map { it.first to it.second }, 256, 0.7f)
-                            }
-                            chat = chat + ("assistant" to answer)
-                            busy = false
-                        }
-                    },
-                ) { Text(if (busy) "…" else "Invia") }
             }
         }
-
-        Card {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Voce", fontWeight = FontWeight.SemiBold)
-                Button(
-                    enabled = loaded && !busy,
-                    onClick = {
-                        busy = true
-                        scope.launch {
-                            // The JNI calls are synchronous and take seconds: they must stay OFF the main
-                // thread, otherwise the whole UI freezes while the model speaks.
-                            val wav = withContext(Dispatchers.Default) { Recorder.record(4000) }
-                            val pcm = Pcm.wavToPcm16(wav)
-                            val text = withContext(Dispatchers.Default) { LlamaEngine.transcribe(pcm, language) }
-                            val answer = withContext(Dispatchers.Default) {
-                                LlamaEngine.chat(listOf("user" to text), 256, 0.7f)
-                            }
-                            val speech = withContext(Dispatchers.Default) {
-                                LlamaEngine.speak(answer, voice, language)
-                            }
-                            chat = chat + ("user" to text) + ("assistant" to answer)
-                            Player.play(speech)
-                            busy = false
-                        }
-                    },
-                ) { Text("Registra e rispondi") }
-                Text(
-                    "La registrazione usa il microfono e passa tutta la catena sul modello omni.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
+        OutlinedTextField(
+            value = draft, onValueChange = onDraft,
+            label = { Text("Messaggio") }, modifier = Modifier.fillMaxWidth(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onSend, enabled = loaded && !busy && draft.isNotBlank(), modifier = Modifier.weight(1f)) {
+                Text("Invia")
             }
-        }
-
-        if (LlamaEngine.lastError != null) {
-            Text(LlamaEngine.lastError!!, style = MaterialTheme.typography.bodySmall)
+            FilledTonalButton(onClick = onVoice, enabled = loaded && !busy) { Text("🎤") }
         }
     }
 }
 
-/** A file of the chosen folder: the name is shown, the content URI stays in the entry. */
 @Composable
-private fun ModelDropdown(
-    label: String,
-    files: List<ModelPicker.Entry>,
-    selected: ModelPicker.Entry?,
-    onSelect: (ModelPicker.Entry) -> Unit,
+private fun LogScreen(
+    modifier: Modifier,
+    text: String,
+    onRefresh: () -> Unit,
+    onShare: () -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton(
-            onClick = { expanded = true },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text("$label: ${selected?.name ?: "nessuno"}")
+    val context = LocalContext.current
+    Column(
+        modifier = modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onRefresh, modifier = Modifier.weight(1f)) { Text("Aggiorna") }
+            OutlinedButton(onClick = onShare) { Text("Condividi") }
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            files.forEach { entry ->
-                DropdownMenuItem(
-                    text = { Text(entry.name) },
-                    onClick = {
-                        onSelect(entry)
-                        expanded = false
-                    },
+        Card(Modifier.weight(1f)) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
+            ) {
+                Text(
+                    text.ifBlank { "Nessun log: il file viene creato al primo avvio del motore." },
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                 )
             }
         }
+        Text(
+            LogFile.path(context),
+            style = MaterialTheme.typography.labelSmall,
+        )
     }
 }
 
-/** The IPv4 addresses of the phone (Wi-Fi, hotspot, …), loopback excluded. */
-private fun localIpv4Addresses(): List<String> {
-    val result = LinkedHashSet<String>()
-    try {
-        val interfaces = NetworkInterface.getNetworkInterfaces() ?: return emptyList()
-        for (iface in interfaces) {
-            if (!iface.isUp || iface.isLoopback) continue
-            for (address in iface.inetAddresses) {
-                if (address is Inet4Address && !address.isLinkLocalAddress) {
-                    address.hostAddress?.let { result.add(it) }
+/** The IPv4 addresses of the phone. */
+private object LocalIps {
+    fun list(): List<String> {
+        val result = LinkedHashSet<String>()
+        try {
+            val interfaces = java.net.NetworkInterface.getNetworkInterfaces() ?: return emptyList()
+            for (iface in interfaces) {
+                if (!iface.isUp || iface.isLoopback) continue
+                for (address in iface.inetAddresses) {
+                    if (address is java.net.Inet4Address && !address.isLinkLocalAddress) {
+                        address.hostAddress?.let { result.add(it) }
+                    }
                 }
             }
-        }
-    } catch (_: Throwable) {
-        // A device with no network: the fallback (0.0.0.0) is shown instead.
+        } catch (_: Throwable) { }
+        return result.toList()
     }
-    return result.toList()
 }
 
-private val modelDirs = listOf("/sdcard/Download", "/storage/emulated/0/Download", "/sdcard")
-private const val modelFile = "LFM3-Omni-2B-Q4_0.gguf"
-private const val mmprojFile = "mmproj-LFM3-Omni-2B-Q4_0.gguf"
+/** The log file of the engine (not logcat): the app writes it while it runs. */
+internal object LogFile {
+    @Volatile
+    private var file: File? = null
 
-/** The first copy of the file in the usual Download folders, else the default path. */
-private fun findFile(name: String): String {
-    for (dir in modelDirs) {
-        val candidate = File(dir, name)
-        if (candidate.isFile) return candidate.absolutePath
+    fun init(context: android.content.Context) {
+        file = File(context.filesDir, "engine.log")
     }
-    return File(modelDirs.first(), name).absolutePath
+
+    fun path(context: android.content.Context): String =
+        File(context.filesDir, "engine.log").absolutePath
+
+    fun read(context: android.content.Context): String {
+        val target = file ?: File(context.filesDir, "engine.log")
+        if (!target.isFile) return ""
+        return target.readLines().takeLast(400).joinToString("\n")
+    }
+
+    fun append(line: String) {
+        val target = file ?: return
+        try {
+            if (target.isFile && target.length() > 2 * 1024 * 1024) {
+                val tail = target.readLines().takeLast(2000)
+                target.writeText(tail.joinToString("\n"))
+            }
+            target.appendText(line + "\n")
+        } catch (_: Throwable) { }
+    }
 }
 
-private fun defaultModelPath() = findFile(modelFile)
-
-private fun defaultMmprojPath() = findFile(mmprojFile)
-
-/** A 16 kHz mono PCM16 recorder: enough for the omni audio encoder. */
+/** A 16 kHz mono PCM16 recorder. */
 private object Recorder {
     fun record(milliseconds: Int): ByteArray {
         val rate = 16000
         val min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val bufferSize = maxOf(min, rate * 2)
         val record = AudioRecord(
-            MediaRecorder.AudioSource.MIC,
-            rate,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-            bufferSize,
+            MediaRecorder.AudioSource.MIC, rate,
+            AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bufferSize,
         )
         val out = java.io.ByteArrayOutputStream()
         val buffer = ShortArray(bufferSize / 2)
@@ -432,13 +601,10 @@ private object Recorder {
             record.stop()
             record.release()
         }
-
-        val pcm = out.toByteArray()
-        return Wav.wrap(pcm, rate, 1, 16)
+        return Wav.wrap(out.toByteArray(), rate, 1, 16)
     }
 }
 
-/** Plays a WAV with MediaPlayer. */
 private object Player {
     fun play(wav: ByteArray) {
         try {
@@ -447,44 +613,57 @@ private object Player {
             val player = android.media.MediaPlayer.create(null, android.net.Uri.fromFile(file))
             player?.setOnCompletionListener { it.release() }
             player?.start()
-        } catch (_: Throwable) {
-        }
+        } catch (_: Throwable) { }
     }
 }
+
+private val modelDirs = listOf("/sdcard/Download", "/storage/emulated/0/Download", "/sdcard")
+private const val modelFile = "LFM3-Omni-2B-Q4_0.gguf"
+private const val mmprojFile = "mmproj-LFM3-Omni-2B-Q4_0.gguf"
+
+private fun findFile(name: String): String {
+    for (dir in modelDirs) {
+        val candidate = File(dir, name)
+        if (candidate.isFile) return candidate.absolutePath
+    }
+    return File(modelDirs.first(), name).absolutePath
+}
+
+private fun defaultModelPath() = findFile(modelFile)
+private fun defaultMmprojPath() = findFile(mmprojFile)
+
+/**
+ * The usual locations, in order: the app's own external files (writable without permission),
+ * then the shared Download folder (only readable with SAF).
+ */
+private fun defaultPaths(context: Context): Pair<String, String> {
+    val models = context.getExternalFilesDir(null)?.let { File(it, "models") }
+    val model = models?.let { File(it, modelFile) }
+    val mmproj = models?.let { File(it, mmprojFile) }
+    if (model != null && model.isFile) {
+        return model.absolutePath to (mmproj?.absolutePath ?: "")
+    }
+    return findFile(modelFile) to findFile(mmprojFile)
+}
+
 /** Palette of the desktop dashboard (Win11/Segoe): light. */
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF0067C0),
-    onPrimary = Color.White,
-    primaryContainer = Color(0x1A0067C0),
-    onPrimaryContainer = Color(0xFF0067C0),
+    primary = Color(0xFF0067C0), onPrimary = Color.White,
+    primaryContainer = Color(0x1A0067C0), onPrimaryContainer = Color(0xFF0067C0),
     secondary = Color(0xFF5D5D5D),
-    background = Color(0xFFF3F3F3),
-    onBackground = Color(0xFF1B1B1B),
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF1B1B1B),
-    surfaceVariant = Color(0xFFF2F2F2),
-    onSurfaceVariant = Color(0xFF5D5D5D),
-    outline = Color(0x14000000),
-    outlineVariant = Color(0x0F000000),
-    error = Color(0xFFC42B1C),
-    onError = Color.White,
+    background = Color(0xFFF3F3F3), onBackground = Color(0xFF1B1B1B),
+    surface = Color(0xFFFFFFFF), onSurface = Color(0xFF1B1B1B),
+    surfaceVariant = Color(0xFFF2F2F2), onSurfaceVariant = Color(0xFF5D5D5D),
+    outline = Color(0x14000000), error = Color(0xFFC42B1C), onError = Color.White,
 )
 
 /** The dark variant of the desktop dashboard. */
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF4F8CFF),
-    onPrimary = Color.White,
-    primaryContainer = Color(0x244F8CFF),
-    onPrimaryContainer = Color(0xFFB7CDFF),
+    primary = Color(0xFF4F8CFF), onPrimary = Color.White,
+    primaryContainer = Color(0x244F8CFF), onPrimaryContainer = Color(0xFFB7CDFF),
     secondary = Color(0xFFA0A0A0),
-    background = Color(0xFF1F1F1F),
-    onBackground = Color(0xFFF3F3F3),
-    surface = Color(0xFF2A2A2A),
-    onSurface = Color(0xFFF3F3F3),
-    surfaceVariant = Color(0xFF333333),
-    onSurfaceVariant = Color(0xFFA0A0A0),
-    outline = Color(0x24FFFFFF),
-    outlineVariant = Color(0x14FFFFFF),
-    error = Color(0xFFFF6B5B),
-    onError = Color.White,
+    background = Color(0xFF1F1F1F), onBackground = Color(0xFFF3F3F3),
+    surface = Color(0xFF2A2A2A), onSurface = Color(0xFFF3F3F3),
+    surfaceVariant = Color(0xFF333333), onSurfaceVariant = Color(0xFFA0A0A0),
+    outline = Color(0x24FFFFFF), error = Color(0xFFFF6B5B), onError = Color.White,
 )
