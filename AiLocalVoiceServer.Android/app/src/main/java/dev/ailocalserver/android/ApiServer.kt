@@ -114,6 +114,10 @@ object ApiServer {
     @Volatile
     internal var settingsSaver: ((EngineSettings) -> Unit)? = null
 
+    /** Speakers enumerated by the Omni engine (mtmd), for the lfm3-omni voice list. */
+    @Volatile
+    var omniVoices: List<String> = emptyList()
+
     private var server: io.ktor.server.engine.EmbeddedServer<*, *>? = null
 
     /** When this process started, for the `uptime` field of /health. */
@@ -211,6 +215,10 @@ object ApiServer {
                     put("contextSize", ApiServer.settings.contextSize)
                 },
             )
+        }
+        // The voice list follows the selected TTS engine, like the desktop GetInfo().
+        get("/api/voices") {
+            call.respond(VoiceCatalog.forProvider(ApiServer.settings.tts.provider, ApiServer.omniVoices))
         }
         get("/v1/models") {
             call.respond(

@@ -2,8 +2,11 @@ package dev.ailocalserver.android
 
 /**
  * The page served at http://<ip-del-telefono>:17500/ : a small status dashboard with the
- * same look as the desktop one (Segoe UI, cards, light/dark), so the phone can be checked
-    /// from any browser without opening the app.
+ * same look as the desktop one (Segoe UI, cards, light/dark), plus the engine selection
+ * and tunables, so the phone can be configured from any browser.
+ *
+ * It mirrors the desktop /api/settings + /api/services: three providers (LLM / STT / TTS),
+ * their own parameters, and the voice list that follows the active TTS engine.
  */
 internal object DashboardPage {
 
@@ -50,7 +53,7 @@ internal object DashboardPage {
   .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); display: inline-block; }
   .dot.ok { background: var(--ok); box-shadow: 0 0 0 4px var(--ok-soft); }
   .dot.off { background: var(--err); }
-  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
   .card {
     background: var(--surface); border: 1px solid var(--stroke); border-radius: 12px;
     padding: 14px 15px; box-shadow: 0 1px 2px rgba(0,0,0,.05);
@@ -59,7 +62,7 @@ internal object DashboardPage {
     display: flex; align-items: center; gap: 8px; margin: 0 0 10px;
     font-size: 13px; font-weight: 600;
   }
-  .kv { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; font-size: 12.5px; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; font-size: 12.5px; margin: 0; }
   .kv dt { color: var(--muted); }
   .kv dd { margin: 0; font-weight: 500; word-break: break-word; }
   .badge {
@@ -68,6 +71,24 @@ internal object DashboardPage {
   }
   .badge.ok { background: var(--ok-soft); color: var(--ok); }
   .badge.off { background: var(--surface-alt); color: var(--muted); }
+  .field { display: grid; gap: 4px; margin-bottom: 10px; }
+  .field label { font-size: 12px; color: var(--muted); font-weight: 500; }
+  select, input[type=number] {
+    width: 100%; padding: 7px 9px; border-radius: 8px; font: inherit; font-size: 13px;
+    background: var(--surface-alt); color: var(--text); border: 1px solid var(--stroke);
+  }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .actions { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
+  button {
+    font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+    padding: 8px 14px; border-radius: 8px; border: 1px solid transparent;
+    background: var(--accent); color: #fff;
+  }
+  button.ghost { background: transparent; color: var(--accent); border-color: var(--stroke); }
+  button:disabled { opacity: .55; cursor: default; }
+  .msg { font-size: 12px; color: var(--muted); }
+  .msg.err { color: var(--err); }
+  .msg.ok { color: var(--ok); }
   .endpoints { display: grid; gap: 6px; font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
   .endpoints code { background: var(--surface-alt); padding: 1px 6px; border-radius: 5px; color: var(--text); }
   footer { margin-top: 18px; color: var(--muted); font-size: 11.5px; text-align: center; }
@@ -75,6 +96,7 @@ internal object DashboardPage {
     margin-top: 12px; background: var(--surface); border: 1px solid var(--stroke);
     border-left: 3px solid var(--err); border-radius: 10px; padding: 10px 13px; font-size: 12.5px;
   }
+  .warn-note { color: var(--warn); font-size: 11.5px; margin-top: 6px; }
 </style>
 </head>
 <body>
@@ -82,14 +104,89 @@ internal object DashboardPage {
     <span class="mark">▣</span>
     <div>
       <h1>AiLocalVoiceServer</h1>
-      <div class="sub">LFM3-Omni · chat, STT e TTS con un solo modello</div>
+      <div class="sub">motori selezionabili · parametri per servizio</div>
     </div>
     <div class="spacer"></div>
     <span class="dot" id="dot"></span>
     <span class="sub" id="status">connessione…</span>
   </header>
 
-  <div class="grid" id="cards"></div>
+  <div class="grid">
+    <div class="card" style="grid-column: 1 / -1">
+      <h2>Motori</h2>
+      <div class="row">
+        <div class="field">
+          <label for="llm">LLM</label>
+          <select id="llm">
+            <option value="omni">Omni (testo + voce + visione)</option>
+            <option value="text">Solo testo</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="stt">Riconoscimento (STT)</label>
+          <select id="stt">
+            <option value="omni">Omni</option>
+            <option value="sherpa">Sherpa-onnx (Parakeet)</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="tts">Sintesi vocale (TTS)</label>
+        <select id="tts">
+          <option value="lfm3-omni">LFM3-Omni</option>
+          <option value="supertonic">Supertonic (sherpa-onnx)</option>
+          <option value="kokoro">Kokoro (sherpa-onnx)</option>
+        </select>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="voice">Voce</label>
+          <select id="voice"></select>
+        </div>
+        <div class="field">
+          <label for="lang">Lingua</label>
+          <select id="lang">
+            <option value="it">Italiano</option>
+            <option value="en">English</option>
+          </select>
+        </div>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="temp">LLM · temperatura</label>
+          <input id="temp" type="number" min="0" max="2" step="0.05">
+        </div>
+        <div class="field">
+          <label for="speed">TTS · velocità</label>
+          <input id="speed" type="number" min="0.5" max="2" step="0.05">
+        </div>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="steps">Supertonic · step</label>
+          <input id="steps" type="number" min="4" max="32" step="1">
+        </div>
+        <div class="field">
+          <label for="translate">STT · traduci in inglese</label>
+          <select id="translate">
+            <option value="false">No</option>
+            <option value="true">Sì</option>
+          </select>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="save">Salva</button>
+        <button id="reload" class="ghost">Ricarica</button>
+        <span class="msg" id="msg"></span>
+      </div>
+      <div class="warn-note" id="sherpaWarn" hidden>
+        Il motore sherpa-onnx non è ancora incluso in questa build: la selezione viene
+        salvata ma il servizio resta sull'Omni.
+      </div>
+    </div>
+  </div>
+
+  <div class="grid" id="cards" style="margin-top: 12px"></div>
   <div id="error"></div>
 
   <footer id="foot">—</footer>
@@ -98,59 +195,177 @@ internal object DashboardPage {
 const $ = (id) => document.getElementById(id);
 
 function card(title, rows, badge, badgeClass) {
-  const cells = rows.map(([k, v]) => `<dt>${'$'}{k}</dt><dd>${'$'}{v}</dd>`).join('');
-  const b = badge ? `<span class="badge ${'$'}{badgeClass || ''}">${'$'}{badge}</span>` : '';
-  return `<div class="card"><h2>${'$'}{title}${'$'}{b}</h2><dl class="kv">${'$'}{cells}</dl></div>`;
+  const cells = rows.map((r) => '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>').join('');
+  const b = badge ? '<span class="badge ' + (badgeClass || '') + '">' + badge + '</span>' : '';
+  return '<div class="card"><h2>' + title + b + '</h2><dl class="kv">' + cells + '</dl></div>';
+}
+
+function esc(v) {
+  return String(v == null ? '' : v).replace(/[&<>"]/g, (c) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]
+  ));
+}
+
+let voicesCache = [];
+
+async function getJSON(url) {
+  const r = await fetch(url, { cache: 'no-store' });
+  if (!r.ok) throw new Error('HTTP ' + r.status + ' su ' + url);
+  return r.json();
+}
+
+function fillVoiceSelect(list, selected) {
+  const sel = $('voice');
+  sel.innerHTML = '';
+  (list || []).forEach((v) => {
+    const o = document.createElement('option');
+    o.value = v.id;
+    o.textContent = v.name || v.id;
+    if (v.id === selected) o.selected = true;
+    sel.appendChild(o);
+  });
+  if (!sel.options.length) {
+    const o = document.createElement('option');
+    o.value = ''; o.textContent = '— nessuna voce —';
+    sel.appendChild(o);
+  }
+}
+
+async function loadVoices(selected) {
+  try {
+    const v = await getJSON('api/voices');
+    voicesCache = v || [];
+    fillVoiceSelect(voicesCache, selected);
+  } catch (e) {
+    fillVoiceSelect([], selected);
+  }
+}
+
+function applySettings(s) {
+  $('llm').value = (s.llm && s.llm.provider) || 'omni';
+  $('stt').value = (s.stt && s.stt.provider) || 'omni';
+  $('tts').value = (s.tts && s.tts.provider) || 'lfm3-omni';
+  $('lang').value = (s.tts && s.tts.language) || 'it';
+  $('temp').value = (s.llm && s.llm.temperature != null) ? s.llm.temperature : 0;
+  $('speed').value = (s.tts && s.tts.speed != null) ? s.tts.speed : 1;
+  $('steps').value = (s.tts && s.tts.steps != null) ? s.tts.steps : 8;
+  $('translate').value = String(!!(s.stt && s.stt.translate));
+  loadVoices((s.tts && s.tts.voice) || '');
+  updateSherpaNote();
+}
+
+function updateSherpaNote() {
+  const p = $('tts').value;
+  $('sherpaWarn').hidden = !(p === 'supertonic' || p === 'kokoro');
+}
+
+async function loadAll() {
+  const s = await getJSON('api/settings');
+  applySettings(s);
+}
+
+async function save() {
+  const btn = $('save');
+  const msg = $('msg');
+  btn.disabled = true;
+  msg.className = 'msg';
+  msg.textContent = 'salvataggio…';
+  try {
+    const s = await getJSON('api/settings');
+    s.llm.provider = $('llm').value;
+    s.stt.provider = $('stt').value;
+    s.tts.provider = $('tts').value;
+    s.tts.voice = $('voice').value;
+    s.tts.language = $('lang').value;
+    s.stt.language = $('lang').value;
+    s.llm.temperature = parseFloat($('temp').value) || 0;
+    s.tts.speed = parseFloat($('speed').value) || 1;
+    s.tts.steps = parseInt($('steps').value, 10) || 8;
+    s.stt.translate = $('translate').value === 'true';
+
+    const r = await fetch('api/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(s),
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    msg.className = 'msg ok';
+    msg.textContent = 'salvato';
+    await refresh();
+  } catch (e) {
+    msg.className = 'msg err';
+    msg.textContent = String(e);
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 async function refresh() {
   try {
-    const res = await fetch('health', { cache: 'no-store' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const h = await res.json();
+    const h = await getJSON('health');
+    const sv = await getJSON('api/services');
+    const st = await getJSON('api/settings');
 
     const ok = h.omni === true;
     $('dot').className = 'dot ' + (ok ? 'ok' : 'off');
-            $('status').textContent = ok ? 'online' : 'server attivo';
+    $('status').textContent = ok ? 'online' : 'server attivo';
 
+    const ttsProvider = (st.tts && st.tts.provider) || 'lfm3-omni';
+    const sttProvider = (st.stt && st.stt.provider) || 'omni';
+    const llmProvider = (st.llm && st.llm.provider) || 'omni';
     const voices = (h.voices || []).join(', ') || '—';
+
     const cards = [
-      card('Chat (Omni)', [
-        ['Modello', 'LFM3-Omni-2B'],
+      card('Chat (LLM)', [
+        ['Provider', esc(llmProvider)],
         ['Stato', ok ? 'caricato' : 'non caricato'],
         ['Motore', 'llama.cpp · GGUF'],
-        ['Versione', h.version || '—'],
+        ['Temperatura', esc(st.llm && st.llm.temperature)],
       ], ok ? 'in uso' : 'fermo', ok ? 'ok' : 'off'),
       card('Riconoscimento (STT)', [
-        ['Motore', 'LFM3-Omni'],
+        ['Provider', esc(sttProvider)],
         ['Stato', ok ? 'caricato' : 'non caricato'],
+        ['Lingua', esc(st.stt && st.stt.language)],
         ['Endpoint', '/v1/audio/transcriptions'],
       ], ok ? 'in uso' : 'fermo', ok ? 'ok' : 'off'),
       card('Sintesi vocale (TTS)', [
-        ['Motore', 'LFM3-Omni'],
+        ['Provider', esc(ttsProvider)],
         ['Stato', ok ? 'caricato' : 'non caricato'],
         ['Voci', voices],
+        ['Velocità', esc(st.tts && st.tts.speed)],
         ['Endpoint', '/v1/audio/speech'],
       ], ok ? 'in uso' : 'fermo', ok ? 'ok' : 'off'),
       card('API', [
         ['Chat', '/v1/chat/completions'],
         ['Modelli', '/v1/models'],
-        ['Voice chat', '/v1/voice/chat'],
+        ['Impostazioni', '/api/settings'],
+        ['Servizi', '/api/services'],
       ], null),
     ].join('');
 
     $('cards').innerHTML = cards;
-    $('error').innerHTML = h.error ? `<div class="error">${'$'}{h.error}</div>` : '';
+    $('error').innerHTML = h.error ? '<div class="error">' + esc(h.error) + '</div>' : '';
     $('foot').textContent = 'aggiornato ' + new Date().toLocaleTimeString('it-IT') + ' · refresh ogni 5 s';
     $('status').title = location.href;
   } catch (e) {
     $('dot').className = 'dot off';
     $('status').textContent = 'non raggiungibile';
-    $('cards').innerHTML = card('Motore omni', [['Stato', 'non caricato']], 'fermo', 'off');
+    $('cards').innerHTML = card('Motore', [['Stato', 'non caricato']], 'fermo', 'off');
     $('foot').textContent = String(e);
   }
 }
 
+$('tts').addEventListener('change', () => {
+  updateSherpaNote();
+  loadVoices($('voice').value);
+});
+$('save').addEventListener('click', save);
+$('reload').addEventListener('click', () => loadAll().catch((e) => {
+  $('msg').className = 'msg err';
+  $('msg').textContent = String(e);
+}));
+
+loadAll().catch(() => {});
 refresh();
 setInterval(refresh, 5000);
 </script>

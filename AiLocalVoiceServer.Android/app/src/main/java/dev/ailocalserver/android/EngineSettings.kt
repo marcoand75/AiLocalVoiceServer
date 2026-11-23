@@ -9,6 +9,10 @@ import kotlinx.serialization.Serializable
  *   Models:Stt:Provider = "omni" | "sherpa" | "lfm3"
  *   Models:Tts:Provider = "lfm3-omni" | "supertonic" | "kokoro"
  *
+ * Each provider carries its own tunables, like the desktop sections
+ * (Models:Llm / Models:Stt / Models:Tts), so the web page and the app can edit
+ * them independently of the active selection.
+ *
  * Qwen3-TTS and VoiceBox are desktop-only and deliberately absent here.
  */
 
@@ -21,6 +25,8 @@ data class TtsVoiceInfo(val id: String, val name: String, val kind: String = "pr
 data class LlmEngineSettings(
     val provider: String = "omni",
     val model: String = "",
+    val temperature: Float = 0.0f,
+    val systemPrompt: String = "",
 )
 
 /** STT routing: the Omni engine's /v1/audio/transcriptions, or sherpa-onnx. */
@@ -29,6 +35,7 @@ data class SttEngineSettings(
     val provider: String = "omni",
     val model: String = "",
     val language: String = "it",
+    val translate: Boolean = false,
 )
 
 /** TTS routing: the Omni engine's /tts, or sherpa-onnx (Supertonic/Kokoro). */
@@ -37,6 +44,12 @@ data class TtsEngineSettings(
     val provider: String = "lfm3-omni",
     val voice: String = "female",
     val language: String = "it",
+    /** Speech rate multiplier (all engines). */
+    val speed: Float = 1.0f,
+    /** Supertonic flow-matching steps (Models:Tts:Supertonic:NumSteps, default 8). */
+    val steps: Int = 8,
+    /** Supertonic speaker id; empty = the engine's default. */
+    val speaker: String = "",
 )
 
 @Serializable
@@ -79,5 +92,57 @@ data class EngineSettings(
             TTS_KOKORO -> "Kokoro (sherpa-onnx)"
             else -> "LFM3-Omni"
         }
+
+        /** True when the provider needs the sherpa-onnx runtime, not bundled yet. */
+        fun needsSherpa(provider: String) =
+            provider == PROVIDER_SHERPA || provider == TTS_SUPERTONIC || provider == TTS_KOKORO
     }
+}
+
+/**
+ * The voice list depends on the selected TTS engine, like the desktop's
+ * GetInfo().Voices: the Omni engine enumerates its own speakers, while the
+ * sherpa-onnx voices come from the model files (Supertonic style vector, Kokoro
+ * speaker table).
+ */
+object VoiceCatalog {
+    /** Supertonic: 10 speakers, multilingual (Models:Tts:Supertonic). */
+    private val SUPERSONIC = listOf(
+        "female" to "Female",
+        "male" to "Male",
+        "speaker3" to "Speaker 3",
+        "speaker4" to "Speaker 4",
+        "speaker5" to "Speaker 5",
+        "speaker6" to "Speaker 6",
+        "speaker7" to "Speaker 7",
+        "speaker8" to "Speaker 8",
+        "speaker9" to "Speaker 9",
+        "speaker10" to "Speaker 10",
+    )
+
+    /** Kokoro v0.19: English speakers only (Models:Tts:Kokoro). */
+    private val KOKORO = listOf(
+        "af" to "AF · Sky",
+        "af_bella" to "AF · Bella",
+        "af_nicole" to "AF · Nicole",
+        "af_sarah" to "AF · Sarah",
+        "am_adam" to "AM · Adam",
+        "am_michael" to "AM · Michael",
+        "bf_emma" to "BF · Emma",
+        "bm_george" to "BM · George",
+        "bm_lewis" to "BM · Lewis",
+    )
+
+    fun forProvider(provider: String, omniVoices: List<String>): List<TtsVoiceInfo> = when (provider) {
+        EngineSettings.TTS_SUPERTONIC -> SUPERSONIC.map { TtsVoiceInfo(it.first, it.second) }
+        EngineSettings.TTS_KOKORO -> KOKORO.map { TtsVoiceInfo(it.first, it.second) }
+        else -> omniVoices.map { TtsVoiceInfo(it, titleCase(it)) }
+    }
+
+    private fun titleCase(id: String) =
+        id.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+
+    /** Labels for the web page's <select>. */
+    fun label(provider: String, id: String): String =
+        forProvider(provider, emptyList()).firstOrNull { it.id == id }?.name ?: id
 }

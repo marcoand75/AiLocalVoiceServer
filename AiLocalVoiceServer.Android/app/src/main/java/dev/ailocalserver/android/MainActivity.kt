@@ -126,6 +126,12 @@ private fun Dashboard() {
     var ttsProvider by remember { mutableStateOf(initialSettings.tts.provider) }
     var voices by remember { mutableStateOf(emptyList<TtsVoiceInfo>()) }
 
+    // Per-engine tunables, like the desktop Models:Llm/Stt/Tts sections.
+    var temperature by remember { mutableFloatStateOf(initialSettings.llm.temperature) }
+    var speed by remember { mutableFloatStateOf(initialSettings.tts.speed) }
+    var steps by remember { mutableFloatStateOf(initialSettings.tts.steps.toFloat()) }
+    var translate by remember { mutableStateOf(initialSettings.stt.translate) }
+
     var loaded by remember { mutableStateOf(false) }
     var serverUp by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -140,25 +146,46 @@ private fun Dashboard() {
     val prefs = remember { context.getSharedPreferences("ailocal_ui", android.content.Context.MODE_PRIVATE) }
     var autoStart by remember { mutableStateOf(initialSettings.autoStart) }
 
-    // Voice list comes from the loaded engine (mtmd enumerates its speakers).
+    // The voice list depends on the selected TTS engine (desktop GetInfo().Voices):
+    // the Omni engine enumerates its speakers, the sherpa voices come from the model.
     LaunchedEffect(loaded, ttsProvider) {
-        if (loaded) {
-            voices = withContext(Dispatchers.IO) {
+        val omni = if (loaded) {
+            withContext(Dispatchers.IO) {
                 runCatching {
                     LlamaEngine.nativeVoices().split(",")
                         .map { it.trim() }
                         .filter { it.isNotEmpty() }
-                        .map { TtsVoiceInfo(it, it.replaceFirstChar { c -> c.uppercase() }) }
                 }.getOrDefault(emptyList())
             }
+        } else emptyList()
+        voices = VoiceCatalog.forProvider(ttsProvider, omni)
+        ApiServer.omniVoices = omni
+        // A voice of one engine does not exist on another: snap back to the first.
+        if (voices.isNotEmpty() && voices.none { it.id == voice }) {
+            voice = voices.first().id
         }
     }
 
     /** Snapshot of the current selection, used for both the API and persistence. */
     fun currentSettings() = EngineSettings(
-        llm = LlmEngineSettings(provider = llmProvider, model = modelPath),
-        stt = SttEngineSettings(provider = sttProvider, model = modelPath, language = language),
-        tts = TtsEngineSettings(provider = ttsProvider, voice = voice, language = language),
+        llm = LlmEngineSettings(
+            provider = llmProvider,
+            model = modelPath,
+            temperature = temperature,
+        ),
+        stt = SttEngineSettings(
+            provider = sttProvider,
+            model = modelPath,
+            language = language,
+            translate = translate,
+        ),
+        tts = TtsEngineSettings(
+            provider = ttsProvider,
+            voice = voice,
+            language = language,
+            speed = speed,
+            steps = steps.toInt(),
+        ),
         gpuLayers = gpuLayers.toInt(),
         threads = 4,
         contextSize = LlamaEngine.contextSize,
@@ -173,7 +200,7 @@ private fun Dashboard() {
     // Persist every setting change, like the desktop AppSettingsStore.
     LaunchedEffect(
         llmProvider, sttProvider, ttsProvider, language, voice, gpuLayers, port,
-        bindAddress, autoStart, keepScreenOn,
+        bindAddress, autoStart, keepScreenOn, temperature, speed, steps, translate,
     ) {
         SettingsStore.save(context, currentSettings())
     }
@@ -345,6 +372,10 @@ private fun Dashboard() {
                 sttProvider = sttProvider, onSttProvider = { sttProvider = it },
                 ttsProvider = ttsProvider, onTtsProvider = { ttsProvider = it },
                 voices = voices,
+                temperature = temperature, onTemperature = { temperature = it },
+                speed = speed, onSpeed = { speed = it },
+                steps = steps, onSteps = { steps = it },
+                translate = translate, onTranslate = { translate = it },
                 autoStart = autoStart, onAutoStart = {
                     autoStart = it
                     prefs.edit().putBoolean("auto_start", it).apply()
@@ -439,6 +470,10 @@ private fun EngineScreen(
     sttProvider: String, onSttProvider: (String) -> Unit,
     ttsProvider: String, onTtsProvider: (String) -> Unit,
     voices: List<TtsVoiceInfo>,
+    temperature: Float, onTemperature: (Float) -> Unit,
+    speed: Float, onSpeed: (Float) -> Unit,
+    steps: Float, onSteps: (Float) -> Unit,
+    translate: Boolean, onTranslate: (Boolean) -> Unit,
     autoStart: Boolean, onAutoStart: (Boolean) -> Unit,
     loaded: Boolean, serverUp: Boolean, busy: Boolean, status: String, backend: String,
     ips: List<String>,
@@ -535,6 +570,35 @@ private fun EngineScreen(
                             )
                         }
                     }
+                }
+            }
+        }
+
+        // Per-engine tunables, shown only for the providers that actually use them
+        // (same idea as the desktop Models:Llm / Models:Stt / Models:Tts sections).
+        Card {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Parametri", fontWeight = FontWeight.SemiBold)
+                Text(
+                    "LLM · temperatura %.2f".format(temperature),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                Slider(value = temperature, onValueChange = onTemperature, valueRange = 0f..2f)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("STT · traduci in inglese", modifier = Modifier.weight(1f))
+                    Switch(checked = translate, onCheckedChange = onTranslate)
+                }
+                Text(
+                    "TTS · velocità %.2f".format(speed),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                Slider(value = speed, onValueChange = onSpeed, valueRange = 0.5f..2f)
+                if (ttsProvider == EngineSettings.TTS_SUPERTONIC) {
+                    Text(
+                        "Supertonic · step %d".format(steps.toInt()),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    Slider(value = steps, onValueChange = onSteps, valueRange = 4f..32f)
                 }
             }
         }
