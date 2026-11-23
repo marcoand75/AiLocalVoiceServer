@@ -48,6 +48,13 @@ object LlamaEngine {
     @Volatile
     var kernelCacheDir: String? = null
 
+    /** Context size; can be overridden with AILOCAL_CTX in [ENV_FILE]. */
+    @Volatile
+    var contextSize: Int = 16384
+
+    /** Applies the env overrides. Call before reading [contextSize]. */
+    fun prepare() { tuneVulkanEnv() }
+
     external fun nativeLoad(modelPath: String, mmprojPath: String, gpuLayers: Int, threads: Int, contextSize: Int): String
     external fun nativeFree()
     external fun nativeTranscribe(pcm16Base64: String, language: String?): String
@@ -90,6 +97,14 @@ object LlamaEngine {
         // on every start otherwise.
         kernelCacheDir?.let { dir ->
             runCatching { android.system.Os.setenv("GGML_OPENCL_KERNEL_CACHE_DIR", dir, true) }
+        }
+        runCatching {
+            java.io.File(ENV_FILE).takeIf { it.isFile }?.readLines()?.forEach { raw ->
+                val t = raw.trim()
+                if (t.startsWith("AILOCAL_CTX")) {
+                    t.substringAfter('=', t).trim().toIntOrNull()?.let { contextSize = it }
+                }
+            }
         }
     }
 
