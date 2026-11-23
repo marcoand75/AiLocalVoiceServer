@@ -234,7 +234,7 @@ private fun Dashboard() {
                 loaded = loaded, serverUp = serverUp, busy = busy, status = status,
                 backend = LlamaEngine.backendLabel(),
                 ips = LocalIps.list(),
-                ifaces = NetworkInfo.interfaces(),
+                ifaces = NetworkInfo.interfaces(context),
                 bindAddress = bindAddress,
                 onBind = { bindAddress = it },
                 onBrowse = { picker.launch(null) },
@@ -425,7 +425,7 @@ private fun EngineScreen(
                 Text("Binding: $bindAddress", style = MaterialTheme.typography.labelSmall)
                 BindingPicker(
                     options = listOf("0.0.0.0") + ifaces.map { it.ip },
-                    labels = listOf("Tutte (0.0.0.0)") + ifaces.map { "${it.kind} · ${it.ip}" },
+                    labels = listOf("Tutte (0.0.0.0)") + ifaces.map { it.label },
                     selected = bindAddress,
                     onSelect = onBind,
                 )

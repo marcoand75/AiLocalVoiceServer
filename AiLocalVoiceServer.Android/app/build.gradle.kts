@@ -20,10 +20,19 @@ android {
         ndk { abiFilters += "arm64-v8a" }
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = file("../release.keystore")
+            storePassword = System.getenv("AILOCALVOICESERVER_KEYSTORE_PASSWORD") ?: ""
+            keyAlias = System.getenv("AILOCALVOICESERVER_KEY_ALIAS") ?: ""
+            keyPassword = System.getenv("AILOCALVOICESERVER_KEY_PASSWORD") ?: ""
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 
