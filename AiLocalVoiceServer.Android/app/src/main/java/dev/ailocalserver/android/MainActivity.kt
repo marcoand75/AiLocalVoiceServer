@@ -53,6 +53,8 @@ class MainActivity : ComponentActivity() {
         }
 
         LogFile.init(this)
+        // The language is saved in the preferences (the chip in the top bar switches it).
+        Lang.load(this, getSharedPreferences("ailocal_ui", MODE_PRIVATE).getString("lang", "it") ?: "it")
         // Vulkan is used only when libggml-vulkan.so is bundled: otherwise the CPU backend runs.
         val hasVulkan = File(applicationInfo.nativeLibraryDir, "libggml-vulkan.so").exists()
         LlamaEngine.setBackend(if (hasVulkan) "GPU · Vulkan" else "CPU")
@@ -82,6 +84,9 @@ private fun Dashboard() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
+    var langCode by remember { mutableStateOf(Lang.code) }
+    // Reading the language makes the tree recompose when it changes.
+    val _language = langCode
 
     var section by remember { mutableStateOf(Section.MOTORE) }
 
@@ -183,6 +188,15 @@ private fun Dashboard() {
                     }
                 },
                 actions = {
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            langCode = if (langCode == "it") "en" else "it"
+                            Lang.load(context, langCode)
+                            prefs.edit().putString("lang", langCode).apply()
+                        },
+                        label = { Text(langCode.uppercase()) },
+                    )
                     AssistChip(
                         onClick = { },
                         label = { Text(if (serverUp) "API" else "off") },
@@ -324,7 +338,7 @@ private fun EngineScreen(
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Motore omni", fontWeight = FontWeight.SemiBold)
+                        Text(Lang.s("android.omniTitle", "Motore omni"), fontWeight = FontWeight.SemiBold)
                         Text(status, style = MaterialTheme.typography.bodySmall)
                     }
                     FilledTonalButton(onClick = { if (loaded) onStop() else onStart(port.toInt(), bindAddress) }, enabled = !busy) {
@@ -421,7 +435,7 @@ private fun EngineScreen(
 
         Card {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("API HTTP", fontWeight = FontWeight.SemiBold)
+                Text(Lang.s("android.apiTitle", "API HTTP"), fontWeight = FontWeight.SemiBold)
                 Text("Binding: $bindAddress", style = MaterialTheme.typography.labelSmall)
                 BindingPicker(
                     options = listOf("0.0.0.0") + ifaces.map { it.ip },
@@ -437,18 +451,18 @@ private fun EngineScreen(
                     if (shown.isEmpty()) Text("http://0.0.0.0:${port.toInt()}", style = MaterialTheme.typography.bodyMedium)
                     Text("Stessa API del desktop · /v1/chat/completions, /v1/audio/transcriptions, /v1/audio/speech, /v1/voice/chat", style = MaterialTheme.typography.labelSmall)
                 } else {
-                    Text("Server fermo", style = MaterialTheme.typography.bodySmall)
+                    Text(Lang.s("android.serverStopped", "Server fermo"), style = MaterialTheme.typography.bodySmall)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { onStart(port.toInt(), bindAddress) }) { Text("Avvia / Riavvia") }
-                    OutlinedButton(onClick = onStop) { Text("Ferma") }
+                    Button(onClick = { onStart(port.toInt(), bindAddress) }) { Text(Lang.s("android.start", "Avvia / Riavvia")) }
+                    OutlinedButton(onClick = onStop) { Text(Lang.s("android.stop", "Ferma")) }
                 }
             }
         }
 
         Card {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Sistema", fontWeight = FontWeight.SemiBold)
+                Text(Lang.s("android.system", "Sistema"), fontWeight = FontWeight.SemiBold)
                 Text("Backend: ${LlamaEngine.backendLabel()}", style = MaterialTheme.typography.bodySmall)
                 Text("Thread: 4 · Contesto: 16384", style = MaterialTheme.typography.bodySmall)
                 Text("Modello: LFM3-Omni-2B (Q4_0)", style = MaterialTheme.typography.bodySmall)
@@ -457,7 +471,7 @@ private fun EngineScreen(
 
         Card {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Sintesi e riconoscimento", fontWeight = FontWeight.SemiBold)
+                Text(Lang.s("android.speech", "Sintesi e riconoscimento"), fontWeight = FontWeight.SemiBold)
                 OutlinedTextField(
                     value = language, onValueChange = onLanguage,
                     label = { Text("Lingua") }, modifier = Modifier.fillMaxWidth(),
@@ -495,7 +509,7 @@ private fun ChatScreen(
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
                 if (chat.isEmpty()) {
-                    Text("Nessun messaggio.", style = MaterialTheme.typography.bodySmall)
+                    Text(Lang.s("android.chatEmpty", "Nessun messaggio."), style = MaterialTheme.typography.bodySmall)
                 }
                 if (LlamaEngine.lastTokens > 0) {
                     HorizontalDivider()
@@ -506,7 +520,7 @@ private fun ChatScreen(
                 }
                 chat.forEach { (role, text) ->
                     Text(
-                        if (role == "user") "Tu: $text" else "Omni: $text",
+                        if (role == "user") "${Lang.s("android.you", "Tu")}: $text" else "${Lang.s("android.omni", "Omni")}: $text",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = if (role == "user") FontWeight.Normal else FontWeight.SemiBold,
                     )
@@ -515,11 +529,11 @@ private fun ChatScreen(
         }
         OutlinedTextField(
             value = draft, onValueChange = onDraft,
-            label = { Text("Messaggio") }, modifier = Modifier.fillMaxWidth(),
+            label = { Text(Lang.s("android.message", "Messaggio")) }, modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onSend, enabled = loaded && !busy && draft.isNotBlank(), modifier = Modifier.weight(1f)) {
-                Text("Invia")
+                Text(Lang.s("android.send", "Invia"))
             }
             FilledTonalButton(onClick = onVoice, enabled = loaded && !busy) { Text("🎤") }
         }
@@ -539,8 +553,8 @@ private fun LogScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onRefresh, modifier = Modifier.weight(1f)) { Text("Aggiorna") }
-            OutlinedButton(onClick = onShare) { Text("Condividi") }
+            Button(onClick = onRefresh, modifier = Modifier.weight(1f)) { Text(Lang.s("android.refresh", "Aggiorna")) }
+            OutlinedButton(onClick = onShare) { Text(Lang.s("android.exportLog", "Condividi")) }
         }
         Card(Modifier.weight(1f)) {
             Column(
