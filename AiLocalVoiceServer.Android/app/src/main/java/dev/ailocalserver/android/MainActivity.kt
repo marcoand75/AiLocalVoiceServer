@@ -14,6 +14,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -53,7 +58,10 @@ class MainActivity : ComponentActivity() {
         LlamaEngine.setBackend(if (hasVulkan) "GPU · Vulkan" else "CPU")
 
         setContent {
-            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors) {
+            MaterialTheme(
+                colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors,
+                shapes = AppShapes,
+            ) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Dashboard()
                 }
@@ -192,7 +200,16 @@ private fun Dashboard() {
                     NavigationBarItem(
                         selected = section == item,
                         onClick = { section = item },
-                        icon = { Text(if (section == item) "●" else "○") },
+                        icon = {
+                            Icon(
+                                imageVector = when (item) {
+                                    Section.MOTORE -> Icons.Default.Memory
+                                    Section.CHAT -> Icons.Default.Chat
+                                    Section.LOG -> Icons.Default.Terminal
+                                },
+                                contentDescription = item.label,
+                            )
+                        },
                         label = { Text(item.label) },
                     )
                 }
@@ -699,6 +716,11 @@ private fun defaultPaths(context: Context): Pair<String, String> {
 }
 
 /** Palette of the desktop dashboard (Win11/Segoe): light. */
+private val AppShapes = Shapes(
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(22.dp),
+)
 private val LightColors = lightColorScheme(
     primary = Color(0xFF0067C0), onPrimary = Color.White,
     primaryContainer = Color(0x1A0067C0), onPrimaryContainer = Color(0xFF0067C0),
