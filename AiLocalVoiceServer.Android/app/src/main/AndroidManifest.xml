@@ -9,9 +9,11 @@
     <application
         android:allowBackup="true"
         android:largeHeap="true"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="AiLocalVoiceServer"
         android:supportsRtl="true"
-        android:theme="@style/Theme.AiLocalVoiceServer"
+        android:theme="@style/Theme.AiLocalVoiceServer.Splash"
         android:usesCleartextTraffic="true">
 
         <activity

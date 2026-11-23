@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Antenna -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M52,26 h4 v12 h-4 z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,20 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
+
+    <!-- Head -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,42 h40 a7,7 0 0 1 7,7 v22 a7,7 0 0 1 -7,7 h-40 a7,7 0 0 1 -7,-7 v-22 a7,7 0 0 1 7,-7 z" />
+
+    <!-- Eyes -->
+    <path
+        android:fillColor="#0067C0"
+        android:pathData="M45,56 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+    <path
+        android:fillColor="#0067C0"
+        android:pathData="M63,56 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+
+    <!-- Mouth -->
+    <path
+        android:fillColor="#0067C0"
+        android:pathData="M48,68 h12 v3 h-12 z" />
+
+    <!-- Ears -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M24,52 h4 v14 h-4 z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M80,52 h4 v14 h-4 z" />
+</vector>

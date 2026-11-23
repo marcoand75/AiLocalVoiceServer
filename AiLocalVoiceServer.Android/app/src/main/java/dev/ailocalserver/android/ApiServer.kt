@@ -111,11 +111,11 @@ object ApiServer {
     /** When this process started, for the `uptime` field of /health. */
     private val startedAt = System.currentTimeMillis()
 
-    fun start(port: Int, systemPrompt: String = DEFAULT_SYSTEM_PROMPT) {
+    fun start(port: Int, systemPrompt: String = DEFAULT_SYSTEM_PROMPT, bindAddress: String = "0.0.0.0") {
         stop()
         this.port = port
         this.systemPrompt = systemPrompt.ifBlank { DEFAULT_SYSTEM_PROMPT }
-        server = embeddedServer(CIO, port = port) {
+        server = embeddedServer(CIO, port = port, host = bindAddress) {
             install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
             // On Android a missing dependency shows up as a bare 500: the message is
             // returned instead, so the error can be read without a debugger.

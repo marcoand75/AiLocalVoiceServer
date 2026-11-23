@@ -89,6 +89,7 @@ private fun Dashboard() {
     var serverUp by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Pronto") }
+    var bindAddress by remember { mutableStateOf("0.0.0.0") }
 
     var draft by remember { mutableStateOf("") }
     var chat by remember { mutableStateOf(listOf<Pair<String, String>>()) }
@@ -123,7 +124,7 @@ private fun Dashboard() {
         logText = LogFile.read(context)
     }
 
-    fun startEngine() {
+    fun startEngine(port: Int, bind: String) {
         if (busy) return
         busy = true
         status = "Caricamento del modello…"
@@ -133,9 +134,9 @@ private fun Dashboard() {
             }
             loaded = ok
             if (ok) {
-                ApiServer.start(port.toInt())
+                ApiServer.start(port, bindAddress = bind)
                 serverUp = true
-                status = "Motore attivo · API :${port.toInt()}"
+                status = "Motore attivo · API :$port"
             } else {
                 status = LlamaEngine.lastError ?: "errore di caricamento"
             }
@@ -156,7 +157,7 @@ private fun Dashboard() {
     LaunchedEffect(Unit) {
         if (autoStart && !started.value) {
             started.value = true
-            startEngine()
+            startEngine(port.toInt(), bindAddress)
         }
     }
 
@@ -211,13 +212,16 @@ private fun Dashboard() {
                 autoStart = autoStart, onAutoStart = {
                     autoStart = it
                     prefs.edit().putBoolean("auto_start", it).apply()
-                    if (it && !loaded) startEngine()
+                    if (it && !loaded) startEngine(port.toInt(), bindAddress)
                 },
                 loaded = loaded, serverUp = serverUp, busy = busy, status = status,
                 backend = LlamaEngine.backendLabel(),
                 ips = LocalIps.list(),
+                ifaces = NetworkInfo.interfaces(),
+                bindAddress = bindAddress,
+                onBind = { bindAddress = it },
                 onBrowse = { picker.launch(null) },
-                onStart = { startEngine() },
+                onStart = { p, b -> startEngine(p, b) },
                 onStop = { stopEngine() },
             )
 
@@ -289,8 +293,10 @@ private fun EngineScreen(
     autoStart: Boolean, onAutoStart: (Boolean) -> Unit,
     loaded: Boolean, serverUp: Boolean, busy: Boolean, status: String, backend: String,
     ips: List<String>,
+    ifaces: List<NetworkInfo.Iface>,
+    bindAddress: String, onBind: (String) -> Unit,
     onBrowse: () -> Unit,
-    onStart: () -> Unit, onStop: () -> Unit,
+    onStart: (Int, String) -> Unit, onStop: () -> Unit,
 ) {
     val context = LocalContext.current
     Column(
@@ -304,7 +310,7 @@ private fun EngineScreen(
                         Text("Motore omni", fontWeight = FontWeight.SemiBold)
                         Text(status, style = MaterialTheme.typography.bodySmall)
                     }
-                    FilledTonalButton(onClick = { if (loaded) onStop() else onStart() }, enabled = !busy) {
+                    FilledTonalButton(onClick = { if (loaded) onStop() else onStart(port.toInt(), bindAddress) }, enabled = !busy) {
                         Text(if (loaded) "Ferma" else "Avvia")
                     }
                 }
@@ -399,11 +405,26 @@ private fun EngineScreen(
         Card {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("API HTTP", fontWeight = FontWeight.SemiBold)
+                Text("Binding: $bindAddress", style = MaterialTheme.typography.labelSmall)
+                BindingPicker(
+                    options = listOf("0.0.0.0") + ifaces.map { it.ip },
+                    labels = listOf("Tutte (0.0.0.0)") + ifaces.map { "${it.kind} · ${it.ip}" },
+                    selected = bindAddress,
+                    onSelect = onBind,
+                )
+                Slider(value = port, onValueChange = onPort, valueRange = 1024f..65535f)
+                Text("Porta API: ${port.toInt()}", style = MaterialTheme.typography.labelSmall)
                 if (serverUp) {
-                    ips.forEach { Text("http://$it:${port.toInt()}", style = MaterialTheme.typography.bodyMedium) }
-                    if (ips.isEmpty()) Text("http://0.0.0.0:${port.toInt()}")
+                    val shown = ips.map { "http://$it:${port.toInt()}" }
+                    shown.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                    if (shown.isEmpty()) Text("http://0.0.0.0:${port.toInt()}", style = MaterialTheme.typography.bodyMedium)
+                    Text("Stessa API del desktop · /v1/chat/completions, /v1/audio/transcriptions, /v1/audio/speech, /v1/voice/chat", style = MaterialTheme.typography.labelSmall)
                 } else {
                     Text("Server fermo", style = MaterialTheme.typography.bodySmall)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { onStart(port.toInt(), bindAddress) }) { Text("Avvia / Riavvia") }
+                    OutlinedButton(onClick = onStop) { Text("Ferma") }
                 }
             }
         }
@@ -519,6 +540,37 @@ private fun LogScreen(
             LogFile.path(context),
             style = MaterialTheme.typography.labelSmall,
         )
+    }
+}
+
+/** A dropdown to pick the interface the HTTP server binds to. */
+@Composable
+private fun BindingPicker(
+    options: List<String>,
+    labels: List<String>,
+    selected: String,
+    onSelect: (String) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(
+            onClick = { expanded = true },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            val index = options.indexOf(selected).coerceAtLeast(0)
+            Text(labels.getOrElse(index) { selected })
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEachIndexed { index, option ->
+                DropdownMenuItem(
+                    text = { Text(labels.getOrElse(index) { option }) },
+                    onClick = {
+                        onSelect(option)
+                        expanded = false
+                    },
+                )
+            }
+        }
     }
 }
 
