@@ -19,10 +19,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -34,9 +39,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -141,10 +148,14 @@ private fun Dashboard() {
     var draft by remember { mutableStateOf("") }
     var chat by remember { mutableStateOf(listOf<Pair<String, String>>()) }
     var logText by remember { mutableStateOf("") }
+    var logAuto by remember { mutableStateOf(false) }
 
     // Auto start: on by default, stored in the preferences.
     val prefs = remember { context.getSharedPreferences("ailocal_ui", android.content.Context.MODE_PRIVATE) }
     var autoStart by remember { mutableStateOf(initialSettings.autoStart) }
+
+    // The web dashboard reads the same log as the app's Log tab.
+    LaunchedEffect(Unit) { ApiServer.logProvider = { LogFile.read(context) } }
 
     // The voice list depends on the selected TTS engine (desktop GetInfo().Voices):
     // the Omni engine enumerates its speakers, the sherpa voices come from the model.
@@ -205,6 +216,15 @@ private fun Dashboard() {
         SettingsStore.save(context, currentSettings())
     }
 
+    // Auto-update the log page: poll the file while the flag is on, so a running
+    // engine can be watched live without leaving the tab.
+    LaunchedEffect(logAuto) {
+        while (logAuto) {
+            logText = withContext(Dispatchers.IO) { LogFile.read(context) }
+            delay(1500)
+        }
+    }
+
     // Folder picker (SAF): the chosen GGUF are copied into the app storage, because
     // llama.cpp cannot open a content:// URI.
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -237,6 +257,9 @@ private fun Dashboard() {
         // Apply the env overrides before contextSize is read.
         LlamaEngine.prepare()
         LlamaEngine.gpuLayers = gpuLayers.toInt()
+        LlamaEngine.llmProvider = llmProvider
+        LlamaEngine.sttProvider = sttProvider
+        LlamaEngine.ttsProvider = ttsProvider
         scope.launch {
             val ok = withContext(Dispatchers.Default) {
                 LlamaEngine.load(modelPath.trim(), mmprojPath.trim(), gpuLayers.toInt(), 4, LlamaEngine.contextSize)
@@ -441,6 +464,8 @@ private fun Dashboard() {
             Section.LOG -> LogScreen(
                 modifier = Modifier.padding(padding),
                 text = logText,
+                autoUpdate = logAuto,
+                onAutoUpdate = { logAuto = it },
                 onRefresh = { refreshLog() },
                 onClear = { LogFile.clear(context); logText = "" },
                 onShare = {
@@ -837,34 +862,120 @@ private fun ChatScreen(
 private fun LogScreen(
     modifier: Modifier,
     text: String,
+    autoUpdate: Boolean,
+    onAutoUpdate: (Boolean) -> Unit,
     onRefresh: () -> Unit,
     onClear: () -> Unit,
     onShare: () -> Unit,
 ) {
     val context = LocalContext.current
+    val mono = androidx.compose.ui.text.font.FontFamily.Monospace
+
+    // The file is chronological; the page shows the newest lines first, so the tail
+    // of a long run is visible without scrolling to the bottom.
+    val lines = text.lines().filter { it.isNotBlank() }.reversed()
+
     Column(
-        modifier = modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier.fillMaxSize().padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onRefresh, modifier = Modifier.weight(1f)) { Text(Lang.s("android.refresh", "Aggiorna")) }
-            OutlinedButton(onClick = onClear) { Text("Svuota") }
-            OutlinedButton(onClick = onShare) { Text(Lang.s("android.exportLog", "Condividi")) }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                "Log",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f),
+            )
+            // Compact icon buttons: refresh / share / clear.
+            IconButton(onClick = onRefresh) {
+                Icon(Icons.Default.Refresh, contentDescription = Lang.s("android.refresh", "Aggiorna"))
+            }
+            IconButton(onClick = onShare) {
+                Icon(Icons.Default.Share, contentDescription = Lang.s("android.exportLog", "Condividi"))
+            }
+            IconButton(onClick = onClear) {
+                Icon(Icons.Default.Delete, contentDescription = "Svuota")
+            }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                "Auto-aggiornamento",
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.weight(1f),
+            )
+            Switch(checked = autoUpdate, onCheckedChange = onAutoUpdate)
         }
         Card(Modifier.weight(1f)) {
-            Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
-            ) {
-                Text(
-                    text.ifBlank { "Nessun log: il file viene creato al primo avvio del motore." },
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                )
+            if (lines.isEmpty()) {
+                Box(Modifier.fillMaxSize().padding(16.dp)) {
+                    Text(
+                        "Nessun log: il file viene creato al primo avvio del motore.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(8.dp),
+                ) {
+                    items(lines) { line -> LogLine(line, mono) }
+                }
             }
         }
         Text(
-            LogFile.path(context),
+            "${LogFile.path(context)} · ${lines.size} righe",
             style = MaterialTheme.typography.labelSmall,
+        )
+    }
+}
+
+/**
+ * One log row: `HH:mm:ss.SSS [engine] message`, with the timestamp and the engine
+ * dimmed/coloured so the step and its owner are recognisable at a glance.
+ */
+@Composable
+private fun LogLine(line: String, mono: androidx.compose.ui.text.font.FontFamily) {
+    val match = Regex("""^(\d\d:\d\d:\d\d\.\d+) \[([^]]+)] (.*)$""").matchEntire(line)
+    if (match == null) {
+        Text(
+            line,
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = mono,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(vertical = 1.dp),
+        )
+        return
+    }
+    Row(modifier = Modifier.padding(vertical = 1.dp)) {
+        Text(
+            match.groupValues[1],
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = mono,
+            fontSize = 10.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            "[${match.groupValues[2]}]",
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = mono,
+            fontSize = 10.sp,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            match.groupValues[3],
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = mono,
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
         )
     }
 }
@@ -944,14 +1055,26 @@ internal object LogFile {
         }
     }
 
-    fun append(line: String) {
+    /** Backwards-compatible entry point: no engine tag. */
+    fun append(line: String) = append("app", line)
+
+    /**
+     * Appends one line as `HH:mm:ss.SSS [engine] message`.
+     *
+     * The timestamp makes it possible to see where the time goes, and the engine tag
+     * says which service produced the line (llm, stt/omni, tts/supertonic, api…),
+     * so a line is attributable even when several services share the page.
+     */
+    fun append(engine: String, message: String) {
         val target = file ?: return
         try {
             if (target.isFile && target.length() > 2 * 1024 * 1024) {
                 val tail = target.readLines().takeLast(2000)
                 target.writeText(tail.joinToString("\n"))
             }
-            target.appendText(line + "\n")
+            val stamp = java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.US)
+                .format(java.util.Date())
+            target.appendText("$stamp [$engine] $message\n")
         } catch (_: Throwable) { }
     }
 }

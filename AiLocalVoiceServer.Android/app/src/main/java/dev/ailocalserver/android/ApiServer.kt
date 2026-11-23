@@ -118,6 +118,10 @@ object ApiServer {
     @Volatile
     var omniVoices: List<String> = emptyList()
 
+    /** Returns the engine log; set by the Activity (ApiServer has no Context). */
+    @Volatile
+    internal var logProvider: (() -> String)? = null
+
     private var server: io.ktor.server.engine.EmbeddedServer<*, *>? = null
 
     /** When this process started, for the `uptime` field of /health. */
@@ -142,6 +146,7 @@ object ApiServer {
             routing { routes() }
         }.also { it.start(wait = false) }
         running = true
+        LogFile.append("api", "server in ascolto su $bindAddress:$port")
     }
 
     fun stop() {
@@ -219,6 +224,9 @@ object ApiServer {
         // The voice list follows the selected TTS engine, like the desktop GetInfo().
         get("/api/voices") {
             call.respond(VoiceCatalog.forProvider(ApiServer.settings.tts.provider, ApiServer.omniVoices))
+        }
+        get("/api/log") {
+            call.respondText(ApiServer.logProvider?.invoke() ?: "")
         }
         get("/v1/models") {
             call.respond(

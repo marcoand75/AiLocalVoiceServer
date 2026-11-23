@@ -20,6 +20,14 @@ import kotlinx.serialization.json.Json
 object LlamaEngine {
     private const val TAG = "LlamaEngine"
 
+    /** Active providers, used as the engine tag of the log lines. */
+    @Volatile
+    var llmProvider: String = "omni"
+    @Volatile
+    var sttProvider: String = "omni"
+    @Volatile
+    var ttsProvider: String = "lfm3-omni"
+
     /** Optional KEY=VALUE overrides for the Vulkan env, pushed for experiments. */
     private const val ENV_FILE = "/data/local/tmp/ggml_vk.env"
 
@@ -174,11 +182,15 @@ object LlamaEngine {
     /** Speech to text: PCM16 mono 16 kHz -> the transcript. */
     fun transcribe(pcm16kMono: ByteArray, language: String?): String {
         if (!loaded) throw IllegalStateException("Il modello omni non è caricato")
+        val t0 = System.currentTimeMillis()
         val result = nativeTranscribe(Base64.encodeToString(pcm16kMono, Base64.NO_WRAP), language)
         if (result.startsWith("not implemented")) {
             throw IllegalStateException("Il riconoscimento vocale non è ancora collegato (nativeTranscribe)")
         }
-        LogFile.append("ASR: ${result.length} chars")
+        LogFile.append(
+            "stt/$sttProvider",
+            "ASR: ${result.length} chars in ${System.currentTimeMillis() - t0} ms",
+        )
         return stripThink(result)
     }
 
@@ -206,7 +218,12 @@ object LlamaEngine {
         lastTokens = stats.getOrNull(0)?.toIntOrNull() ?: 0
         lastMs = stats.getOrNull(1)?.toLongOrNull() ?: 0L
         Log.d(TAG, "chat: ${answer.length} chars | $lastTokens tok in ${lastMs} ms (${String.format("%.1f", lastTps)} tok/s)")
-        LogFile.append("chat: $answer")
+        // The log page shows the timing of each step, not the whole answer.
+        val preview = answer.take(80).replace('\n', ' ')
+        LogFile.append(
+            "llm/$llmProvider",
+            "chat: $lastTokens tok in ${lastMs} ms (${String.format("%.1f", lastTps)} tok/s) | \"$preview\"",
+        )
         return answer
     }
 
@@ -217,11 +234,15 @@ object LlamaEngine {
     /** Text to speech: the WAV (base64) is returned by the native core. */
     fun speak(text: String, voice: String, lang: String): ByteArray {
         if (!loaded) throw IllegalStateException("Il modello omni non è caricato")
+        val t0 = System.currentTimeMillis()
         val base64 = nativeSpeak(text, voice, lang)
         if (base64.startsWith("not implemented")) {
             throw IllegalStateException("La sintesi vocale non è ancora collegata (nativeSpeak)")
         }
-        LogFile.append("tts: ${text.length} chars -> ${base64.length} b64")
+        LogFile.append(
+            "tts/$ttsProvider",
+            "tts: ${text.length} chars -> ${base64.length} b64 in ${System.currentTimeMillis() - t0} ms",
+        )
         return Base64.decode(base64, Base64.DEFAULT)
     }
 
