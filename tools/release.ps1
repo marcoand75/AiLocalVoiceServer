@@ -55,6 +55,7 @@ Remove-Item (Join-Path $stage 'runtimes/win-x64/native/onnxruntime_providers_cud
 Copy-Item (Join-Path $root 'README.md') (Join-Path $stage 'README.md') -Force
 Copy-Item (Join-Path $root 'README.en.md') (Join-Path $stage 'README.en.md') -Force
 Copy-Item (Join-Path $root 'API.md') (Join-Path $stage 'API.md') -Force
+Copy-Item (Join-Path $root 'API.en.md') (Join-Path $stage 'API.en.md') -Force
 Copy-Item (Join-Path $root 'LICENSE') (Join-Path $stage 'LICENSE') -Force
 Set-Content -Path (Join-Path $stage 'VERSION') -Value $Version -Encoding UTF8
 
