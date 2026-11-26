@@ -46,6 +46,12 @@ desktop.ini
 llamacpp/*
 !llamacpp/README.md
 
+# Fallback llama.cpp runtime used by the server (llama-b12547, ~2 GB).
+# GitHub rejects any file over 100 MB, so this prebuilt bundle stays out of
+# git: use the llamacpp/ build or the binaries shipped in the release package.
+/AiLocalServer/native/
+/AiLocalVoiceServer/native/
+
 # Local tooling artifacts
 /.playwright-mcp/
 **/build/

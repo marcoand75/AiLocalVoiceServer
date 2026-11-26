@@ -343,6 +343,8 @@ Motore alternativo sia per il **riconoscimento** sia per la **sintesi**: un unic
 
 **Nota**: richiede llama.cpp b11960+ (la build `llamacpp` è quella usata; `native/llama-b12547` resta come fallback).
 
+> **Runtime llama.cpp non incluso in git**: la cartella `AiLocalVoiceServer/native/llama-b12547` (build CUDA, ~2 GB) e la cartella `llamacpp/` sono *build di terze parti* e non sono versionate, perché GitHub rifiuta qualsiasi file oltre 100 MB. Per usarle basta copiare i binari nella cartella del progetto (o usare il pacchetto di rilascio): il server le cerca in automatico.
+
 ---
 
 ### 3f. LFM3-Omni (LiquidAI) — chat, STT e TTS con un solo modello

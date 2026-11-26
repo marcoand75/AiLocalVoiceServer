@@ -165,6 +165,11 @@ pwsh tools/release.ps1
 Produces `dist/AiLocalVoiceServer-<version>.zip` with the server, the launcher, docs and empty
 `models/` and `llamacpp/` folders.
 
+> **The llama.cpp runtime is not versioned**: `AiLocalVoiceServer/native/llama-b12547` (CUDA build,
+> ~2 GB) and `llamacpp/` are third-party builds and stay out of git, because GitHub rejects any
+> file larger than 100 MB. Copy the binaries into the project folder (or use the release package):
+> the server discovers them automatically.
+
 ---
 
 ## Privacy
