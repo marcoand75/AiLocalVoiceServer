@@ -9,14 +9,29 @@
   <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
-  <header class="top" id="site-header"></header>
+  <header class="top" id="site-header">
+    <!-- Menu statico di riserva: resta navigabile anche se gli script non vengono
+         caricati (per esempio quando il sito è aperto da file://). site.js
+         sostituisce questo contenuto con il menu completo. -->
+    <nav class="top-fallback wrap" aria-label="Main navigation">
+      <a class="brand" href="index.html"><span class="brand-mark">AI</span><span class="brand-name">AiLocalVoiceServer</span></a>
+      <ul class="top-fallback-links">
+        <li><a href="index.html"><span class="it">Home</span><span class="en">Home</span></a></li>
+        <li><a href="device.html"><span class="it">Dispositivo</span><span class="en">Device</span></a></li>
+        <li><a href="webpage.html"><span class="it">Interfaccia</span><span class="en">Interface</span></a></li>
+        <li><a href="api.html"><span class="it">API</span><span class="en">API</span></a></li>
+        <li><a href="tech.html"><span class="it">Tecnologia</span><span class="en">Technology</span></a></li>
+        <li><a href="docs.html"><span class="it">Documenti</span><span class="en">Docs</span></a></li>
+      </ul>
+    </nav>
+  </header>
 
   <main id="main-content">
 
     <!-- HERO -->
     <section class="hero wrap reveal">
       <div>
-        <h1>AiLocal<span class="accent">Server</span></h1>
+        <h1>AiLocalVoice<span class="accent">Server</span></h1>
         <p class="lead">
           <span class="it">Server AI multimodale <b>100% self-hosted</b>: chat, riconoscimento vocale e sintesi in un unico processo C#/.NET. Nessun cloud, nessuna dipendenza Python, accelerazione GPU opzionale.</span>
           <span class="en">Multimodal AI server <b>100% self-hosted</b>: chat, speech recognition and synthesis in a single C#/.NET process. No cloud, no Python dependency, optional GPU acceleration.</span>
@@ -40,7 +55,8 @@
     </section>
 
     <!-- STATS -->
-    <section class="wrap">
+    <section id="numbers" class="wrap">
+      <h2 class="sr-only" data-i18n="home.stats.title">Numeri del progetto</h2>
       <div class="stats-row reveal-stagger">
         <div class="stat"><b data-count="0" data-key="commits">0</b><span data-i18n="home.stats.commits">commit</span></div>
         <div class="stat"><b data-key="files">0</b><span data-i18n="home.stats.files">file</span></div>
@@ -82,13 +98,13 @@
       </div>
       <div class="process reveal-stagger">
         <div class="process-step"><div><b>Server</b><br><span class="muted" data-i18n="home.how.s1">Il server ospita i motori e parla OpenAI-compatible su /v1/*.</span></div></div>
-        <div class="process-step"><div><b>Launcher</b><br><span class="muted" data-i18n="home.how.s2">Il launcher Windows avvia e gestisce il server dalla barra di sistema.</span></div></div>
-        <div class="process-step"><div><b>Android</b><br><span class="muted" data-i18n="home.how.s3">L’app Android esegue gli stessi motori sul dispositivo, via JNI.</span></div></div>
+        <div class="process-step"><div><b>Launcher</b><br><span class="muted" data-i18n="home.how.s2">Il launcher Windows avvia il server e mostra la dashboard in una finestra WinForms (WebView2).</span></div></div>
+        <div class="process-step"><div><b>Android</b><br><span class="muted" data-i18n="home.how.s3">L’app Android esegue il modello omni sul dispositivo, via JNI, e serve una API locale.</span></div></div>
       </div>
     </section>
 
     <!-- CTA -->
-    <section class="wrap">
+    <section id="start" class="wrap">
       <div class="panel reveal" style="padding:28px">
         <h2 style="margin-bottom:.3em" data-i18n="home.cta.start">Inizia</h2>
         <p class="muted" data-i18n="home.cta.start.text">Build, modelli e primo avvio.</p>
@@ -102,14 +118,17 @@
   </main>
 
   <footer>
-    <div class="row wrap">
-      <span>AiLocalVoiceServer — <span data-i18n="footer.site">Sito del progetto</span>.</span>
-      <span><span class="pill">MIT</span> · <span class="muted" data-i18n="footer.built">Costruito con HTML, CSS e JS. Nessun build.</span></span>
+    <div class="wrap footer-inner">
+      <nav class="footer-nav" id="footerNav" aria-label="Footer navigation"></nav>
+      <div class="footer-meta">
+        <span>AiLocalVoiceServer — <span data-i18n="footer.site">Sito del progetto</span>.</span>
+        <span><span class="pill">MIT</span> · <span class="muted" data-i18n="footer.built">Costruito con HTML, CSS e JS. Nessun build.</span></span>
+      </div>
     </div>
   </footer>
 
   <script src="assets/stats.js"></script>
-  <script src="assets/i18n.js" type="module"></script>
-  <script src="assets/site.js" type="module"></script>
+  <script src="assets/i18n.js" defer></script>
+  <script src="assets/site.js" defer></script>
 </body>
 </html>

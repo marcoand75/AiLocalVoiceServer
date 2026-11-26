@@ -9,7 +9,22 @@
   <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
-  <header class="top" id="site-header"></header>
+  <header class="top" id="site-header">
+    <!-- Menu statico di riserva: resta navigabile anche se gli script non vengono
+         caricati (per esempio quando il sito è aperto da file://). site.js
+         sostituisce questo contenuto con il menu completo. -->
+    <nav class="top-fallback wrap" aria-label="Main navigation">
+      <a class="brand" href="index.html"><span class="brand-mark">AI</span><span class="brand-name">AiLocalVoiceServer</span></a>
+      <ul class="top-fallback-links">
+        <li><a href="index.html"><span class="it">Home</span><span class="en">Home</span></a></li>
+        <li><a href="device.html"><span class="it">Dispositivo</span><span class="en">Device</span></a></li>
+        <li><a href="webpage.html"><span class="it">Interfaccia</span><span class="en">Interface</span></a></li>
+        <li><a href="api.html"><span class="it">API</span><span class="en">API</span></a></li>
+        <li><a href="tech.html"><span class="it">Tecnologia</span><span class="en">Technology</span></a></li>
+        <li><a href="docs.html"><span class="it">Documenti</span><span class="en">Docs</span></a></li>
+      </ul>
+    </nav>
+  </header>
 
   <main id="main-content">
 
@@ -30,28 +45,37 @@
         <p class="section-lead" data-i18n="docs.links.lead">I documenti del repository.</p>
       </div>
       <div class="link-grid reveal-stagger">
-        <a class="link-card" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/master/README.md" target="_blank" rel="noopener noreferrer">
+        <a class="link-card" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/main/README.md" target="_blank" rel="noopener noreferrer">
           <b>README.md</b><span><span class="it">Panoramica, modelli, avvio.</span><span class="en">Overview, models, first run.</span></span>
         </a>
-        <a class="link-card" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/master/API.md" target="_blank" rel="noopener noreferrer">
+        <a class="link-card" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/main/README.en.md" target="_blank" rel="noopener noreferrer">
+          <b>README.en.md</b><span><span class="it">Panoramica in inglese.</span><span class="en">Overview in English.</span></span>
+        </a>
+        <a class="link-card" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/main/API.md" target="_blank" rel="noopener noreferrer">
           <b>API.md</b><span><span class="it">Riferimento completo degli endpoint.</span><span class="en">Full endpoint reference.</span></span>
         </a>
-        <a class="link-card" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/master/docs/BUILD.md" target="_blank" rel="noopener noreferrer">
+        <a class="link-card" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/main/API.en.md" target="_blank" rel="noopener noreferrer">
+          <b>API.en.md</b><span><span class="it">Riferimento completo in inglese.</span><span class="en">Full reference in English.</span></span>
+        </a>
+        <a class="link-card" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/main/docs/BUILD.md" target="_blank" rel="noopener noreferrer">
           <b>docs/BUILD.md</b><span><span class="it">Build del server, launcher e app.</span><span class="en">Building server, launcher and app.</span></span>
         </a>
-        <a class="link-card" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/master/docs/RELEASE.md" target="_blank" rel="noopener noreferrer">
+        <a class="link-card" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/main/docs/RELEASE.md" target="_blank" rel="noopener noreferrer">
           <b>docs/RELEASE.md</b><span><span class="it">Versioni, zip e note di rilascio.</span><span class="en">Versions, zips and release notes.</span></span>
         </a>
-        <a class="link-card" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/master/docs/ARCHITECTURE.md" target="_blank" rel="noopener noreferrer">
+        <a class="link-card" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noopener noreferrer">
           <b>docs/ARCHITECTURE.md</b><span><span class="it">Componenti e flussi.</span><span class="en">Components and flows.</span></span>
         </a>
-        <a class="link-card" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/master/docs/ANDROID.md" target="_blank" rel="noopener noreferrer">
+        <a class="link-card" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/main/docs/ANDROID.md" target="_blank" rel="noopener noreferrer">
           <b>docs/ANDROID.md</b><span><span class="it">Build nativa, backend, debug.</span><span class="en">Native build, backends, debug.</span></span>
+        </a>
+        <a class="link-card" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/main/docs/RELEASE_NOTES/1.0.0.md" target="_blank" rel="noopener noreferrer">
+          <b>docs/RELEASE_NOTES/</b><span><span class="it">Note di rilascio bilingui, una per versione.</span><span class="en">Bilingual release notes, one per version.</span></span>
         </a>
       </div>
     </section>
 
-    <section class="wrap">
+    <section id="build" class="wrap">
       <div class="section-head reveal">
         <div><h2><span class="it">Build rapida</span><span class="en">Quick build</span></h2></div>
         <p class="section-lead"><span class="it">Server, test e launcher.</span><span class="en">Server, tests and launcher.</span></p>
@@ -63,23 +87,25 @@
 dotnet test AiLocalVoiceServer.Tests/AiLocalVoiceServer.Tests.csproj
 dotnet run --project AiLocalVoiceServer</code></pre>
           <p class="small muted"><span class="it">Il server ascolta su <code>http://localhost:17500</code>. I modelli vanno in <code>models/</code> come da README.</span><span class="en">The server listens on <code>http://localhost:17500</code>. Put models in <code>models/</code> as described in the README.</span></p>
+          <p class="small muted"><span class="it">Per l’app Android: <code>cd AiLocalVoiceServer.Android</code> e <code>gradlew assembleRelease</code>; il build nativo di llama.cpp è descritto in <code>docs/ANDROID.md</code>.</span><span class="en">For the Android app: <code>cd AiLocalVoiceServer.Android</code> and <code>gradlew assembleRelease</code>; the native llama.cpp build is described in <code>docs/ANDROID.md</code>.</span></p>
         </div>
       </div>
     </section>
 
-    <section class="wrap">
+    <section id="release" class="wrap">
       <div class="section-head reveal">
         <div><h2><span class="it">Rilascio</span><span class="en">Release</span></h2></div>
         <p class="section-lead"><span class="it">Un zip con server, launcher e tutto il necessario.</span><span class="en">One zip with server, launcher and everything needed.</span></p>
       </div>
       <div class="process reveal-stagger">
-        <div class="process-step"><div><b>1</b><br><span class="muted"><span class="it">Aggiorna <code>VERSION</code> e le note in <code>docs/RELEASE.md</code>.</span><span class="en">Bump <code>VERSION</code> and the notes in <code>docs/RELEASE.md</code>.</span></span></div></div>
-        <div class="process-step"><div><b>2</b><br><span class="muted"><span class="it">Esegui <code>pwsh tools/release.ps1</code>: genera <code>dist/AiLocalVoiceServer-&lt;version&gt;.zip</code>.</span><span class="en">Run <code>pwsh tools/release.ps1</code>: it produces <code>dist/AiLocalVoiceServer-&lt;version&gt;.zip</code>.</span></span></div></div>
-        <div class="process-step"><div><b>3</b><br><span class="muted"><span class="it">Pubblica la release su GitHub con le note bilingui.</span><span class="en">Publish the GitHub release with bilingual notes.</span></span></div></div>
+        <div class="process-step"><div><b>1</b><br><span class="muted"><span class="it">Aggiorna <code>VERSION</code> e scrivi le note bilingui in <code>docs/RELEASE_NOTES/<version>.md</code>.</span><span class="en">Bump <code>VERSION</code> and write the bilingual notes in <code>docs/RELEASE_NOTES/<version>.md</code>.</span></span></div></div>
+        <div class="process-step"><div><b>2</b><br><span class="muted"><span class="it">Esegui <code>pwsh tools/release.ps1</code>: genera <code>dist/AiLocalVoiceServer-<version>.zip</code> con server, launcher, documentazione e le cartelle vuote per i modelli.</span><span class="en">Run <code>pwsh tools/release.ps1</code>: it produces <code>dist/AiLocalVoiceServer-<version>.zip</code> with server, launcher, docs and the empty model folders.</span></span></div></div>
+        <div class="process-step"><div><b>3</b><br><span class="muted"><span class="it">Pubblica la release su GitHub con le note bilingui.</span><span class="en">Publish the GitHub release with the bilingual notes.</span></span></div></div>
       </div>
     </section>
 
-    <section class="wrap">
+    <section id="privacy" class="wrap">
+      <h2 class="sr-only" data-i18n="docs.privacy.title">Privacy</h2>
       <div class="note warn reveal">
         <span class="it"><b>Privacy:</b> il server è locale. Nessun dato viene inviato a servizi esterni. I modelli GGUF/ONNX non sono nel repository.</span>
         <span class="en"><b>Privacy:</b> the server is local. No data is sent to external services. GGUF/ONNX models are not in the repository.</span>
@@ -89,14 +115,17 @@ dotnet run --project AiLocalVoiceServer</code></pre>
   </main>
 
   <footer>
-    <div class="row wrap">
-      <span>AiLocalVoiceServer — <span data-i18n="footer.site">Sito del progetto</span>.</span>
-      <span><span class="pill">MIT</span></span>
+    <div class="wrap footer-inner">
+      <nav class="footer-nav" id="footerNav" aria-label="Footer navigation"></nav>
+      <div class="footer-meta">
+        <span>AiLocalVoiceServer — <span data-i18n="footer.site">Sito del progetto</span>.</span>
+        <span><span class="pill">MIT</span> · <span class="muted" data-i18n="footer.built">Costruito con HTML, CSS e JS. Nessun build.</span></span>
+      </div>
     </div>
   </footer>
 
   <script src="assets/stats.js"></script>
-  <script src="assets/i18n.js" type="module"></script>
-  <script src="assets/site.js" type="module"></script>
+  <script src="assets/i18n.js" defer></script>
+  <script src="assets/site.js" defer></script>
 </body>
 </html>

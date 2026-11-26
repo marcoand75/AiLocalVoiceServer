@@ -9,7 +9,22 @@
   <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
-  <header class="top" id="site-header"></header>
+  <header class="top" id="site-header">
+    <!-- Menu statico di riserva: resta navigabile anche se gli script non vengono
+         caricati (per esempio quando il sito è aperto da file://). site.js
+         sostituisce questo contenuto con il menu completo. -->
+    <nav class="top-fallback wrap" aria-label="Main navigation">
+      <a class="brand" href="index.html"><span class="brand-mark">AI</span><span class="brand-name">AiLocalVoiceServer</span></a>
+      <ul class="top-fallback-links">
+        <li><a href="index.html"><span class="it">Home</span><span class="en">Home</span></a></li>
+        <li><a href="device.html"><span class="it">Dispositivo</span><span class="en">Device</span></a></li>
+        <li><a href="webpage.html"><span class="it">Interfaccia</span><span class="en">Interface</span></a></li>
+        <li><a href="api.html"><span class="it">API</span><span class="en">API</span></a></li>
+        <li><a href="tech.html"><span class="it">Tecnologia</span><span class="en">Technology</span></a></li>
+        <li><a href="docs.html"><span class="it">Documenti</span><span class="en">Docs</span></a></li>
+      </ul>
+    </nav>
+  </header>
 
   <main id="main-content">
 
@@ -80,7 +95,7 @@ graph LR
       </div>
     </section>
 
-    <section class="wrap">
+    <section id="voiceflow" class="wrap">
       <div class="section-head reveal">
         <div><h2><span class="it">Flusso vocale</span><span class="en">Voice flow</span></h2></div>
         <p class="section-lead"><span class="it">Un’unica richiesta per ASR, chat e TTS.</span><span class="en">A single request for ASR, chat and TTS.</span></p>
@@ -161,22 +176,33 @@ omni loaded: LFM3-Omni-2B-Q4_0.gguf
   </main>
 
   <footer>
-    <div class="row wrap">
-      <span>AiLocalVoiceServer — <span data-i18n="footer.site">Sito del progetto</span>.</span>
-      <span><span class="pill">MIT</span></span>
+    <div class="wrap footer-inner">
+      <nav class="footer-nav" id="footerNav" aria-label="Footer navigation"></nav>
+      <div class="footer-meta">
+        <span>AiLocalVoiceServer — <span data-i18n="footer.site">Sito del progetto</span>.</span>
+        <span><span class="pill">MIT</span> · <span class="muted" data-i18n="footer.built">Costruito con HTML, CSS e JS. Nessun build.</span></span>
+      </div>
     </div>
   </footer>
 
   <script src="assets/stats.js"></script>
-  <script src="assets/i18n.js" type="module"></script>
-  <script src="assets/site.js" type="module"></script>
+  <script src="assets/i18n.js" defer></script>
+  <script src="assets/site.js" defer></script>
   <script type="module">
-    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
-
     const blocks = Array.from(document.querySelectorAll('pre.mermaid'));
     blocks.forEach((block) => { block.dataset.source = block.textContent.trim(); });
 
+    // Mermaid arriva dalla CDN: se la rete non c'è i diagrammi restano in forma
+    // testuale, senza rompere la pagina.
+    let mermaid = null;
+    try {
+      mermaid = (await import('https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs')).default;
+    } catch (error) {
+      console.warn('mermaid non disponibile: i diagrammi restano in forma testuale', error);
+    }
+
     async function renderDiagrams() {
+      if (!mermaid) return;
       const theme = document.documentElement.dataset.theme === 'light' ? 'default' : 'dark';
       mermaid.initialize({
         startOnLoad: false,

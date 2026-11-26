@@ -1,43 +1,63 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="it">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title data-i18n-title="api.title">API — AiLocalVoiceServer</title>
-  <meta name="description" data-i18n-description="api.meta" content="Riferimento degli endpoint OpenAI-compatible e Voicebox-compatible.">
-  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/style.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-i18n="api.title">API — AiLocalVoiceServer</title>
+<meta name="description" data-i18n="api.meta" content="Riferimento degli endpoint OpenAI-compatible, Voicebox-compatible e di gestione.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
-  <header class="top" id="site-header"></header>
+
+<a class="skip-link" href="#main-content" data-i18n="nav.skip">Vai al contenuto</a>
+
+<header class="top" id="site-header">
+    <!-- Menu statico di riserva: resta navigabile anche se gli script non vengono
+         caricati (per esempio quando il sito è aperto da file://). site.js
+         sostituisce questo contenuto con il menu completo. -->
+    <nav class="top-fallback wrap" aria-label="Main navigation">
+      <a class="brand" href="index.html"><span class="brand-mark">AI</span><span class="brand-name">AiLocalVoiceServer</span></a>
+      <ul class="top-fallback-links">
+        <li><a href="index.html"><span class="it">Home</span><span class="en">Home</span></a></li>
+        <li><a href="device.html"><span class="it">Dispositivo</span><span class="en">Device</span></a></li>
+        <li><a href="webpage.html"><span class="it">Interfaccia</span><span class="en">Interface</span></a></li>
+        <li><a href="api.html"><span class="it">API</span><span class="en">API</span></a></li>
+        <li><a href="tech.html"><span class="it">Tecnologia</span><span class="en">Technology</span></a></li>
+        <li><a href="docs.html"><span class="it">Documenti</span><span class="en">Docs</span></a></li>
+      </ul>
+    </nav>
+  </header>
 
   <main id="main-content">
 
     <section class="hero wrap reveal">
       <div>
         <h1 data-i18n="api.hero.title">API<span class="accent">-</span>locale</h1>
-        <p class="lead" data-i18n="api.hero.text">HTTP su localhost:17500, JSON e multipart, nessuna autenticazione di default.</p>
+        <p class="lead" data-i18n="api.hero.text">HTTP su localhost:17500: API OpenAI-compatible, API Voicebox-compatible e API di gestione.</p>
+        <div class="chips">
+          <span class="chip">base · <code>http://localhost:17500</code></span>
+          <span class="chip">auth · <span class="it">nessuna</span><span class="en">none</span></span>
+          <span class="chip">CORS · <code>Server:CorsOrigins</code></span>
+        </div>
         <div class="cta">
           <a class="btn primary" href="#endpoints" data-i18n="api.endpoints.title">Endpoint</a>
-          <a class="btn" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/master/API.md" target="_blank" rel="noopener noreferrer">API.md</a>
-        </div>
-        <div class="badges">
-          <span class="badge"><b>Base</b> http://localhost:17500</span>
-          <span class="badge"><b>Auth</b> off</span>
-          <span class="badge"><b>CORS</b> *</span>
+          <a class="btn" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/main/API.md" target="_blank" rel="noopener noreferrer">API.md</a>
         </div>
       </div>
-      <div class="hero-face-wrap reveal" style="transition-delay:.15s">
-        <div class="panel">
-          <div class="panel-h">GET /health</div>
-          <div class="panel-b">
-<pre style="margin:0"><code>{
-  "status": "ok",
-  "omni": true,
-  "models": [{ "name": "LFM3-Omni" }],
-  "voices": ["female", "male"]
-}</code></pre>
-          </div>
+      <div class="panel reveal">
+        <div class="panel-h"><span class="it">Prima chiamata</span><span class="en">First call</span></div>
+        <div class="panel-b">
+<pre class="ex"><code>curl http://localhost:17500/health
+
+curl http://localhost:17500/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"model":"local-llm","messages":[
+        {"role":"user","content":"Ciao!"}]}'</code></pre>
+          <p class="small muted">
+            <span class="it">Risposta <code>/health</code>: stato, versione, uptime, hardware e modelli caricati.</span>
+            <span class="en">The <code>/health</code> reply: status, version, uptime, hardware and loaded models.</span>
+          </p>
         </div>
       </div>
     </section>
@@ -45,96 +65,311 @@
     <section id="endpoints" class="wrap">
       <div class="section-head reveal">
         <div><h2 data-i18n="api.endpoints.title">Endpoint</h2></div>
-        <p class="section-lead" data-i18n="api.endpoints.lead">Due famiglie, un solo server.</p>
+        <p class="section-lead" data-i18n="api.endpoints.lead">Tre famiglie di endpoint, un solo server.</p>
       </div>
 
-      <details class="api-grp reveal" open>
-        <summary><span class="method get">GET</span> /v1/models <span class="muted small">· modelli disponibili</span></summary>
+      <div class="note warn reveal">
+        <span class="it"><b>Sicurezza:</b> il server non applica autenticazione. <code>Server:ApiKey</code> e <code>Server:AuthEnabled</code> non sono usati dal codice: ogni client che raggiunge la porta può avviare i motori e leggere i modelli. Tienilo su <code>localhost</code> o dietro un reverse proxy.</span>
+        <span class="en"><b>Security:</b> the server applies no authentication. <code>Server:ApiKey</code> and <code>Server:AuthEnabled</code> are not used by the code: anything that reaches the port can start engines and read models. Keep it on <code>localhost</code> or behind a reverse proxy.</span>
+      </div>
+
+      <h3 data-i18n="api.openai.title">OpenAI-compatible</h3>
+      <p class="muted" data-i18n="api.openai.lead">Prefisso /v1: modelli, chat e audio.</p>
+
+      <details class="api-grp reveal">
+        <summary><span class="method get">GET</span> /v1/models</summary>
         <div class="panel-b">
-          <p class="small muted"><span class="it">Elenca i modelli caricati.</span><span class="en">Lists the loaded models.</span></p>
-          <pre class="ex"><code>curl http://localhost:17500/v1/models</code></pre>
+          <p class="small muted">
+            <span class="it">Elenco dei modelli esposti dal server: <code>local-llm</code>, <code>parakeet-ultra</code>, <code>kokoro-82m</code>.</span>
+            <span class="en">The models exposed by the server: <code>local-llm</code>, <code>parakeet-ultra</code>, <code>kokoro-82m</code>.</span>
+          </p>
+<pre class="ex"><code>{
+  "object": "list",
+  "data": [
+    { "id": "local-llm",     "object": "model", "owned_by": "local-ai-server" },
+    { "id": "parakeet-ultra","object": "model", "owned_by": "local-ai-server" },
+    { "id": "kokoro-82m",    "object": "model", "owned_by": "local-ai-server" }
+  ]
+}</code></pre>
         </div>
       </details>
 
       <details class="api-grp reveal">
-        <summary><span class="method post">POST</span> /v1/chat/completions <span class="muted small">· chat</span></summary>
+        <summary><span class="method post">POST</span> /v1/chat/completions</summary>
         <div class="panel-b">
-          <pre class="ex"><code>curl -X POST http://localhost:17500/v1/chat/completions \
+          <p class="small muted">
+            <span class="it">Chat con il modello GGUF caricato. Con <code>"stream": true</code> la risposta arriva in <code>text/event-stream</code> token per token.</span>
+            <span class="en">Chat with the loaded GGUF model. With <code>"stream": true</code> the reply arrives as <code>text/event-stream</code>, token by token.</span>
+          </p>
+<pre class="ex"><code>curl http://localhost:17500/v1/chat/completions \
   -H "Content-Type: application/json" \
-  -d '{"messages":[{"role":"user","content":"Ciao"}],"max_tokens":64}'</code></pre>
+  -d '{
+    "model": "local-llm",
+    "messages": [
+      { "role": "system", "content": "Sei un assistente breve." },
+      { "role": "user",   "content": "Spiegami cosa fa questo server." }
+    ],
+    "max_tokens": 256,
+    "stream": false
+  }'</code></pre>
         </div>
       </details>
 
       <details class="api-grp reveal">
-        <summary><span class="method post">POST</span> /v1/audio/transcriptions <span class="muted small">· ASR</span></summary>
+        <summary><span class="method post">POST</span> /v1/audio/transcriptions</summary>
         <div class="panel-b">
-          <pre class="ex"><code>curl -X POST http://localhost:17500/v1/audio/transcriptions \
-  -F "file=@input.wav" -F "language=it"</code></pre>
-          <p class="small muted"><span class="it">Input WAV 16 kHz mono; l’app ricampiona automaticamente.</span><span class="en">16 kHz mono WAV input; the app resamples automatically.</span></p>
+          <p class="small muted">
+            <span class="it">Trascrizione di un file audio (<code>multipart/form-data</code>, campo <code>file</code>). Il campo <code>language</code> è opzionale: <code>auto</code> rileva la lingua, un codice la impone.</span>
+            <span class="en">Transcription of an audio file (<code>multipart/form-data</code>, <code>file</code> field). The <code>language</code> field is optional: <code>auto</code> detects it, a code forces it.</span>
+          </p>
+<pre class="ex"><code>curl http://localhost:17500/v1/audio/transcriptions \
+  -F file=@audio.wav \
+  -F language=auto
+
+{
+  "text": "Il testo trascritto.",
+  "success": true,
+  "language": "it",
+  "duration": 3210
+}</code></pre>
         </div>
       </details>
 
       <details class="api-grp reveal">
-        <summary><span class="method post">POST</span> /v1/audio/speech <span class="muted small">· TTS</span></summary>
+        <summary><span class="method post">POST</span> /v1/audio/translations</summary>
         <div class="panel-b">
-          <pre class="ex"><code>curl -X POST http://localhost:17500/v1/audio/speech \
+          <p class="small muted">
+            <span class="it">Alias OpenAI-compatible: la stessa trascrizione, con l’inglese come lingua di destinazione. <code>Parakeet</code> rileva la lingua sorgente e restituisce il testo.</span>
+            <span class="en">OpenAI-compatible alias: the same transcription, with English as target language. <code>Parakeet</code> detects the source language and returns the text.</span>
+          </p>
+<pre class="ex"><code>curl http://localhost:17500/v1/audio/translations \
+  -F file=@audio.wav \
+  -F language=auto</code></pre>
+        </div>
+      </details>
+
+      <details class="api-grp reveal">
+        <summary><span class="method post">POST</span> /v1/audio/speech</summary>
+        <div class="panel-b">
+          <p class="small muted">
+            <span class="it">Sintesi vocale: JSON nel corpo, WAV 24 kHz mono in risposta. Voce, lingua e velocità vengono dal corpo oppure dai valori predefiniti del server.</span>
+            <span class="en">Speech synthesis: JSON body, 24 kHz mono WAV reply. Voice, language and speed come from the body or from the server defaults.</span>
+          </p>
+<pre class="ex"><code>curl http://localhost:17500/v1/audio/speech \
   -H "Content-Type: application/json" \
-  -d '{"input":"Ciao","voice":"female","language":"it"}' \
-  -o out.wav</code></pre>
+  -d '{
+    "model": "kokoro-82m",
+    "input": "Buongiorno!",
+    "voice": "default",
+    "language": "it",
+    "speed": 1.0
+  }' --output speech.wav</code></pre>
         </div>
       </details>
 
       <details class="api-grp reveal">
-        <summary><span class="method post">POST</span> /v1/voice/chat <span class="muted small">· ASR + chat + TTS</span></summary>
+        <summary><span class="method post">POST</span> /v1/voice/chat</summary>
         <div class="panel-b">
-          <pre class="ex"><code>curl -X POST http://localhost:17500/v1/voice/chat \
-  -F "file=@input.wav" -F "chat_id=demo" -F "language=it"</code></pre>
-          <p class="small muted"><span class="it">Risposta JSON con <code>userText</code>, <code>assistantText</code> e <code>audioBase64</code>.</span><span class="en">JSON response with <code>userText</code>, <code>assistantText</code> and <code>audioBase64</code>.</span></p>
+          <p class="small muted">
+            <span class="it">Chat vocale in modalità omni: audio in, audio fuori (<code>multipart/form-data</code>). Campi: <code>file</code>, <code>chat_id</code>, <code>language</code>, <code>voice</code>, <code>speed</code>, <code>mode</code>.</span>
+            <span class="en">Voice chat in omni mode: audio in, audio out (<code>multipart/form-data</code>). Fields: <code>file</code>, <code>chat_id</code>, <code>language</code>, <code>voice</code>, <code>speed</code>, <code>mode</code>.</span>
+          </p>
+<pre class="ex"><code>curl http://localhost:17500/v1/voice/chat \
+  -F file=@domanda.wav \
+  -F chat_id=sessione-1 \
+  -F language=it \
+  -F voice=default \
+  -F speed=1.0 \
+  -F mode=omni</code></pre>
+        </div>
+      </details>
+
+      <h3 data-i18n="api.voicebox.title">Voicebox-compatible</h3>
+      <p class="muted" data-i18n="api.voicebox.lead">Profili, generazione e trascrizione alla root.</p>
+
+      <details class="api-grp reveal">
+        <summary><span class="method get">GET</span> /profiles</summary>
+        <div class="panel-b">
+          <p class="small muted">
+            <span class="it">Elenco dei profili vocali salvati: id, nome, file audio, lingua, provider e data di creazione.</span>
+            <span class="en">The stored voice profiles: id, name, audio file, language, provider and creation date.</span>
+          </p>
+<pre class="ex"><code>curl http://localhost:17500/profiles
+
+[
+  {
+    "id": 1,
+    "name": "Voce predefinita",
+    "voiceFile": "voices/default.wav",
+    "language": "it",
+    "provider": "kokoro",
+    "createdAt": "2026-11-20T09:12:44.101Z"
+  }
+]</code></pre>
         </div>
       </details>
 
       <details class="api-grp reveal">
-        <summary><span class="method get">GET</span> /health <span class="muted small">· stato</span></summary>
+        <summary><span class="method post">POST</span> /generate</summary>
         <div class="panel-b">
-          <pre class="ex"><code>curl http://localhost:17500/health</code></pre>
-        </div>
-      </details>
-
-      <details class="api-grp reveal">
-        <summary><span class="method post">POST</span> /generate <span class="muted small">· Voicebox TTS</span></summary>
-        <div class="panel-b">
-          <pre class="ex"><code>curl -X POST http://localhost:17500/generate \
+          <p class="small muted">
+            <span class="it">Sintesi vocale con audio in base64. <code>profileId</code> sceglie la voce, <code>language</code> la lingua, <code>format</code> il formato (<code>wav</code>).</span>
+            <span class="en">Speech synthesis with base64 audio. <code>profileId</code> picks the voice, <code>language</code> the language, <code>format</code> the format (<code>wav</code>).</span>
+          </p>
+<pre class="ex"><code>curl http://localhost:17500/generate \
   -H "Content-Type: application/json" \
-  -d '{"text":"Ciao","language":"it"}'</code></pre>
+  -d '{ "text": "Buongiorno!", "profileId": "default", "language": "it", "format": "wav" }'
+
+{
+  "success": true,
+  "audioBase64": "UklGRi...",
+  "mimeType": "audio/wav",
+  "sampleRate": 24000,
+  "durationMs": 1180,
+  "transcript": "Buongiorno!"
+}</code></pre>
         </div>
       </details>
 
       <details class="api-grp reveal">
-        <summary><span class="method get">GET</span> /api/settings <span class="muted small">· Android</span></summary>
+        <summary><span class="method post">POST</span> /transcribe</summary>
         <div class="panel-b">
-          <pre class="ex"><code>curl http://localhost:17500/api/settings</code></pre>
+          <p class="small muted">
+            <span class="it">Trascrizione Voicebox-compatible: <code>multipart/form-data</code> con il campo <code>file</code>.</span>
+            <span class="en">Voicebox-compatible transcription: <code>multipart/form-data</code> with the <code>file</code> field.</span>
+          </p>
+<pre class="ex"><code>curl http://localhost:17500/transcribe \
+  -F file=@audio.wav
+
+{
+  "success": true,
+  "text": "Il testo trascritto.",
+  "language": "it",
+  "durationMs": 3210
+}</code></pre>
+        </div>
+      </details>
+
+      <h3 data-i18n="api.management.title">Gestione</h3>
+      <p class="muted" data-i18n="api.management.lead">Prefisso /api: impostazioni, motori, modelli, attività.</p>
+
+      <div class="table-wrap reveal">
+        <table>
+          <thead><tr><th><span class="it">Metodo</span><span class="en">Method</span></th><th><span class="it">Percorso</span><span class="en">Path</span></th><th><span class="it">Cosa fa</span><span class="en">What it does</span></th></tr></thead>
+          <tbody>
+            <tr><td><span class="method get">GET</span></td><td><code>/api/settings</code></td><td><span class="it">Legge le impostazioni correnti e il percorso del file.</span><span class="en">Reads the current settings and the file path.</span></td></tr>
+            <tr><td><span class="method put">PUT</span></td><td><code>/api/settings</code></td><td><span class="it">Salva le impostazioni e riavvia i motori se cambiano i provider.</span><span class="en">Saves the settings and restarts the engines if the providers changed.</span></td></tr>
+            <tr><td><span class="method get">GET</span></td><td><code>/api/services</code></td><td><span class="it">Stato di LLM, STT e TTS con hardware e modelli caricati.</span><span class="en">LLM, STT and TTS status with hardware and loaded models.</span></td></tr>
+            <tr><td><span class="method post">POST</span></td><td><code>/api/services/{name}/start</code></td><td><span class="it">Avvia un motore (<code>llm</code>, <code>stt</code>, <code>tts</code>).</span><span class="en">Starts an engine (<code>llm</code>, <code>stt</code>, <code>tts</code>).</span></td></tr>
+            <tr><td><span class="method post">POST</span></td><td><code>/api/services/{name}/stop</code></td><td><span class="it">Ferma un motore e libera la memoria.</span><span class="en">Stops an engine and frees the memory.</span></td></tr>
+            <tr><td><span class="method post">POST</span></td><td><code>/api/services/{name}/reload</code></td><td><span class="it">Ricarica un motore.</span><span class="en">Reloads an engine.</span></td></tr>
+            <tr><td><span class="method put">PUT</span></td><td><code>/api/services/{name}/startup</code></td><td><span class="it">Imposta l’avvio automatico del motore.</span><span class="en">Sets the auto-start mode of an engine.</span></td></tr>
+            <tr><td><span class="method get">GET</span></td><td><code>/api/llm/models</code></td><td><span class="it">Elenco dei modelli GGUF trovati in <code>models/</code>.</span><span class="en">The GGUF models found in <code>models/</code>.</span></td></tr>
+            <tr><td><span class="method post">POST</span></td><td><code>/api/llm/select</code></td><td><span class="it">Sceglie il modello GGUF attivo.</span><span class="en">Selects the active GGUF model.</span></td></tr>
+            <tr><td><span class="method get">GET</span></td><td><code>/api/tts/info</code></td><td><span class="it">Motore TTS attivo, voci, lingue e provider (CPU/CUDA).</span><span class="en">Active TTS engine, voices, languages and provider (CPU/CUDA).</span></td></tr>
+            <tr><td><span class="method get">GET</span></td><td><code>/api/tts/qwen/voices</code></td><td><span class="it">Voci predefinite e clonate di Qwen3-TTS.</span><span class="en">Preset and cloned voices of Qwen3-TTS.</span></td></tr>
+            <tr><td><span class="method post">POST</span></td><td><code>/api/tts/qwen/download-base</code></td><td><span class="it">Scarica in background il modello Base (~5,5 GB) per il voice cloning.</span><span class="en">Downloads the Base model (~5.5 GB) in the background for voice cloning.</span></td></tr>
+            <tr><td><span class="method get">GET</span></td><td><code>/api/activity?take=80</code></td><td><span class="it">Le operazioni recenti con durata e motore.</span><span class="en">Recent operations with duration and engine.</span></td></tr>
+            <tr><td><span class="method get">GET</span></td><td><code>/api/defaults</code></td><td><span class="it">Voce, lingua, velocità e prompt di sistema predefiniti.</span><span class="en">Default voice, language, speed and system prompt.</span></td></tr>
+            <tr><td><span class="method put">PUT</span></td><td><code>/api/defaults</code></td><td><span class="it">Salva i valori predefiniti (anche in <code>appsettings.json</code>).</span><span class="en">Saves the defaults (also to <code>appsettings.json</code>).</span></td></tr>
+            <tr><td><span class="method get">GET</span></td><td><code>/api/config</code></td><td><span class="it">Configurazione effettiva del server (percorsi, modelli, porte).</span><span class="en">Effective server configuration (paths, models, ports).</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 data-i18n="api.service.title">Servizio</h3>
+      <p class="muted" data-i18n="api.service.lead">Stato, informazioni e dashboard.</p>
+
+      <details class="api-grp reveal">
+        <summary><span class="method get">GET</span> /health</summary>
+        <div class="panel-b">
+          <p class="small muted">
+            <span class="it">Stato del server: versione, uptime, modalità di calcolo (CPU/CUDA), VRAM e modelli caricati.</span>
+            <span class="en">Server status: version, uptime, compute mode (CPU/CUDA), VRAM and loaded models.</span>
+          </p>
+<pre class="ex"><code>{
+  "status": "ok",
+  "version": "1.0.0",
+  "uptime": "2026-11-26T15:04:21.123Z",
+  "hardware": {
+    "llmMode": "CUDA",
+    "sttMode": "CUDA",
+    "ttsMode": "CUDA",
+    "gpuAvailable": true,
+    "gpuName": "NVIDIA GeForce RTX 4060",
+    "vramTotalMb": 4096,
+    "vramFreeMb": 2810,
+    "cpuThreads": 16
+  },
+  "models": [
+    { "name": "LLM (GGUF)", "type": "chat", "provider": "CUDA", "loaded": true, "status": "ready" },
+    { "name": "Parakeet Ultra", "type": "stt", "provider": "CUDA", "loaded": true, "status": "ready" },
+    { "name": "Kokoro", "type": "tts", "provider": "cuda", "loaded": true, "status": "ready" }
+  ]
+}</code></pre>
+        </div>
+      </details>
+
+      <details class="api-grp reveal">
+        <summary><span class="method get">GET</span> / · /api/info · /i18n/{lang}.json</summary>
+        <div class="panel-b">
+          <p class="small muted">
+            <span class="it"><code>/</code> serve la dashboard web, <code>/api/info</code> restituisce il nome e la versione del servizio, <code>/i18n/{lang}.json</code> i testi bilingui della dashboard (<code>it</code> o <code>en</code>).</span>
+            <span class="en"><code>/</code> serves the web dashboard, <code>/api/info</code> returns the service name and version, <code>/i18n/{lang}.json</code> the bilingual dashboard texts (<code>it</code> or <code>en</code>).</span>
+          </p>
+<pre class="ex"><code>curl http://localhost:17500/api/info
+
+{
+  "service": "AiLocalVoiceServer",
+  "version": "1.0.0",
+  "status": "ok",
+  "llm": { "loaded": true,  "model": "Qwen3-4B-Instruct-Q4_K_M.gguf", "provider": "CUDA" },
+  "stt": { "loaded": true,  "model": "parakeet-ultra",               "provider": "CUDA" },
+  "tts": { "loaded": true,  "engine": "kokoro",                      "provider": "cuda" }
+}</code></pre>
         </div>
       </details>
     </section>
 
-    <section class="wrap">
-      <div class="note reveal">
-        <span class="it"><b>Documentazione completa:</b> <a href="https://github.com/marcoand75/AiLocalVoiceServer/blob/master/API.md" target="_blank" rel="noopener noreferrer">API.md</a> con tutti i campi, gli errori e gli esempi.</span>
-        <span class="en"><b>Full reference:</b> <a href="https://github.com/marcoand75/AiLocalVoiceServer/blob/master/API.en.md" target="_blank" rel="noopener noreferrer">API.en.md</a> with every field, error and example.</span>
+    <section id="reference" class="wrap">
+      <div class="section-head reveal">
+        <div><h2 data-i18n="api.reference.title">Riferimento completo</h2></div>
+        <p class="section-lead">
+          <span class="it">Il riferimento in testo, in italiano e in inglese, vive nel repository.</span>
+          <span class="en">The full text reference, in Italian and English, lives in the repository.</span>
+        </p>
+      </div>
+      <div class="link-grid reveal-stagger">
+        <a class="link-card" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/main/API.md" target="_blank" rel="noopener noreferrer">
+          <b>API.md</b><span><span class="it">Riferimento completo degli endpoint.</span><span class="en">Full endpoint reference.</span></span>
+        </a>
+        <a class="link-card" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/main/API.en.md" target="_blank" rel="noopener noreferrer">
+          <b>API.en.md</b><span><span class="it">Riferimento completo in inglese.</span><span class="en">Full reference in English.</span></span>
+        </a>
+        <a class="link-card" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noopener noreferrer">
+          <b>docs/ARCHITECTURE.md</b><span><span class="it">Come i componenti collaborano.</span><span class="en">How the components work together.</span></span>
+        </a>
+      </div>
+      <div class="note ok reveal">
+        <span class="it"><b>OpenAPI:</b> il server espone anche lo schema OpenAPI generato da ASP.NET Core: <code>http://localhost:17500/openapi/v1.json</code>.</span>
+        <span class="en"><b>OpenAPI:</b> the server also exposes the OpenAPI schema generated by ASP.NET Core: <code>http://localhost:17500/openapi/v1.json</code>.</span>
       </div>
     </section>
 
   </main>
 
-  <footer>
-    <div class="row wrap">
+<footer>
+  <div class="wrap footer-inner">
+    <nav class="footer-nav" id="footerNav" aria-label="Footer navigation"></nav>
+    <div class="footer-meta">
       <span>AiLocalVoiceServer — <span data-i18n="footer.site">Sito del progetto</span>.</span>
-      <span><span class="pill">MIT</span></span>
+      <span><span class="pill">MIT</span> · <span class="muted" data-i18n="footer.built">Costruito con HTML, CSS e JS. Nessun build.</span></span>
     </div>
-  </footer>
+  </div>
+</footer>
 
-  <script src="assets/stats.js"></script>
-  <script src="assets/i18n.js" type="module"></script>
-  <script src="assets/site.js" type="module"></script>
+<script src="assets/stats.js"></script>
+<script src="assets/i18n.js" defer></script>
+<script src="assets/site.js" defer></script>
 </body>
 </html>

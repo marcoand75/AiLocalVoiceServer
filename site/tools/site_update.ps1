@@ -1,6 +1,9 @@
 # Genera site/assets/stats.js a partire dal repository.
 # Uso:  pwsh site/tools/site_update.ps1
 #       (oppure da PowerShell:  & .\site\tools\site_update.ps1)
+#
+# I file sono presi dal filesystem (non da `git ls-files`), cosi' i numeri sono
+# corretti anche con modifiche non ancora committate.
 
 $ErrorActionPreference = 'Stop'
 
@@ -21,25 +24,41 @@ function Count-Lines([string[]]$paths) {
 $commits = 0
 try { $commits = [int](git rev-list --count HEAD 2>$null) } catch { $commits = 0 }
 
-$tracked = @()
-try { $tracked = @(git ls-files 2>$null) } catch { $tracked = @() }
-$files = $tracked.Count
+# Cartelle escluse dai conteggi: build output, binari e terze parti.
+# Il confronto e' case-sensitive ('Models' e' il codice C#, 'models' sono i pesi).
+$excludeDirs = @(
+  '.git', '.github', '.gradle', '.kotlin', '.idea', '.vs', '.vscode', '.playwright-mcp',
+  'bin', 'obj', 'build', 'out', 'dist', 'llamacpp', 'models', 'native', 'node_modules',
+  'TestResults', 'artifacts'
+)
 
-$srcExt = @('.cs', '.kt', '.java', '.cpp', '.h', '.hpp', '.c', '.kts', '.gradle', '.csproj', '.slnx', '.json')
-$srcFiles = @($tracked | Where-Object {
-  $p = $_
-  ($_ -like 'AiLocalVoiceServer/*' -or $_ -like 'AiLocalVoiceServer.Android/*' -or $_ -like 'AiLocalVoiceServer.Launcher/*' -or $_ -like 'AiLocalVoiceServer.Tests/*') -and
-  ($srcExt -contains [System.IO.Path]::GetExtension($p).ToLower()) -and
-  ($p -notlike '*/bin/*') -and ($p -notlike '*/obj/*')
+$repoFiles = @(Get-ChildItem -LiteralPath $repoRoot -Recurse -File -Force | Where-Object {
+  $relative = $_.FullName.Substring($repoRoot.Length + 1) -replace '\\', '/'
+  $segments = $relative -split '/'
+  -not ($segments | Where-Object { $excludeDirs -ccontains $_ })
 })
 
-$webFiles = @($tracked | Where-Object { $_ -like 'site/*' -and ($_ -like '*.html' -or $_ -like '*.css' -or $_ -like '*.js' -or $_ -like '*.svg') })
+$files = $repoFiles.Count
 
-$locSrc = Count-Lines $srcFiles
-$locWeb = Count-Lines $webFiles
+$srcExt = @('.cs', '.kt', '.java', '.cpp', '.h', '.hpp', '.c', '.kts', '.gradle', '.csproj', '.slnx', '.json')
+$srcFiles = @($repoFiles | Where-Object {
+  $relative = $_.FullName.Substring($repoRoot.Length + 1) -replace '\\', '/'
+  ($relative -like 'AiLocalVoiceServer/*' -or $relative -like 'AiLocalVoiceServer.Android/*' -or
+   $relative -like 'AiLocalVoiceServer.Launcher/*' -or $relative -like 'AiLocalVoiceServer.Tests/*') -and
+  ($srcExt -contains $_.Extension.ToLower())
+})
+
+$webFiles = @($repoFiles | Where-Object {
+  $relative = $_.FullName.Substring($repoRoot.Length + 1) -replace '\\', '/'
+  $relative -like 'site/*' -and ($relative -like '*.html' -or $relative -like '*.css' -or
+    $relative -like '*.js' -or $relative -like '*.svg')
+})
+
+$locSrc = Count-Lines @($srcFiles | ForEach-Object { $_.FullName })
+$locWeb = Count-Lines @($webFiles | ForEach-Object { $_.FullName })
 
 $endpoints = 0
-$apiFile = Join-Path $repoRoot 'AiLocalVoiceServer.Android/app/src/main/java/dev/ailocalserver/android/ApiServer.kt'
+$apiFile = Join-Path $repoRoot 'AiLocalVoiceServer.Android/app/src/main/java/dev/ailocalvoiceserver/android/ApiServer.kt'
 if (Test-Path $apiFile) {
   $endpoints += (Select-String -Path $apiFile -Pattern '^\s*(get|post|delete)\("' -AllMatches).Count
 }

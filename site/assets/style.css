@@ -73,7 +73,12 @@
 
 * { box-sizing: border-box; }
 
-html { scroll-behavior: smooth; }
+html {
+  scroll-behavior: smooth;
+  /* The header (62px) and the page menu (52px) are sticky: the anchors of the
+     index must land below them. */
+  scroll-padding-top: 132px;
+}
 
 body {
   margin: 0;
@@ -122,6 +127,8 @@ code, .mono {
   border: 1px solid var(--line);
   border-radius: 6px;
   padding: .12em .4em;
+  /* Percorsi lunghi (chiavi di registro, URL) non devono rompere il layout. */
+  overflow-wrap: anywhere;
 }
 
 pre {
@@ -140,6 +147,13 @@ pre.ex { border-left: 3px solid var(--accent); }
 
 ::selection { background: var(--accent-soft); color: var(--ink); }
 
+/* ---------- bilingual blocks ---------- */
+
+/* The pages carry both languages inline: only the one of <html lang> is shown.
+   Without this rule the Italian and the English text would be printed together. */
+html[lang="it"] .en { display: none; }
+html[lang="en"] .it { display: none; }
+
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
 
 .small { font-size: .85rem; }
@@ -147,6 +161,19 @@ pre.ex { border-left: 3px solid var(--accent); }
 .faint { color: var(--faint); }
 .accent { color: var(--accent); }
 .nowrap { white-space: nowrap; }
+
+/* Visually hidden, still read by the screen readers (labels of the page menu). */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
 
 /* ---------- skip link ---------- */
 
@@ -180,6 +207,38 @@ pre.ex { border-left: 3px solid var(--accent); }
   align-items: center;
   gap: 18px;
   height: 62px;
+}
+
+/* Menu statico di riserva: visibile solo quando gli script non vengono caricati
+   (sito aperto da file:// o JavaScript non disponibile). */
+.top-fallback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  min-height: 62px;
+  padding: 10px 0;
+}
+
+.top-fallback-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.top-fallback-links a {
+  color: var(--ink-2);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.top-fallback-links a:hover {
+  color: var(--accent);
+  text-decoration: none;
 }
 
 .brand {
@@ -255,6 +314,51 @@ pre.ex { border-left: 3px solid var(--accent); }
 [data-theme="light"] .theme-icon { background: var(--ink-2); }
 
 .menu-toggle { display: none; }
+
+/* ---------- page menu (indice della pagina) ---------- */
+
+.page-menu {
+  position: sticky;
+  top: 62px;
+  z-index: 90;
+  background: color-mix(in srgb, var(--bg-2) 92%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+}
+.page-menu-inner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 52px;
+}
+.page-menu-title {
+  flex: none;
+  font-size: .72rem;
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  color: var(--muted);
+  font-weight: 700;
+}
+.page-menu-list {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.page-menu-list a {
+  display: inline-block;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: .85rem;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.page-menu-list a:hover { background: var(--surface-2); color: var(--ink); text-decoration: none; }
+.page-menu-list a.active { color: var(--accent); background: var(--accent-soft); }
 
 /* ---------- hero ---------- */
 
@@ -336,6 +440,22 @@ main > section:first-of-type { border-top: 0; }
 .g3 { grid-template-columns: repeat(3, 1fr); }
 .g4 { grid-template-columns: repeat(4, 1fr); }
 .g5 { grid-template-columns: repeat(5, 1fr); }
+
+/* I figli dei grid non devono imporre la larghezza minima del contenuto:
+   senza min-width:0 una riga lunga fa traboccare la pagina dal viewport
+   sui dispositivi mobili. */
+.grid > *,
+.hero > *,
+.section-head > *,
+.prose-grid > *,
+.callout-grid > *,
+.link-grid > *,
+.gallery > *,
+.stats-row > *,
+.kpis > *,
+.rows > * {
+  min-width: 0;
+}
 
 .card {
   background: var(--surface);
@@ -437,10 +557,11 @@ main > section:first-of-type { border-top: 0; }
   padding: 10px 0;
   border-bottom: 1px solid var(--line);
   font-size: .92rem;
+  flex-wrap: wrap;
 }
 .row:last-child { border-bottom: 0; }
 .r-label { color: var(--muted); }
-.r-value { color: var(--ink); font-weight: 600; text-align: right; }
+.r-value { color: var(--ink); font-weight: 600; text-align: right; overflow-wrap: anywhere; }
 
 /* ---------- chips / methods ---------- */
 
@@ -467,6 +588,7 @@ main > section:first-of-type { border-top: 0; }
 }
 .method.get { background: var(--teal-soft); color: var(--teal); }
 .method.post { background: var(--accent-soft); color: var(--accent); }
+.method.put { background: var(--amber-soft); color: var(--amber); }
 .method.del { background: var(--red-soft); color: var(--red); }
 
 /* ---------- api groups ---------- */
@@ -685,6 +807,23 @@ footer {
   font-size: .88rem;
 }
 footer .row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; }
+.footer-inner { display: flex; flex-direction: column; gap: 14px; }
+.footer-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.footer-nav a {
+  padding: 4px 9px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: .84rem;
+}
+.footer-nav a:hover { background: var(--surface-2); color: var(--ink); text-decoration: none; }
+.footer-nav a.active { color: var(--accent); background: var(--accent-soft); }
+.footer-meta { display: flex; flex-wrap: wrap; gap: 10px 18px; justify-content: space-between; align-items: center; }
 .pill {
   display: inline-block;
   padding: 2px 9px;
@@ -744,6 +883,8 @@ pre.mermaid:not(:has(svg)) { color: var(--muted); font-size: .8rem; }
 
 @media (max-width: 760px) {
   .section-head { grid-template-columns: 1fr; gap: 10px; }
+  .page-menu-title { display: none; }
+  .page-menu-inner { gap: 0; }
 }
 
 @media (max-width: 600px) {

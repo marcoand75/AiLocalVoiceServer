@@ -1,6 +1,7 @@
 /* ==========================================================================
    AiLocalVoiceServer — modulo condiviso del sito
-   Nav, i18n, tema, contatori, reveal, lightbox.
+   Menu unificato (header + indice di pagina + footer), i18n, tema,
+   contatori, reveal, lightbox.
    ========================================================================== */
 
 const LANG_KEY = 'ailocal_lang';
@@ -25,7 +26,24 @@ const PAGE_BY_FILE = {
   'docs.html': 'docs',
 };
 
+/* Below this width the header links become a drop-down panel (see style.css). */
+const MOBILE_BREAKPOINT = 980;
+
 const state = { language: 'it', theme: 'dark' };
+
+/* The sections of the current page: filled by buildPageMenu(). */
+const pageMenuEntries = [];
+
+/* ---------- helpers ---------- */
+
+function currentPageId() {
+  const file = location.pathname.split('/').pop() || 'index.html';
+  return PAGE_BY_FILE[file] || '';
+}
+
+function t(key, fallback = '') {
+  return DICT[state.language]?.[key] ?? fallback;
+}
 
 /* ---------- i18n ---------- */
 
@@ -35,7 +53,12 @@ function applyLang(lang) {
 
   document.querySelectorAll('[data-i18n]').forEach((el) => {
     const value = DICT[lang]?.[el.dataset.i18n];
-    if (value != null) el.textContent = value;
+    if (value == null) return;
+    // Alcune traduzioni contengono markup (per esempio <span class="accent">).
+    // Il contenuto arriva dal dizionario statico del sito, quindi è attendibile:
+    // con textContent i tag comparirebbero come testo letterale.
+    if (value.includes('<')) el.innerHTML = value;
+    else el.textContent = value;
   });
 
   document.querySelectorAll('[data-i18n-title]').forEach((el) => {
@@ -60,9 +83,13 @@ function applyLang(lang) {
   const langBtn = document.getElementById('langBtn');
   if (langBtn) {
     langBtn.textContent = lang === 'it' ? 'EN' : 'IT';
-    langBtn.setAttribute('aria-label', DICT[lang]?.['lang.label'] || 'Language');
-    langBtn.title = DICT[lang]?.['lang.label'] || 'Language';
+    langBtn.setAttribute('aria-label', t('lang.label', 'Language'));
+    langBtn.title = t('lang.label', 'Language');
   }
+
+  updatePageMenuLabels();
+  updateFooterNav();
+  refreshLightboxLabels();
 
   try { localStorage.setItem(LANG_KEY, lang); } catch { /* storage off */ }
   document.dispatchEvent(new CustomEvent('ailocal:languagechange', { detail: { language: lang } }));
@@ -81,8 +108,8 @@ function applyTheme(theme) {
   const btn = document.getElementById('themeBtn');
   if (btn) {
     const label = theme === 'dark'
-      ? (DICT[state.language]?.['theme.toLight'] || 'Light theme')
-      : (DICT[state.language]?.['theme.toDark'] || 'Dark theme');
+      ? t('theme.toLight', 'Light theme')
+      : t('theme.toDark', 'Dark theme');
     btn.setAttribute('aria-label', label);
     btn.title = label;
   }
@@ -95,19 +122,24 @@ function toggleTheme() {
   applyTheme(state.theme === 'dark' ? 'light' : 'dark');
 }
 
-/* ---------- header ---------- */
+/* ---------- header: menu unificato ---------- */
+
+function navLinksMarkup(current) {
+  return NAV_ITEMS.map((item) => {
+    const isActive = item.id === current;
+    const active = isActive ? ' active' : '';
+    const currentAttr = isActive ? ' aria-current="page"' : '';
+    const external = item.external ? ' target="_blank" rel="noopener noreferrer"' : '';
+    const label = t(item.key, item.id);
+    return `<a class="nav-link${active}" href="${item.href}"${external}${currentAttr} data-i18n="${item.key}">${label}</a>`;
+  }).join('');
+}
 
 function buildNav() {
   const header = document.getElementById('site-header');
   if (!header) return;
 
-  const current = PAGE_BY_FILE[location.pathname.split('/').pop()] || '';
-  const links = NAV_ITEMS.map((item) => {
-    const active = item.id === current ? ' active' : '';
-    const external = item.external ? ' target="_blank" rel="noopener noreferrer"' : '';
-    const label = DICT[state.language]?.[item.key] || item.id;
-    return `<a class="nav-link${active}" href="${item.href}"${external} data-i18n="${item.key}">${label}</a>`;
-  }).join('');
+  const current = currentPageId();
 
   header.innerHTML = `
     <a class="skip-link" href="#main-content" data-i18n="nav.skip">Vai al contenuto</a>
@@ -117,16 +149,20 @@ function buildNav() {
         <span class="brand-name">AiLocalVoiceServer</span>
         <span class="dot" aria-hidden="true"></span>
       </a>
-      <nav class="nav-links" id="navLinks" aria-label="${DICT[state.language]?.['nav.label'] || 'Main navigation'}">
-        ${links}
+      <nav class="nav-links" id="navLinks" data-i18n-attr="aria-label:nav.label"
+           aria-label="${t('nav.label', 'Main navigation')}">
+        ${navLinksMarkup(current)}
       </nav>
       <button class="ctrl-btn lang-btn" id="langBtn" type="button" aria-label="Language">EN</button>
       <button class="ctrl-btn theme-btn" id="themeBtn" type="button" aria-label="Theme">
         <span class="theme-icon" aria-hidden="true"></span>
       </button>
       <button class="ctrl-btn menu-toggle" id="menuToggle" type="button"
-              aria-label="${DICT[state.language]?.['nav.menu'] || 'Menu'}"
-              aria-expanded="false" aria-controls="navLinks">☰</button>
+              data-i18n-attr="aria-label:nav.menu"
+              aria-label="${t('nav.menu', 'Menu')}"
+              aria-expanded="false" aria-controls="navLinks">
+        <span class="menu-icon" aria-hidden="true">&#9776;</span>
+      </button>
     </div>`;
 
   document.getElementById('langBtn')?.addEventListener('click', toggleLang);
@@ -134,10 +170,159 @@ function buildNav() {
 
   const toggle = document.getElementById('menuToggle');
   const navLinks = document.getElementById('navLinks');
-  toggle?.addEventListener('click', () => {
-    const open = navLinks.classList.toggle('open');
+  const nav = header.querySelector('.nav');
+  if (!toggle || !navLinks) return;
+
+  const setOpen = (open) => {
+    navLinks.classList.toggle('open', open);
     toggle.setAttribute('aria-expanded', String(open));
+    const icon = toggle.querySelector('.menu-icon');
+    if (icon) icon.innerHTML = open ? '&#10005;' : '&#9776;';
+  };
+
+  toggle.addEventListener('click', () => {
+    setOpen(!navLinks.classList.contains('open'));
   });
+
+  // A link closes the panel: on mobile the target page must not stay covered.
+  navLinks.addEventListener('click', (e) => {
+    if (e.target.closest('a')) setOpen(false);
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && navLinks.classList.contains('open')) {
+      setOpen(false);
+      toggle.focus();
+    }
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!navLinks.classList.contains('open')) return;
+    if (nav && !nav.contains(e.target)) setOpen(false);
+  });
+
+  window.addEventListener('resize', () => {
+    if (window.innerWidth > MOBILE_BREAKPOINT) setOpen(false);
+  });
+}
+
+/* ---------- indice della pagina (menu comune a tutte le pagine) ---------- */
+
+function sectionLabel(section) {
+  const heading = section.querySelector('h1, h2');
+  if (!heading) return { key: null, it: '', en: '', text: '' };
+  return {
+    key: heading.dataset.i18n || null,
+    it: heading.querySelector('.it')?.textContent?.trim() || '',
+    en: heading.querySelector('.en')?.textContent?.trim() || '',
+    text: heading.textContent.trim(),
+  };
+}
+
+function buildPageMenu() {
+  const main = document.getElementById('main-content');
+  const header = document.getElementById('site-header');
+  if (!main || !header) return;
+
+  // Only the sections with an id take part in the index; the hero (the first one)
+  // is the page title and is not listed.
+  const sections = Array.from(main.querySelectorAll(':scope > section[id]'));
+  if (sections.length < 2) return;
+
+  const list = sections.map((section) => {
+    const label = sectionLabel(section);
+    return `<li><a href="#${section.id}" data-page-section="${section.id}">${label.text}</a></li>`;
+  }).join('');
+
+  const nav = document.createElement('nav');
+  nav.className = 'page-menu';
+  nav.id = 'pageMenu';
+  nav.setAttribute('aria-label', t('pageMenu.label', 'Sections of this page'));
+  nav.innerHTML = `
+    <div class="wrap page-menu-inner">
+      <span class="page-menu-title" data-i18n="pageMenu.title">Indice</span>
+      <ul class="page-menu-list">${list}</ul>
+    </div>`;
+
+  header.after(nav);
+
+  pageMenuEntries.length = 0;
+  sections.forEach((section) => {
+    const link = nav.querySelector(`[data-page-section="${section.id}"]`);
+    if (!link) return;
+    pageMenuEntries.push({ id: section.id, link, ...sectionLabel(section) });
+  });
+
+  updatePageMenuLabels();
+  initPageMenuSpy();
+}
+
+function updatePageMenuLabels() {
+  const nav = document.getElementById('pageMenu');
+  if (nav) nav.setAttribute('aria-label', t('pageMenu.label', 'Sections of this page'));
+
+  for (const entry of pageMenuEntries) {
+    let label = entry.text;
+    if (entry.key) label = t(entry.key, entry.text);
+    else if (state.language === 'en' && entry.en) label = entry.en;
+    else if (entry.it) label = entry.it;
+    entry.link.textContent = label;
+  }
+}
+
+/* Scroll spy: the link of the section in view is marked as current. */
+function initPageMenuSpy() {
+  if (!pageMenuEntries.length) return;
+
+  let ticking = false;
+  const update = () => {
+    ticking = false;
+
+    const offset = 140; // header (62) + page menu (52) + a little room
+    let currentId = pageMenuEntries[0].id;
+    for (const entry of pageMenuEntries) {
+      const el = document.getElementById(entry.id);
+      if (!el) continue;
+      if (el.getBoundingClientRect().top - offset <= 0) currentId = entry.id;
+    }
+
+    // At the bottom of the page the last section is the current one.
+    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) {
+      currentId = pageMenuEntries[pageMenuEntries.length - 1].id;
+    }
+
+    for (const entry of pageMenuEntries) {
+      const active = entry.id === currentId;
+      entry.link.classList.toggle('active', active);
+      if (active) entry.link.setAttribute('aria-current', 'true');
+      else entry.link.removeAttribute('aria-current');
+    }
+  };
+
+  const onScroll = () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(update);
+  };
+
+  window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', update);
+  update();
+}
+
+/* ---------- footer: stessa navigazione del header ---------- */
+
+function updateFooterNav() {
+  const nav = document.getElementById('footerNav');
+  if (!nav) return;
+
+  nav.setAttribute('aria-label', t('footer.label', 'Footer navigation'));
+  nav.innerHTML = navLinksMarkup(currentPageId());
+}
+
+function buildFooter() {
+  const nav = document.getElementById('footerNav');
+  if (nav) updateFooterNav();
 }
 
 /* ---------- stats ---------- */
@@ -213,6 +398,16 @@ function initReveals() {
 
 /* ---------- lightbox ---------- */
 
+let lightboxModal = null;
+
+function refreshLightboxLabels() {
+  if (!lightboxModal) return;
+  lightboxModal.setAttribute('aria-label', t('zoom.dialog', 'Image gallery'));
+  lightboxModal.querySelector('.lightbox-close')?.setAttribute('aria-label', t('zoom.close', 'Close'));
+  lightboxModal.querySelector('.lightbox-prev')?.setAttribute('aria-label', t('zoom.prev', 'Previous'));
+  lightboxModal.querySelector('.lightbox-next')?.setAttribute('aria-label', t('zoom.next', 'Next'));
+}
+
 function initLightbox() {
   const images = Array.from(document.querySelectorAll('main img')).filter((img) => !img.closest('a'));
   if (!images.length) return;
@@ -222,18 +417,20 @@ function initLightbox() {
   modal.hidden = true;
   modal.setAttribute('role', 'dialog');
   modal.setAttribute('aria-modal', 'true');
+  modal.setAttribute('aria-label', t('zoom.dialog', 'Image gallery'));
   modal.innerHTML = `
     <div class="lightbox-backdrop" data-close></div>
     <figure class="lightbox-panel">
-      <button class="lightbox-btn lightbox-close" data-close aria-label="Close">✕</button>
-      <button class="lightbox-btn lightbox-prev" data-nav="-1" aria-label="Previous">‹</button>
+      <button class="lightbox-btn lightbox-close" data-close aria-label="Close">&#10005;</button>
+      <button class="lightbox-btn lightbox-prev" data-nav="-1" aria-label="Previous">&#8249;</button>
       <img class="lightbox-image" alt="">
-      <button class="lightbox-btn lightbox-next" data-nav="1" aria-label="Next">›</button>
+      <button class="lightbox-btn lightbox-next" data-nav="1" aria-label="Next">&#8250;</button>
       <figcaption class="lightbox-caption"></figcaption>
       <div class="lightbox-counter"></div>
-      <div class="lightbox-hint">← → · Esc</div>
+      <div class="lightbox-hint">&#8592; &#8594; · Esc</div>
     </figure>`;
   document.body.appendChild(modal);
+  lightboxModal = modal;
 
   const panel = modal.querySelector('.lightbox-panel');
   const image = modal.querySelector('.lightbox-image');
@@ -242,8 +439,6 @@ function initLightbox() {
 
   let index = 0;
   let lastFocus = null;
-
-  const label = (key, fallback) => DICT[state.language]?.[key] || fallback;
 
   const render = () => {
     const source = images[index];
@@ -255,9 +450,7 @@ function initLightbox() {
     counter.textContent = `${index + 1} / ${images.length}`;
     panel.classList.remove('is-actual');
     image.classList.remove('is-upscaled');
-    modal.querySelector('.lightbox-close').setAttribute('aria-label', label('zoom.close', 'Close'));
-    modal.querySelector('.lightbox-prev').setAttribute('aria-label', label('zoom.prev', 'Previous'));
-    modal.querySelector('.lightbox-next').setAttribute('aria-label', label('zoom.next', 'Next'));
+    refreshLightboxLabels();
   };
 
   const open = (i) => {
@@ -284,7 +477,7 @@ function initLightbox() {
     img.classList.add('is-zoomable');
     img.tabIndex = 0;
     img.setAttribute('role', 'button');
-    img.setAttribute('aria-label', label('zoom.open', 'Enlarge image'));
+    img.setAttribute('aria-label', t('zoom.open', 'Enlarge image'));
     const wrap = document.createElement('span');
     wrap.className = 'has-zoom';
     img.parentNode.insertBefore(wrap, img);
@@ -347,6 +540,8 @@ async function init() {
   document.documentElement.dataset.theme = state.theme;
 
   buildNav();
+  buildPageMenu();
+  buildFooter();
   await loadStats();
   initCounters();
   initReveals();
@@ -358,6 +553,7 @@ async function init() {
 window.AiLocalSite = {
   get language() { return state.language; },
   get theme() { return state.theme; },
+  get page() { return currentPageId(); },
   toggleLanguage: toggleLang,
   toggleTheme,
 };

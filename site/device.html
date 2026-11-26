@@ -4,19 +4,34 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title data-i18n-title="device.title">Dispositivo — AiLocalVoiceServer</title>
-  <meta name="description" data-i18n-description="device.meta" content="App Android nativa: motori LLM/STT/TTS, log, prestazioni e installazione.">
+  <meta name="description" data-i18n-description="device.meta" content="App Android nativa: motore omni via JNI, chat, log, API locale e installazione.">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
-  <header class="top" id="site-header"></header>
+  <header class="top" id="site-header">
+    <!-- Menu statico di riserva: resta navigabile anche se gli script non vengono
+         caricati (per esempio quando il sito è aperto da file://). site.js
+         sostituisce questo contenuto con il menu completo. -->
+    <nav class="top-fallback wrap" aria-label="Main navigation">
+      <a class="brand" href="index.html"><span class="brand-mark">AI</span><span class="brand-name">AiLocalVoiceServer</span></a>
+      <ul class="top-fallback-links">
+        <li><a href="index.html"><span class="it">Home</span><span class="en">Home</span></a></li>
+        <li><a href="device.html"><span class="it">Dispositivo</span><span class="en">Device</span></a></li>
+        <li><a href="webpage.html"><span class="it">Interfaccia</span><span class="en">Interface</span></a></li>
+        <li><a href="api.html"><span class="it">API</span><span class="en">API</span></a></li>
+        <li><a href="tech.html"><span class="it">Tecnologia</span><span class="en">Technology</span></a></li>
+        <li><a href="docs.html"><span class="it">Documenti</span><span class="en">Docs</span></a></li>
+      </ul>
+    </nav>
+  </header>
 
   <main id="main-content">
 
     <section class="hero wrap reveal">
       <div>
         <h1 data-i18n="device.hero.title">Android<span class="accent">-</span>nativo</h1>
-        <p class="lead" data-i18n="device.hero.text">La stessa app del desktop, sul telefono: chat, voce e API locale senza cloud.</p>
+        <p class="lead" data-i18n="device.hero.text">App Android nativa (Kotlin/Compose): motore omni via JNI, chat, log e API locale sulla porta 17500.</p>
         <div class="cta">
           <a class="btn primary" href="#screens" data-i18n="device.screens.title">Schermate</a>
           <a class="btn" href="#install" data-i18n="device.install.title">Installazione</a>
@@ -24,12 +39,19 @@
         <div class="badges">
           <span class="badge"><b>Kotlin</b> · Compose</span>
           <span class="badge"><b>JNI</b> · llama.cpp</span>
-          <span class="badge"><b>minSdk</b> 26</span>
+          <span class="badge"><b>minSdk</b> 26 · arm64-v8a</span>
         </div>
       </div>
-      <div class="hero-face-wrap reveal" style="transition-delay:.15s">
-        <div class="hero-face-frame">
-          <img src="assets/img/dashboard-mobile.png" alt="Dashboard web su mobile" style="display:block;width:100%;border-radius:16px">
+      <div class="panel reveal" style="transition-delay:.15s">
+        <div class="panel-h"><span class="it">Struttura dell’app (schematico)</span><span class="en">App structure (schematic)</span></div>
+        <div class="panel-b">
+<pre class="ex"><code>AiLocalVoiceServer · LFM3-Omni · CPU        [ API :17500 ]
+
+  [ Motore ]   [ Chat ]   [ Log ]</code></pre>
+          <p class="small muted">
+            <span class="it">La barra superiore mostra il backend attivo e lo stato dell’API; le tre schede portano alle schermate dell’app.</span>
+            <span class="en">The top bar shows the active backend and the API state; the three tabs open the app screens.</span>
+          </p>
         </div>
       </div>
     </section>
@@ -37,17 +59,34 @@
     <section id="screens" class="wrap">
       <div class="section-head reveal">
         <div><h2 data-i18n="device.screens.title">Schermate</h2></div>
-        <p class="section-lead" data-i18n="device.screens.lead">Motore, chat e log in un’unica interfaccia.</p>
+        <p class="section-lead" data-i18n="device.screens.lead">Tre schermate Compose e una pagina di stato servita dall’app.</p>
       </div>
-      <div class="gallery g2 reveal-stagger">
-        <figure class="shot">
-          <img src="assets/img/dashboard-dark.png" alt="Dashboard web desktop">
-          <figcaption><span class="it">Dashboard web servita dall’app: motori, parametri e voci.</span><span class="en">Web dashboard served by the app: engines, parameters and voices.</span></figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="assets/img/dashboard-mobile.png" alt="Dashboard web su mobile">
-          <figcaption><span class="it">Vista mobile, responsive.</span><span class="en">Mobile view, responsive.</span></figcaption>
-        </figure>
+      <div class="callout-grid reveal-stagger">
+        <article class="card">
+          <h3><span class="it">Motore</span><span class="en">Engine</span></h3>
+          <p class="small muted">
+            <span class="it">Sceglie i provider (LLM <code>Omni</code> o <code>Solo testo</code>; STT <code>Omni</code> o <code>Sherpa-onnx</code>; TTS <code>LFM3-Omni</code>, <code>Supertonic</code> o <code>Kokoro</code>), la voce, la temperatura, la velocità della sintesi e la traduzione in inglese. Poi il modello (cartella e file <code>.gguf</code> + <code>mmproj</code>), il dispositivo di calcolo (CPU o GPU Vulkan), i livelli su GPU, la porta e il binding dell’API HTTP.</span>
+            <span class="en">Picks the providers (LLM <code>Omni</code> or <code>Text only</code>; STT <code>Omni</code> or <code>Sherpa-onnx</code>; TTS <code>LFM3-Omni</code>, <code>Supertonic</code> or <code>Kokoro</code>), the voice, the temperature, the synthesis speed and the English translation. Then the model (folder and <code>.gguf</code> file + <code>mmproj</code>), the compute device (CPU or Vulkan GPU), the GPU layers, the port and the HTTP API binding.</span>
+          </p>
+        </article>
+        <article class="card">
+          <h3><span class="it">Chat</span><span class="en">Chat</span></h3>
+          <p class="small muted">
+            <span class="it">Conversazione con l’omni: i messaggi sono etichettati “Tu” e “Omni”. Sotto, il riepilogo dell’ultima risposta (token, millisecondi, token al secondo). Ci sono il campo messaggio, <code>Invia</code>, <code>Azzera chat</code> e il pulsante microfono per la chat vocale.</span>
+            <span class="en">Conversation with the omni: messages are labelled “You” and “Omni”. Below it, the summary of the last reply (tokens, milliseconds, tokens per second). There is the message field, <code>Send</code>, <code>Clear chat</code> and the microphone button for voice chat.</span>
+          </p>
+        </article>
+        <article class="card">
+          <h3><span class="it">Log</span><span class="en">Log</span></h3>
+          <p class="small muted">
+            <span class="it">Le righe del file di log del motore, con l’auto-aggiornamento attivabile. Ogni riga è nel formato <code>HH:mm:ss.SSS [motore] messaggio</code>; a piè compare il percorso del file e il numero di righe.</span>
+            <span class="en">The lines of the engine log file, with auto-refresh you can toggle. Each line is <code>HH:mm:ss.SSS [engine] message</code>; at the bottom you see the file path and the number of lines.</span>
+          </p>
+        </article>
+      </div>
+      <div class="note reveal" style="margin-top:16px">
+        <span class="it"><b>Stato su Android:</b> il modello omni (chat, sintesi e riconoscimento) gira sul dispositivo tramite JNI. Il provider STT <code>sherpa-onnx</code> è già selezionabile nell’interfaccia, ma il suo backend ONNX su Android non è ancora collegato.</span>
+        <span class="en"><b>Status on Android:</b> the omni model (chat, synthesis and recognition) runs on the device through JNI. The <code>sherpa-onnx</code> STT provider can already be selected in the interface, but its ONNX backend is not wired up on Android yet.</span>
       </div>
     </section>
 
@@ -89,19 +128,55 @@
       <div class="table-wrap reveal">
         <table>
           <thead>
-            <tr><th>Operazione</th><th>POCO F7</th><th>Redmi Note 9</th><th>Note</th></tr>
+            <tr><th>Operazione</th><th>POCO F7</th><th>Redmi Note 9</th><th>Note</th><th>Origine</th></tr>
           </thead>
           <tbody>
-            <tr><td>Chat (decode)</td><td>~14,5 tok/s</td><td>~4,5 tok/s</td><td>4 thread, Q4_0</td></tr>
-            <tr><td>TTS (LFM3-Omni)</td><td>~5,0 s</td><td>~12 s</td><td>18 caratteri</td></tr>
-            <tr><td>ASR (LFM3-Omni)</td><td>~3,4 s</td><td>~8 s</td><td>33 caratteri</td></tr>
-            <tr><td>Voice chat completo</td><td>~29 s</td><td>n/d</td><td>ASR + chat + TTS</td></tr>
+            <tr><td>Chat (decode)</td><td>~14,5 tok/s</td><td>~4,5 tok/s</td><td>4 thread, Q4_0</td><td><span class="chip">misurato</span> <span class="chip">stima</span></td></tr>
+            <tr><td>TTS (LFM3-Omni)</td><td>~5,0 s</td><td>~12 s</td><td>18 caratteri</td><td><span class="chip">misurato</span> <span class="chip">stima</span></td></tr>
+            <tr><td>ASR (LFM3-Omni)</td><td>~3,4 s</td><td>~8 s</td><td>33 caratteri</td><td><span class="chip">misurato</span> <span class="chip">stima</span></td></tr>
+            <tr><td>Voice chat completo</td><td>~29 s</td><td>n/d</td><td>ASR + chat + TTS</td><td><span class="chip">misurato</span></td></tr>
           </tbody>
         </table>
+      </div>
+      <div class="note reveal" style="margin-top:16px">
+        <span class="it"><b>Origine dei dati:</b> i valori del POCO F7 sono misurati sull’app installata; quelli del Redmi Note 9 sono stime di progetto, perché il dispositivo non era disponibile per la misurazione.</span>
+        <span class="en"><b>Data origin:</b> the POCO F7 figures were measured on the installed app; the Redmi Note 9 ones are project estimates, because the device was not available for measurement.</span>
       </div>
       <div class="note ok reveal" style="margin-top:16px">
         <span class="it"><b>Contesto:</b> Flash Attention attivo, KV cache Q8_0, n_batch 2048, prefill a chunk. Il modello è compute-bound: la KV quantizzata aiuta soprattutto con history lunghe.</span>
         <span class="en"><b>Context:</b> Flash Attention enabled, Q8_0 KV cache, n_batch 2048, chunked prefill. The model is compute-bound: quantized KV helps mostly with long histories.</span>
+      </div>
+    </section>
+
+    <section id="api" class="wrap">
+      <div class="section-head reveal">
+        <div><h2><span class="it">API sul telefono</span><span class="en">API on the phone</span></h2></div>
+        <p class="section-lead">
+          <span class="it">L’app incorpora un server HTTP (Ktor) con gli stessi percorsi del desktop.</span>
+          <span class="en">The app embeds an HTTP server (Ktor) with the same paths as the desktop.</span>
+        </p>
+      </div>
+      <div class="rows reveal-stagger">
+        <div class="row">
+          <div class="r-label"><span class="it">Servizio</span><span class="en">Service</span></div>
+          <div class="r-value"><code>/</code> <code>/health</code> <code>/v1/models</code></div>
+        </div>
+        <div class="row">
+          <div class="r-label"><span class="it">OpenAI-compatible</span><span class="en">OpenAI-compatible</span></div>
+          <div class="r-value"><code>/v1/chat/completions</code> <code>/v1/audio/transcriptions</code> <code>/v1/audio/translations</code> <code>/v1/audio/speech</code> <code>/v1/voice/chat</code></div>
+        </div>
+        <div class="row">
+          <div class="r-label"><span class="it">Voicebox-compatible</span><span class="en">Voicebox-compatible</span></div>
+          <div class="r-value"><code>/profiles</code> <code>/generate</code> <code>/transcribe</code></div>
+        </div>
+        <div class="row">
+          <div class="r-label"><span class="it">Gestione</span><span class="en">Management</span></div>
+          <div class="r-value"><code>/api/settings</code> <code>/api/services</code> <code>/api/voices</code> <code>/api/log</code></div>
+        </div>
+      </div>
+      <div class="note warn reveal" style="margin-top:16px">
+        <span class="it"><b>Differenze:</b> su Android le impostazioni si salvano con <code>POST /api/settings</code> (sul desktop è <code>PUT</code>), il log si legge da <code>/api/log</code> (sul desktop <code>/api/activity</code>) e il modello esposto si chiama <code>local-omni</code>.</span>
+        <span class="en"><b>Differences:</b> on Android the settings are saved with <code>POST /api/settings</code> (on the desktop it is <code>PUT</code>), the log is read from <code>/api/log</code> (on the desktop <code>/api/activity</code>) and the exposed model is called <code>local-omni</code>.</span>
       </div>
     </section>
 
@@ -113,7 +188,7 @@
       <div class="process reveal-stagger">
         <div class="process-step"><div>
           <b>1 · APK</b><br>
-          <span class="muted"><span class="it">Scarica <code>app-release.apk</code> e installalo. Su MIUI/HyperOS serve il tap manuale o “Installa app tramite USB”.</span><span class="en">Download <code>app-release.apk</code> and install it. On MIUI/HyperOS a manual tap or “Install via USB” is required.</span></span>
+          <span class="muted"><span class="it">L’APK firmato si genera con <code>gradlew assembleRelease</code> in <code>AiLocalVoiceServer.Android/</code> e si installa a mano. Su MIUI/HyperOS serve il tap manuale o “Installa app tramite USB”.</span><span class="en">The signed APK is built with <code>gradlew assembleRelease</code> in <code>AiLocalVoiceServer.Android/</code> and installed manually. On MIUI/HyperOS a manual tap or “Install via USB” is required.</span></span>
         </div></div>
         <div class="process-step"><div>
           <b>2 · Modello</b><br>
@@ -121,7 +196,11 @@
         </div></div>
         <div class="process-step"><div>
           <b>3 · Avvio</b><br>
-          <span class="muted"><span class="it">Apri l’app: con “Avvio automatico” attivo il motore carica e l’API sale su <code>:17500</code>.</span><span class="en">Open the app: with “Auto-start” enabled the engine loads and the API listens on <code>:17500</code>.</span></span>
+          <span class="muted"><span class="it">Apri l’app: con “Avvio automatico” attivo il motore carica e l’API sale sulla porta scelta (<code>:17500</code> per default).</span><span class="en">Open the app: with “Auto-start” enabled the engine loads and the API listens on the chosen port (<code>:17500</code> by default).</span></span>
+        </div></div>
+        <div class="process-step"><div>
+          <b>4 · Build nativa</b><br>
+          <span class="muted"><span class="it">llama.cpp si compila fuori da Gradle (CMake + NDK) e il bridge JNI si mette in <code>app/src/main/jniLibs/arm64-v8a/</code>: i passaggi sono in <code>docs/ANDROID.md</code>.</span><span class="en">llama.cpp is compiled outside Gradle (CMake + NDK) and the JNI bridge goes into <code>app/src/main/jniLibs/arm64-v8a/</code>: the steps are in <code>docs/ANDROID.md</code>.</span></span>
         </div></div>
       </div>
       <div class="note reveal" style="margin-top:16px">
@@ -133,14 +212,17 @@
   </main>
 
   <footer>
-    <div class="row wrap">
-      <span>AiLocalVoiceServer — <span data-i18n="footer.site">Sito del progetto</span>.</span>
-      <span><span class="pill">MIT</span></span>
+    <div class="wrap footer-inner">
+      <nav class="footer-nav" id="footerNav" aria-label="Footer navigation"></nav>
+      <div class="footer-meta">
+        <span>AiLocalVoiceServer — <span data-i18n="footer.site">Sito del progetto</span>.</span>
+        <span><span class="pill">MIT</span> · <span class="muted" data-i18n="footer.built">Costruito con HTML, CSS e JS. Nessun build.</span></span>
+      </div>
     </div>
   </footer>
 
   <script src="assets/stats.js"></script>
-  <script src="assets/i18n.js" type="module"></script>
-  <script src="assets/site.js" type="module"></script>
+  <script src="assets/i18n.js" defer></script>
+  <script src="assets/site.js" defer></script>
 </body>
 </html>

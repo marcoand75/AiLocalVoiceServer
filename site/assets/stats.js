@@ -1,11 +1,11 @@
 // Generato da tools/site_update.ps1 — non modificare a mano.
 window.SITE_STATS = {
   commits: 59,
-  files: 179,
+  files: 128,
   srcFiles: 68,
   webFiles: 11,
-  loc: 15177,
-  locSrc: 13193,
-  locWeb: 1984,
+  loc: 16051,
+  locSrc: 13245,
+  locWeb: 2806,
   endpoints: 43
 };
