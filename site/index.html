@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n-title="home.title">AiLocalVoiceServer — Server AI locale, ovunque</title>
+  <meta name="description" data-i18n-description="home.meta" content="Server AI multimodale self-hosted in C#/.NET, con app Android e dashboard web.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <header class="top" id="site-header"></header>
+
+  <main id="main-content">
+
+    <!-- HERO -->
+    <section class="hero wrap reveal">
+      <div>
+        <h1>AiLocal<span class="accent">Server</span></h1>
+        <p class="lead">
+          <span class="it">Server AI multimodale <b>100% self-hosted</b>: chat, riconoscimento vocale e sintesi in un unico processo C#/.NET. Nessun cloud, nessuna dipendenza Python, accelerazione GPU opzionale.</span>
+          <span class="en">Multimodal AI server <b>100% self-hosted</b>: chat, speech recognition and synthesis in a single C#/.NET process. No cloud, no Python dependency, optional GPU acceleration.</span>
+        </p>
+        <div class="cta">
+          <a class="btn primary" href="device.html"><span data-i18n="home.cta.device">Esplora il dispositivo</span></a>
+          <a class="btn" href="api.html" data-i18n="home.cta.api">Riferimento API</a>
+          <a class="btn ghost" href="https://github.com/marcoand75/AiLocalVoiceServer" target="_blank" rel="noopener noreferrer" data-i18n="home.cta.repo">Codice sorgente</a>
+        </div>
+        <div class="badges">
+          <span class="badge"><b data-i18n="home.badge.stack">Stack</b> <span data-i18n="home.badge.stack.value">.NET 10 · C# · Kotlin</span></span>
+          <span class="badge"><b data-i18n="home.badge.license">Licenza</b> <span data-i18n="home.badge.license.value">MIT</span></span>
+          <span class="badge"><b data-i18n="home.badge.formats">Formati</b> <span data-i18n="home.badge.formats.value">GGUF · ONNX</span></span>
+        </div>
+      </div>
+      <div class="hero-face-wrap reveal" style="transition-delay:.15s">
+        <div class="hero-face-frame">
+          <img src="assets/img/dashboard-dark.png" alt="Dashboard web di AiLocalVoiceServer" style="display:block;width:100%;border-radius:16px">
+        </div>
+      </div>
+    </section>
+
+    <!-- STATS -->
+    <section class="wrap">
+      <div class="stats-row reveal-stagger">
+        <div class="stat"><b data-count="0" data-key="commits">0</b><span data-i18n="home.stats.commits">commit</span></div>
+        <div class="stat"><b data-key="files">0</b><span data-i18n="home.stats.files">file</span></div>
+        <div class="stat"><b data-key="loc" data-div="1000" data-suffix="k">0</b><span data-i18n="home.stats.loc">righe di codice</span></div>
+        <div class="stat"><b data-key="endpoints">0</b><span data-i18n="home.stats.endpoints">endpoint</span></div>
+      </div>
+    </section>
+
+    <!-- FEATURES -->
+    <section id="features" class="wrap">
+      <div class="section-head reveal">
+        <div><h2 data-i18n="home.features.title">Cosa fa</h2></div>
+        <p class="section-lead" data-i18n="home.features.lead">Un unico server, tre modi di usarlo.</p>
+      </div>
+      <div class="grid g3 reveal-stagger">
+        <article class="card">
+          <span class="icon" aria-hidden="true">💬</span>
+          <h3 data-i18n="home.f1.title">Chat</h3>
+          <p data-i18n="home.f1.text">LLM GGUF via llama.cpp, oppure LFM3-Omni-2B in modalità unificata.</p>
+        </article>
+        <article class="card">
+          <span class="icon" aria-hidden="true">🎙️</span>
+          <h3 data-i18n="home.f2.title">Riconoscimento vocale</h3>
+          <p data-i18n="home.f2.text">Parakeet, LFM3-Audio o LFM3-Omni: trascrizioni e traduzioni.</p>
+        </article>
+        <article class="card">
+          <span class="icon" aria-hidden="true">🔊</span>
+          <h3 data-i18n="home.f3.title">Sintesi vocale</h3>
+          <p data-i18n="home.f3.text">Supertonic, Kokoro, Qwen3-TTS, LFM3-Audio o LFM3-Omni.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- HOW -->
+    <section id="how" class="wrap">
+      <div class="section-head reveal">
+        <div><h2 data-i18n="home.how.title">Come funziona</h2></div>
+        <p class="section-lead" data-i18n="home.how.lead">Tre componenti, un solo contratto API.</p>
+      </div>
+      <div class="process reveal-stagger">
+        <div class="process-step"><div><b>Server</b><br><span class="muted" data-i18n="home.how.s1">Il server ospita i motori e parla OpenAI-compatible su /v1/*.</span></div></div>
+        <div class="process-step"><div><b>Launcher</b><br><span class="muted" data-i18n="home.how.s2">Il launcher Windows avvia e gestisce il server dalla barra di sistema.</span></div></div>
+        <div class="process-step"><div><b>Android</b><br><span class="muted" data-i18n="home.how.s3">L’app Android esegue gli stessi motori sul dispositivo, via JNI.</span></div></div>
+      </div>
+    </section>
+
+    <!-- CTA -->
+    <section class="wrap">
+      <div class="panel reveal" style="padding:28px">
+        <h2 style="margin-bottom:.3em" data-i18n="home.cta.start">Inizia</h2>
+        <p class="muted" data-i18n="home.cta.start.text">Build, modelli e primo avvio.</p>
+        <div class="cta" style="margin-bottom:0">
+          <a class="btn primary" href="docs.html" data-i18n="nav.docs">Documenti</a>
+          <a class="btn" href="tech.html" data-i18n="nav.tech">Tecnologia</a>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>
+    <div class="row wrap">
+      <span>AiLocalVoiceServer — <span data-i18n="footer.site">Sito del progetto</span>.</span>
+      <span><span class="pill">MIT</span> · <span class="muted" data-i18n="footer.built">Costruito con HTML, CSS e JS. Nessun build.</span></span>
+    </div>
+  </footer>
+
+  <script src="assets/stats.js"></script>
+  <script src="assets/i18n.js" type="module"></script>
+  <script src="assets/site.js" type="module"></script>
+</body>
+</html>

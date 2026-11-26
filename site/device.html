@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n-title="device.title">Dispositivo — AiLocalVoiceServer</title>
+  <meta name="description" data-i18n-description="device.meta" content="App Android nativa: motori LLM/STT/TTS, log, prestazioni e installazione.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <header class="top" id="site-header"></header>
+
+  <main id="main-content">
+
+    <section class="hero wrap reveal">
+      <div>
+        <h1 data-i18n="device.hero.title">Android<span class="accent">-</span>nativo</h1>
+        <p class="lead" data-i18n="device.hero.text">La stessa app del desktop, sul telefono: chat, voce e API locale senza cloud.</p>
+        <div class="cta">
+          <a class="btn primary" href="#screens" data-i18n="device.screens.title">Schermate</a>
+          <a class="btn" href="#install" data-i18n="device.install.title">Installazione</a>
+        </div>
+        <div class="badges">
+          <span class="badge"><b>Kotlin</b> · Compose</span>
+          <span class="badge"><b>JNI</b> · llama.cpp</span>
+          <span class="badge"><b>minSdk</b> 26</span>
+        </div>
+      </div>
+      <div class="hero-face-wrap reveal" style="transition-delay:.15s">
+        <div class="hero-face-frame">
+          <img src="assets/img/dashboard-mobile.png" alt="Dashboard web su mobile" style="display:block;width:100%;border-radius:16px">
+        </div>
+      </div>
+    </section>
+
+    <section id="screens" class="wrap">
+      <div class="section-head reveal">
+        <div><h2 data-i18n="device.screens.title">Schermate</h2></div>
+        <p class="section-lead" data-i18n="device.screens.lead">Motore, chat e log in un’unica interfaccia.</p>
+      </div>
+      <div class="gallery g2 reveal-stagger">
+        <figure class="shot">
+          <img src="assets/img/dashboard-dark.png" alt="Dashboard web desktop">
+          <figcaption><span class="it">Dashboard web servita dall’app: motori, parametri e voci.</span><span class="en">Web dashboard served by the app: engines, parameters and voices.</span></figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="assets/img/dashboard-mobile.png" alt="Dashboard web su mobile">
+          <figcaption><span class="it">Vista mobile, responsive.</span><span class="en">Mobile view, responsive.</span></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="hardware" class="wrap">
+      <div class="section-head reveal">
+        <div><h2 data-i18n="device.hw.title">Hardware verificato</h2></div>
+        <p class="section-lead" data-i18n="device.hw.lead">Due dispositivi reali, due profili di accelerazione.</p>
+      </div>
+      <div class="table-wrap reveal">
+        <table>
+          <thead>
+            <tr>
+              <th>Device</th><th>SoC</th><th>GPU</th><th>API</th><th>Backend</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>POCO F7</td><td>Snapdragon 8s Gen 4</td><td>Adreno 825</td><td>Android 16</td>
+              <td><span class="chip">CPU</span> <span class="chip">OpenCL</span></td>
+            </tr>
+            <tr>
+              <td>Redmi Note 9</td><td>Helio G80</td><td>Mali-G52 MC2</td><td>Android 12</td>
+              <td><span class="chip">CPU</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note warn reveal" style="margin-top:16px">
+        <span class="it"><b>GPU:</b> su entrambi i dispositivi l’accelerazione non è utilizzabile in modo affidabile (driver Vulkan 1.1/1.2 incompleto, OpenCL 1.1 senza estensioni richieste). Il motore resta su CPU con fallback automatico.</span>
+        <span class="en"><b>GPU:</b> on both devices acceleration is not reliably usable (incomplete Vulkan 1.1/1.2 driver, OpenCL 1.1 without the required extensions). The engine stays on CPU with automatic fallback.</span>
+      </div>
+    </section>
+
+    <section id="performance" class="wrap">
+      <div class="section-head reveal">
+        <div><h2 data-i18n="device.perf.title">Prestazioni</h2></div>
+        <p class="section-lead" data-i18n="device.perf.lead">Misurazioni CPU con contesto Flash Attention + KV Q8_0.</p>
+      </div>
+      <div class="table-wrap reveal">
+        <table>
+          <thead>
+            <tr><th>Operazione</th><th>POCO F7</th><th>Redmi Note 9</th><th>Note</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Chat (decode)</td><td>~14,5 tok/s</td><td>~4,5 tok/s</td><td>4 thread, Q4_0</td></tr>
+            <tr><td>TTS (LFM3-Omni)</td><td>~5,0 s</td><td>~12 s</td><td>18 caratteri</td></tr>
+            <tr><td>ASR (LFM3-Omni)</td><td>~3,4 s</td><td>~8 s</td><td>33 caratteri</td></tr>
+            <tr><td>Voice chat completo</td><td>~29 s</td><td>n/d</td><td>ASR + chat + TTS</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note ok reveal" style="margin-top:16px">
+        <span class="it"><b>Contesto:</b> Flash Attention attivo, KV cache Q8_0, n_batch 2048, prefill a chunk. Il modello è compute-bound: la KV quantizzata aiuta soprattutto con history lunghe.</span>
+        <span class="en"><b>Context:</b> Flash Attention enabled, Q8_0 KV cache, n_batch 2048, chunked prefill. The model is compute-bound: quantized KV helps mostly with long histories.</span>
+      </div>
+    </section>
+
+    <section id="install" class="wrap">
+      <div class="section-head reveal">
+        <div><h2 data-i18n="device.install.title">Installazione</h2></div>
+        <p class="section-lead" data-i18n="device.install.lead">APK firmato, modello GGUF, avvio automatico.</p>
+      </div>
+      <div class="process reveal-stagger">
+        <div class="process-step"><div>
+          <b>1 · APK</b><br>
+          <span class="muted"><span class="it">Scarica <code>app-release.apk</code> e installalo. Su MIUI/HyperOS serve il tap manuale o “Installa app tramite USB”.</span><span class="en">Download <code>app-release.apk</code> and install it. On MIUI/HyperOS a manual tap or “Install via USB” is required.</span></span>
+        </div></div>
+        <div class="process-step"><div>
+          <b>2 · Modello</b><br>
+          <span class="muted"><span class="it">Copia <code>LFM3-Omni-2B-Q4_0.gguf</code> e <code>mmproj-LFM3-Omni-2B-Q4_0.gguf</code> in <code>Download/LFM3/</code> oppure scegli la cartella dall’app.</span><span class="en">Copy <code>LFM3-Omni-2B-Q4_0.gguf</code> and <code>mmproj-LFM3-Omni-2B-Q4_0.gguf</code> into <code>Download/LFM3/</code> or pick the folder in the app.</span></span>
+        </div></div>
+        <div class="process-step"><div>
+          <b>3 · Avvio</b><br>
+          <span class="muted"><span class="it">Apri l’app: con “Avvio automatico” attivo il motore carica e l’API sale su <code>:17500</code>.</span><span class="en">Open the app: with “Auto-start” enabled the engine loads and the API listens on <code>:17500</code>.</span></span>
+        </div></div>
+      </div>
+      <div class="note reveal" style="margin-top:16px">
+        <span class="it"><b>Nota:</b> l’app richiede l’accesso ai file per leggere il modello dalla cartella condivisa. Il modello può anche stare nella cartella privata dell’app, senza permessi.</span>
+        <span class="en"><b>Note:</b> the app needs file access to read the model from shared storage. The model can also live in the app-private folder, with no permission.</span>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>
+    <div class="row wrap">
+      <span>AiLocalVoiceServer — <span data-i18n="footer.site">Sito del progetto</span>.</span>
+      <span><span class="pill">MIT</span></span>
+    </div>
+  </footer>
+
+  <script src="assets/stats.js"></script>
+  <script src="assets/i18n.js" type="module"></script>
+  <script src="assets/site.js" type="module"></script>
+</body>
+</html>

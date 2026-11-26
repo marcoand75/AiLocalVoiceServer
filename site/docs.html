@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n-title="docs.title">Documenti — AiLocalVoiceServer</title>
+  <meta name="description" data-i18n-description="docs.meta" content="Build, rilascio, configurazione e contributi.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <header class="top" id="site-header"></header>
+
+  <main id="main-content">
+
+    <section class="hero wrap reveal">
+      <div>
+        <h1 data-i18n="docs.hero.title">Documenti</h1>
+        <p class="lead" data-i18n="docs.hero.text">Dalla build al rilascio, passo per passo.</p>
+        <div class="cta">
+          <a class="btn primary" href="#links" data-i18n="docs.links.title">Guide</a>
+          <a class="btn" href="https://github.com/marcoand75/AiLocalVoiceServer" target="_blank" rel="noopener noreferrer" data-i18n="nav.repo">GitHub</a>
+        </div>
+      </div>
+    </section>
+
+    <section id="links" class="wrap">
+      <div class="section-head reveal">
+        <div><h2 data-i18n="docs.links.title">Guide</h2></div>
+        <p class="section-lead" data-i18n="docs.links.lead">I documenti del repository.</p>
+      </div>
+      <div class="link-grid reveal-stagger">
+        <a class="link-card" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/master/README.md" target="_blank" rel="noopener noreferrer">
+          <b>README.md</b><span><span class="it">Panoramica, modelli, avvio.</span><span class="en">Overview, models, first run.</span></span>
+        </a>
+        <a class="link-card" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/master/API.md" target="_blank" rel="noopener noreferrer">
+          <b>API.md</b><span><span class="it">Riferimento completo degli endpoint.</span><span class="en">Full endpoint reference.</span></span>
+        </a>
+        <a class="link-card" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/master/docs/BUILD.md" target="_blank" rel="noopener noreferrer">
+          <b>docs/BUILD.md</b><span><span class="it">Build del server, launcher e app.</span><span class="en">Building server, launcher and app.</span></span>
+        </a>
+        <a class="link-card" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/master/docs/RELEASE.md" target="_blank" rel="noopener noreferrer">
+          <b>docs/RELEASE.md</b><span><span class="it">Versioni, zip e note di rilascio.</span><span class="en">Versions, zips and release notes.</span></span>
+        </a>
+        <a class="link-card" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/master/docs/ARCHITECTURE.md" target="_blank" rel="noopener noreferrer">
+          <b>docs/ARCHITECTURE.md</b><span><span class="it">Componenti e flussi.</span><span class="en">Components and flows.</span></span>
+        </a>
+        <a class="link-card" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/master/docs/ANDROID.md" target="_blank" rel="noopener noreferrer">
+          <b>docs/ANDROID.md</b><span><span class="it">Build nativa, backend, debug.</span><span class="en">Native build, backends, debug.</span></span>
+        </a>
+      </div>
+    </section>
+
+    <section class="wrap">
+      <div class="section-head reveal">
+        <div><h2><span class="it">Build rapida</span><span class="en">Quick build</span></h2></div>
+        <p class="section-lead"><span class="it">Server, test e launcher.</span><span class="en">Server, tests and launcher.</span></p>
+      </div>
+      <div class="panel reveal">
+        <div class="panel-h">PowerShell</div>
+        <div class="panel-b">
+<pre class="ex"><code>dotnet build AiLocalVoiceServer.slnx -c Release
+dotnet test AiLocalVoiceServer.Tests/AiLocalVoiceServer.Tests.csproj
+dotnet run --project AiLocalVoiceServer</code></pre>
+          <p class="small muted"><span class="it">Il server ascolta su <code>http://localhost:17500</code>. I modelli vanno in <code>models/</code> come da README.</span><span class="en">The server listens on <code>http://localhost:17500</code>. Put models in <code>models/</code> as described in the README.</span></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap">
+      <div class="section-head reveal">
+        <div><h2><span class="it">Rilascio</span><span class="en">Release</span></h2></div>
+        <p class="section-lead"><span class="it">Un zip con server, launcher e tutto il necessario.</span><span class="en">One zip with server, launcher and everything needed.</span></p>
+      </div>
+      <div class="process reveal-stagger">
+        <div class="process-step"><div><b>1</b><br><span class="muted"><span class="it">Aggiorna <code>VERSION</code> e le note in <code>docs/RELEASE.md</code>.</span><span class="en">Bump <code>VERSION</code> and the notes in <code>docs/RELEASE.md</code>.</span></span></div></div>
+        <div class="process-step"><div><b>2</b><br><span class="muted"><span class="it">Esegui <code>pwsh tools/release.ps1</code>: genera <code>dist/AiLocalVoiceServer-&lt;version&gt;.zip</code>.</span><span class="en">Run <code>pwsh tools/release.ps1</code>: it produces <code>dist/AiLocalVoiceServer-&lt;version&gt;.zip</code>.</span></span></div></div>
+        <div class="process-step"><div><b>3</b><br><span class="muted"><span class="it">Pubblica la release su GitHub con le note bilingui.</span><span class="en">Publish the GitHub release with bilingual notes.</span></span></div></div>
+      </div>
+    </section>
+
+    <section class="wrap">
+      <div class="note warn reveal">
+        <span class="it"><b>Privacy:</b> il server è locale. Nessun dato viene inviato a servizi esterni. I modelli GGUF/ONNX non sono nel repository.</span>
+        <span class="en"><b>Privacy:</b> the server is local. No data is sent to external services. GGUF/ONNX models are not in the repository.</span>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>
+    <div class="row wrap">
+      <span>AiLocalVoiceServer — <span data-i18n="footer.site">Sito del progetto</span>.</span>
+      <span><span class="pill">MIT</span></span>
+    </div>
+  </footer>
+
+  <script src="assets/stats.js"></script>
+  <script src="assets/i18n.js" type="module"></script>
+  <script src="assets/site.js" type="module"></script>
+</body>
+</html>

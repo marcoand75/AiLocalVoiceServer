@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n-title="tech.title">Tecnologia — AiLocalVoiceServer</title>
+  <meta name="description" data-i18n-description="tech.meta" content="Architettura, motori, backend GPU e gestione della memoria.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <header class="top" id="site-header"></header>
+
+  <main id="main-content">
+
+    <section class="hero wrap reveal">
+      <div>
+        <h1 data-i18n="tech.hero.title">Come<span class="accent">è</span> fatto</h1>
+        <p class="lead" data-i18n="tech.hero.text">Tre runtime, due formati di modello, un contratto API.</p>
+        <div class="cta">
+          <a class="btn primary" href="#arch" data-i18n="tech.arch.title">Architettura</a>
+          <a class="btn" href="#backends" data-i18n="tech.backends.title">Backend</a>
+          <a class="btn ghost" href="#android" data-i18n="tech.android.title">Android</a>
+        </div>
+        <div class="badges">
+          <span class="badge"><b>Runtime</b> .NET 10 · llama.cpp · ONNX</span>
+          <span class="badge"><b>Formati</b> GGUF · ONNX</span>
+        </div>
+      </div>
+      <div class="hero-face-wrap reveal" style="transition-delay:.15s">
+        <div class="panel">
+          <div class="panel-h"><span class="it">Stack</span><span class="en">Stack</span></div>
+          <div class="panel-b">
+            <div class="rows">
+              <div class="row"><span class="r-label">Server</span><span class="r-value mono">ASP.NET Core</span></div>
+              <div class="row"><span class="r-label">Launcher</span><span class="r-value mono">WinForms + WebView2</span></div>
+              <div class="row"><span class="r-label">Android</span><span class="r-value mono">Kotlin + JNI</span></div>
+              <div class="row"><span class="r-label">Test</span><span class="r-value mono">xUnit</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="arch" class="wrap">
+      <div class="section-head reveal">
+        <div><h2 data-i18n="tech.arch.title">Architettura</h2></div>
+        <p class="section-lead" data-i18n="tech.arch.lead">Componenti e flussi.</p>
+      </div>
+      <div class="panel reveal">
+        <div class="panel-b">
+<pre class="mermaid">
+graph LR
+  subgraph Clients
+    W[Browser / Dashboard]
+    A[App Android]
+    L[Launcher Windows]
+  end
+  subgraph Server["AiLocalVoiceServer (.NET 10)"]
+    API[HTTP :17500]
+    LLM[LLamaSharp / llama-server]
+    STT[sherpa-onnx / LFM3]
+    TTS[Supertonic / Kokoro / Qwen]
+    OMNI[LFM3-Omni]
+  end
+  W -->|HTTP JSON| API
+  A -->|HTTP JSON| API
+  L -->|avvia| API
+  API --> LLM
+  API --> STT
+  API --> TTS
+  API --> OMNI
+  LLM --> GGUF[(GGUF)]
+  OMNI --> GGUF
+  STT --> ONNX[(ONNX)]
+  TTS --> ONNX
+</pre>
+          <p class="small muted"><span class="it">Il client non cambia: gli endpoint sono gli stessi in modalità testo e omni.</span><span class="en">The client does not change: endpoints are the same in text and omni mode.</span></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap">
+      <div class="section-head reveal">
+        <div><h2><span class="it">Flusso vocale</span><span class="en">Voice flow</span></h2></div>
+        <p class="section-lead"><span class="it">Un’unica richiesta per ASR, chat e TTS.</span><span class="en">A single request for ASR, chat and TTS.</span></p>
+      </div>
+      <div class="panel reveal">
+        <div class="panel-b">
+<pre class="mermaid">
+sequenceDiagram
+  participant C as Client
+  participant S as Server
+  participant O as LFM3-Omni
+  C->>S: POST /v1/voice/chat (audio)
+  S->>O: trascrizione
+  O-->>S: testo utente
+  S->>O: chat (storia + prompt)
+  O-->>S: risposta
+  S->>O: sintesi
+  O-->>S: WAV
+  S-->>C: JSON + audioBase64
+</pre>
+        </div>
+      </div>
+    </section>
+
+    <section id="backends" class="wrap">
+      <div class="section-head reveal">
+        <div><h2 data-i18n="tech.backends.title">Backend</h2></div>
+        <p class="section-lead" data-i18n="tech.backends.lead">CPU, GPU e acceleratori per piattaforma.</p>
+      </div>
+      <div class="table-wrap reveal">
+        <table>
+          <thead>
+            <tr><th>Runtime</th><th>Windows</th><th>Linux</th><th>macOS</th><th>Android</th><th>Web</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>llama.cpp / ggml</td><td>CUDA, Vulkan</td><td>CUDA, ROCm, Vulkan</td><td>Metal</td><td>CPU, OpenCL*</td><td>WebGPU</td></tr>
+            <tr><td>ONNX Runtime</td><td>CUDA, DirectML</td><td>CUDA, ROCm</td><td>CoreML</td><td>XNNPACK, QNN*</td><td>WebGPU</td></tr>
+            <tr><td>sherpa-onnx</td><td>CPU, CUDA</td><td>CPU, CUDA</td><td>CPU</td><td>CPU</td><td>WASM</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="small muted reveal">* <span class="it">Non abilitato di default su Android: richiede driver e build dedicati.</span><span class="en">Not enabled by default on Android: requires dedicated drivers and builds.</span></p>
+      <div class="note warn reveal" style="margin-top:14px">
+        <span class="it"><b>Perché CPU su Android:</b> l’accelerazione GPU dipende dal driver del dispositivo. Con driver incompleti il processo nativo si blocca: il motore resta su CPU con fallback automatico e backend GPU come plugin opzionali.</span>
+        <span class="en"><b>Why CPU on Android:</b> GPU acceleration depends on the device driver. With incomplete drivers the native process hangs: the engine stays on CPU with automatic fallback and GPU backends as optional plugins.</span>
+      </div>
+    </section>
+
+    <section id="android" class="wrap">
+      <div class="section-head reveal">
+        <div><h2 data-i18n="tech.android.title">Android</h2></div>
+        <p class="section-lead" data-i18n="tech.android.lead">JNI, plugin GGML e isolamento dei backend.</p>
+      </div>
+      <div class="prose-grid">
+        <div class="prose reveal">
+          <h3><span class="it">Backend come plugin</span><span class="en">Backends as plugins</span></h3>
+          <p><span class="it">llama.cpp è compilato con <code>-DGGML_BACKEND_DL=ON</code>: <code>libggml-cpu.so</code> non è più una dipendenza diretta di <code>libggml.so</code>, ma viene caricato a runtime dalla cartella nativa dell’app. Un backend GPU può essere aggiunto o rimosso senza toccare il codice.</span><span class="en">llama.cpp is built with <code>-DGGML_BACKEND_DL=ON</code>: <code>libggml-cpu.so</code> is no longer a direct dependency of <code>libggml.so</code> but is loaded at runtime from the app native folder. A GPU backend can be added or removed without touching the code.</span></p>
+          <h3><span class="it">Contesto adattivo</span><span class="en">Adaptive context</span></h3>
+          <p><span class="it">Il contesto prova <code>fa+q8_0</code>, poi <code>fa+f16</code>, poi <code>f16</code>: la KV quantizzata richiede Flash Attention, che alcuni driver rifiutano. Il primo che si crea vince.</span><span class="en">The context tries <code>fa+q8_0</code>, then <code>fa+f16</code>, then <code>f16</code>: quantized KV requires Flash Attention, which some drivers reject. The first that is created wins.</span></p>
+          <h3><span class="it">Prefill a chunk</span><span class="en">Chunked prefill</span></h3>
+          <p><span class="it">Un prompt più lungo di <code>n_batch</code> viene spezzato: le conversazioni lunghe non falliscono più.</span><span class="en">A prompt longer than <code>n_batch</code> is split: long conversations no longer fail.</span></p>
+        </div>
+        <div class="reveal">
+          <div class="panel">
+            <div class="panel-h"><span class="it">Log di avvio</span><span class="en">Startup log</span></div>
+            <div class="panel-b">
+<pre style="margin:0"><code>omni devices: 1
+omni context: fa+q8_0,
+  n_ctx=16384, n_batch=2048
+omni loaded: LFM3-Omni-2B-Q4_0.gguf
+  cfg=fa+q8_0</code></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>
+    <div class="row wrap">
+      <span>AiLocalVoiceServer — <span data-i18n="footer.site">Sito del progetto</span>.</span>
+      <span><span class="pill">MIT</span></span>
+    </div>
+  </footer>
+
+  <script src="assets/stats.js"></script>
+  <script src="assets/i18n.js" type="module"></script>
+  <script src="assets/site.js" type="module"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+
+    const blocks = Array.from(document.querySelectorAll('pre.mermaid'));
+    blocks.forEach((block) => { block.dataset.source = block.textContent.trim(); });
+
+    async function renderDiagrams() {
+      const theme = document.documentElement.dataset.theme === 'light' ? 'default' : 'dark';
+      mermaid.initialize({
+        startOnLoad: false,
+        theme,
+        securityLevel: 'strict',
+        fontFamily: 'Inter, system-ui, sans-serif',
+        flowchart: { curve: 'basis', htmlLabels: false },
+        sequence: { useMaxWidth: true },
+      });
+      for (const block of blocks) {
+        block.removeAttribute('data-processed');
+        block.innerHTML = block.dataset.source;
+      }
+      try {
+        await mermaid.run({ nodes: blocks });
+      } catch (error) {
+        console.error('mermaid render failed', error);
+        for (const block of blocks) {
+          if (!block.querySelector('svg')) {
+            block.classList.add('mermaid-error');
+            block.textContent = block.dataset.source;
+          }
+        }
+      }
+    }
+
+    await renderDiagrams();
+    document.addEventListener('ailocal:themechange', renderDiagrams);
+  </script>
+</body>
+</html>

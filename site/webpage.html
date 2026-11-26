@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n-title="web.title">Interfaccia — AiLocalVoiceServer</title>
+  <meta name="description" data-i18n-description="web.meta" content="Dashboard web servita dal server: motori, parametri, voci e log.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <header class="top" id="site-header"></header>
+
+  <main id="main-content">
+
+    <section class="hero wrap reveal">
+      <div>
+        <h1 data-i18n="web.hero.title">Dashboard<span class="accent">-</span>web</h1>
+        <p class="lead" data-i18n="web.hero.text">Stessa pagina su desktop e Android, generata dal server senza build.</p>
+        <div class="cta">
+          <a class="btn primary" href="#features" data-i18n="web.features.title">Pannello</a>
+          <a class="btn" href="#log" data-i18n="web.log.title">Log</a>
+        </div>
+        <div class="badges">
+          <span class="badge"><b>HTML</b> + CSS + JS</span>
+          <span class="badge"><b>0</b> build</span>
+          <span class="badge"><b>:17500</b></span>
+        </div>
+      </div>
+      <div class="hero-face-wrap reveal" style="transition-delay:.15s">
+        <div class="hero-face-frame">
+          <img src="assets/img/dashboard-dark.png" alt="Dashboard web" style="display:block;width:100%;border-radius:16px">
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="wrap">
+      <div class="section-head reveal">
+        <div><h2 data-i18n="web.features.title">Pannello</h2></div>
+        <p class="section-lead" data-i18n="web.features.lead">Tutto quello che serve per configurare i motori.</p>
+      </div>
+      <div class="grid g3 reveal-stagger">
+        <article class="card">
+          <span class="icon" aria-hidden="true">⚙️</span>
+          <h3><span class="it">Motori</span><span class="en">Engines</span></h3>
+          <p><span class="it">Selettore LLM, STT e TTS con i rispettivi provider.</span><span class="en">LLM, STT and TTS selectors with their providers.</span></p>
+        </article>
+        <article class="card">
+          <span class="icon" aria-hidden="true">🎚️</span>
+          <h3><span class="it">Parametri</span><span class="en">Parameters</span></h3>
+          <p><span class="it">Temperatura, velocità, step, lingua, voce e traduzione.</span><span class="en">Temperature, speed, steps, language, voice and translation.</span></p>
+        </article>
+        <article class="card">
+          <span class="icon" aria-hidden="true">💾</span>
+          <h3><span class="it">Persistenza</span><span class="en">Persistence</span></h3>
+          <p><span class="it">Le impostazioni sono salvate in <code>settings.json</code> e restano dopo il riavvio.</span><span class="en">Settings are saved to <code>settings.json</code> and survive a restart.</span></p>
+        </article>
+      </div>
+      <div class="gallery g2 reveal-stagger" style="margin-top:22px">
+        <figure class="shot">
+          <img src="assets/img/dashboard-dark.png" alt="Dashboard desktop">
+          <figcaption><span class="it">Vista desktop, tema scuro.</span><span class="en">Desktop view, dark theme.</span></figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="assets/img/dashboard-mobile.png" alt="Dashboard mobile">
+          <figcaption><span class="it">Vista mobile, responsive.</span><span class="en">Mobile view, responsive.</span></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="log" class="wrap">
+      <div class="section-head reveal">
+        <div><h2 data-i18n="web.log.title">Log</h2></div>
+        <p class="section-lead" data-i18n="web.log.lead">Timestamp, motore e tempi in un’unica riga.</p>
+      </div>
+      <div class="panel reveal">
+        <div class="panel-h">GET /api/log</div>
+        <div class="panel-b">
+<pre class="ex"><code>13:43:42.624 [llm/omni] chat: 3 tok in 209 ms (14,4 tok/s) | "Ciao!"
+13:43:57.800 [tts/lfm3-omni] tts: 18 chars -&gt; 112700 b64 in 4987 ms
+13:44:10.040 [stt/omni] ASR: 33 chars in 3371 ms
+13:44:21.293 [llm/omni] chat: 34 tok in 2337 ms (14,5 tok/s) | "Ciao! Sono Sparki..."</code></pre>
+          <p class="small muted" style="margin:0">
+            <span class="it">Formato: <code>HH:mm:ss.SSS [motore] messaggio</code>. Il tag indica il servizio (llm/omni, stt/omni, tts/lfm3-omni, api), i tempi permettono di vedere dove passa il tempo.</span>
+            <span class="en">Format: <code>HH:mm:ss.SSS [engine] message</code>. The tag names the service (llm/omni, stt/omni, tts/lfm3-omni, api); timings show where time is spent.</span>
+          </p>
+        </div>
+      </div>
+      <div class="note reveal" style="margin-top:16px">
+        <span class="it"><b>API:</b> <code>GET /api/settings</code>, <code>POST /api/settings</code>, <code>GET /api/services</code>, <code>GET /api/voices</code>, <code>GET /api/log</code>.</span>
+        <span class="en"><b>API:</b> <code>GET /api/settings</code>, <code>POST /api/settings</code>, <code>GET /api/services</code>, <code>GET /api/voices</code>, <code>GET /api/log</code>.</span>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>
+    <div class="row wrap">
+      <span>AiLocalVoiceServer — <span data-i18n="footer.site">Sito del progetto</span>.</span>
+      <span><span class="pill">MIT</span></span>
+    </div>
+  </footer>
+
+  <script src="assets/stats.js"></script>
+  <script src="assets/i18n.js" type="module"></script>
+  <script src="assets/site.js" type="module"></script>
+</body>
+</html>

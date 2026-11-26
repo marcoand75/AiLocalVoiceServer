@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n-title="api.title">API — AiLocalVoiceServer</title>
+  <meta name="description" data-i18n-description="api.meta" content="Riferimento degli endpoint OpenAI-compatible e Voicebox-compatible.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <header class="top" id="site-header"></header>
+
+  <main id="main-content">
+
+    <section class="hero wrap reveal">
+      <div>
+        <h1 data-i18n="api.hero.title">API<span class="accent">-</span>locale</h1>
+        <p class="lead" data-i18n="api.hero.text">HTTP su localhost:17500, JSON e multipart, nessuna autenticazione di default.</p>
+        <div class="cta">
+          <a class="btn primary" href="#endpoints" data-i18n="api.endpoints.title">Endpoint</a>
+          <a class="btn" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/master/API.md" target="_blank" rel="noopener noreferrer">API.md</a>
+        </div>
+        <div class="badges">
+          <span class="badge"><b>Base</b> http://localhost:17500</span>
+          <span class="badge"><b>Auth</b> off</span>
+          <span class="badge"><b>CORS</b> *</span>
+        </div>
+      </div>
+      <div class="hero-face-wrap reveal" style="transition-delay:.15s">
+        <div class="panel">
+          <div class="panel-h">GET /health</div>
+          <div class="panel-b">
+<pre style="margin:0"><code>{
+  "status": "ok",
+  "omni": true,
+  "models": [{ "name": "LFM3-Omni" }],
+  "voices": ["female", "male"]
+}</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="endpoints" class="wrap">
+      <div class="section-head reveal">
+        <div><h2 data-i18n="api.endpoints.title">Endpoint</h2></div>
+        <p class="section-lead" data-i18n="api.endpoints.lead">Due famiglie, un solo server.</p>
+      </div>
+
+      <details class="api-grp reveal" open>
+        <summary><span class="method get">GET</span> /v1/models <span class="muted small">· modelli disponibili</span></summary>
+        <div class="panel-b">
+          <p class="small muted"><span class="it">Elenca i modelli caricati.</span><span class="en">Lists the loaded models.</span></p>
+          <pre class="ex"><code>curl http://localhost:17500/v1/models</code></pre>
+        </div>
+      </details>
+
+      <details class="api-grp reveal">
+        <summary><span class="method post">POST</span> /v1/chat/completions <span class="muted small">· chat</span></summary>
+        <div class="panel-b">
+          <pre class="ex"><code>curl -X POST http://localhost:17500/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"messages":[{"role":"user","content":"Ciao"}],"max_tokens":64}'</code></pre>
+        </div>
+      </details>
+
+      <details class="api-grp reveal">
+        <summary><span class="method post">POST</span> /v1/audio/transcriptions <span class="muted small">· ASR</span></summary>
+        <div class="panel-b">
+          <pre class="ex"><code>curl -X POST http://localhost:17500/v1/audio/transcriptions \
+  -F "file=@input.wav" -F "language=it"</code></pre>
+          <p class="small muted"><span class="it">Input WAV 16 kHz mono; l’app ricampiona automaticamente.</span><span class="en">16 kHz mono WAV input; the app resamples automatically.</span></p>
+        </div>
+      </details>
+
+      <details class="api-grp reveal">
+        <summary><span class="method post">POST</span> /v1/audio/speech <span class="muted small">· TTS</span></summary>
+        <div class="panel-b">
+          <pre class="ex"><code>curl -X POST http://localhost:17500/v1/audio/speech \
+  -H "Content-Type: application/json" \
+  -d '{"input":"Ciao","voice":"female","language":"it"}' \
+  -o out.wav</code></pre>
+        </div>
+      </details>
+
+      <details class="api-grp reveal">
+        <summary><span class="method post">POST</span> /v1/voice/chat <span class="muted small">· ASR + chat + TTS</span></summary>
+        <div class="panel-b">
+          <pre class="ex"><code>curl -X POST http://localhost:17500/v1/voice/chat \
+  -F "file=@input.wav" -F "chat_id=demo" -F "language=it"</code></pre>
+          <p class="small muted"><span class="it">Risposta JSON con <code>userText</code>, <code>assistantText</code> e <code>audioBase64</code>.</span><span class="en">JSON response with <code>userText</code>, <code>assistantText</code> and <code>audioBase64</code>.</span></p>
+        </div>
+      </details>
+
+      <details class="api-grp reveal">
+        <summary><span class="method get">GET</span> /health <span class="muted small">· stato</span></summary>
+        <div class="panel-b">
+          <pre class="ex"><code>curl http://localhost:17500/health</code></pre>
+        </div>
+      </details>
+
+      <details class="api-grp reveal">
+        <summary><span class="method post">POST</span> /generate <span class="muted small">· Voicebox TTS</span></summary>
+        <div class="panel-b">
+          <pre class="ex"><code>curl -X POST http://localhost:17500/generate \
+  -H "Content-Type: application/json" \
+  -d '{"text":"Ciao","language":"it"}'</code></pre>
+        </div>
+      </details>
+
+      <details class="api-grp reveal">
+        <summary><span class="method get">GET</span> /api/settings <span class="muted small">· Android</span></summary>
+        <div class="panel-b">
+          <pre class="ex"><code>curl http://localhost:17500/api/settings</code></pre>
+        </div>
+      </details>
+    </section>
+
+    <section class="wrap">
+      <div class="note reveal">
+        <span class="it"><b>Documentazione completa:</b> <a href="https://github.com/marcoand75/AiLocalVoiceServer/blob/master/API.md" target="_blank" rel="noopener noreferrer">API.md</a> con tutti i campi, gli errori e gli esempi.</span>
+        <span class="en"><b>Full reference:</b> <a href="https://github.com/marcoand75/AiLocalVoiceServer/blob/master/API.en.md" target="_blank" rel="noopener noreferrer">API.en.md</a> with every field, error and example.</span>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>
+    <div class="row wrap">
+      <span>AiLocalVoiceServer — <span data-i18n="footer.site">Sito del progetto</span>.</span>
+      <span><span class="pill">MIT</span></span>
+    </div>
+  </footer>
+
+  <script src="assets/stats.js"></script>
+  <script src="assets/i18n.js" type="module"></script>
+  <script src="assets/site.js" type="module"></script>
+</body>
+</html>
