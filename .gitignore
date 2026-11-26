@@ -50,3 +50,7 @@ llamacpp/*
 /.playwright-mcp/
 **/build/
 
+
+# Release artifacts
+/dist/
+

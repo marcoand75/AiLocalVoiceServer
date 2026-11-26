@@ -15,9 +15,41 @@ Motori:
 
 Audio via `NAudio` (PCM 16 kHz/16-bit/mono + chunking VAD Silero), persistenza di profili, storico e impostazioni (SQLite + JSON locale). Documentazione API completa in [`API.md`](API.md).
 
+> **English version:** [`README.en.md`](README.en.md) · **Sito web:** [`site/`](site/) · **Documenti:** [`docs/`](docs/)
+
 > ⚠️ La libreria `org.k2fsa.sherpa.onnx` è fissata a **1.13.8**: da sherpa-onnx 2.0 il phonemizer espeak (`--kokoro-data-dir`) è stato rimosso e `kokoro-en-v0_19` non ha un lexicon ufficiale — con 2.x la sintesi Kokoro produrrebbe zero audio. L'API C# usata nel codice è identica nelle due versioni.
 
 > 🎙️ **Qwen3-TTS senza Python**: i pesi Qwen3-TTS (Apache 2.0) sono eseguiti in-process via ONNX Runtime (`ElBruno.QwenTTS`). Nessun interprete Python, nessun servizio esterno: `Models:Tts:Provider = "qwen"`. Vedi [§ Qwen3-TTS](#qwen3-tts-onnx-senza-python).
+
+---
+
+## Documentazione
+
+| Documento | Contenuto |
+|---|---|
+| [`README.en.md`](README.en.md) | versione inglese |
+| [`API.md`](API.md) | riferimento completo degli endpoint |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | componenti, flussi, formati |
+| [`docs/BUILD.md`](docs/BUILD.md) | build di server, launcher e app Android |
+| [`docs/ANDROID.md`](docs/ANDROID.md) | build nativa, backend GGML come plugin, debug |
+| [`docs/RELEASE.md`](docs/RELEASE.md) | versioning SemVer, pacchetto zip, note di rilascio |
+| [`site/`](site/) | sito statico bilingue (IT/EN) |
+| [`SITE_TEMPLATE_GUIDE.md`](docs/SITE_TEMPLATE_GUIDE.md) | guida al layout del sito |
+
+### App Android
+
+La stessa app del desktop sul telefono: LLM/STT/TTS, dashboard web, log con timestamp e
+motore. Backend GGML come plugin (`GGML_BACKEND_DL=ON`), contesto adattivo
+`fa+q8_0 → fa+f16 → f16`, prefill a chunk. Dettagli in [`docs/ANDROID.md`](docs/ANDROID.md).
+
+### Rilascio
+
+```powershell
+pwsh tools/release.ps1
+```
+
+Genera `dist/AiLocalVoiceServer-<version>.zip` con server, launcher, documentazione e cartelle
+`models/` e `llamacpp/` vuote da riempire.
 
 ---
 

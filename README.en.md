@@ -1,0 +1,168 @@
+# AiLocalVoiceServer
+
+**AiLocalVoiceServer** is a **100% self-hosted** multimodal AI server written entirely in C#/.NET
+(no Python dependency), CPU-first with optional GPU acceleration. It exposes:
+
+- an **OpenAI-compatible** API on `/v1/*` (chat, transcriptions, speech, voice chat)
+- a **Voicebox-compatible** API on `/profiles`, `/generate`, `/transcribe`, `/health`
+
+It also ships a Windows launcher, a web dashboard and a native Android app that runs the
+same engines on the device.
+
+> **Italian version:** [`README.md`](README.md)
+
+---
+
+## Engines
+
+| Engine | Options |
+|---|---|
+| **LLM** | `llama-server` (llama.cpp, GGUF) · **LFM3-Omni-2B** unified mode |
+| **STT** | **Parakeet** (sherpa-onnx, CPU/CUDA) · **LFM3-Audio** · **LFM3-Omni** (llama.cpp) |
+| **TTS** | **Supertonic** / **Kokoro** (sherpa-onnx) · **Qwen3-TTS** (ONNX, cloned voices) · **LFM3-Audio** / **LFM3-Omni** (GGUF) |
+
+Audio uses `NAudio` (16 kHz / 16-bit / mono PCM + Silero VAD chunking), with SQLite + local
+JSON persistence for profiles, history and settings. Full API reference in [`API.md`](API.md).
+
+---
+
+## Requirements
+
+- .NET SDK 10.0.4xx
+- Windows 10/11 for the launcher (WebView2 Runtime)
+- Android SDK + NDK 29 for the Android app
+- Models in `models/` (see below)
+
+---
+
+## Models
+
+```
+models/
+├── llm/
+│   ├── qwen2.5-0.5b-instruct-q4_k_m.gguf
+│   ├── LFM3-Omni-2B-Q4_0.gguf
+│   ├── mmproj-LFM3-Omni-2B-Q4_0.gguf
+│   └── lfm3/
+│       ├── LFM3-Audio-2B-Q8_0.gguf
+│       └── mmproj-LFM3-Audio-2B-Q8_0.gguf
+├── stt/
+│   ├── silero_vad.onnx
+│   └── sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/
+└── tts/
+    ├── kokoro-en-v0_19/
+    ├── sherpa-onnx-supertonic-3-tts-int8-2026-05-11/
+    └── qwen/
+```
+
+Models are **not** in the repository: download them from Hugging Face (see `README.md` for
+links) and point `Models:*` in `appsettings.json` if needed.
+
+---
+
+## Quick start
+
+```powershell
+dotnet build AiLocalVoiceServer.slnx -c Release
+dotnet test AiLocalVoiceServer.Tests/AiLocalVoiceServer.Tests.csproj
+dotnet run --project AiLocalVoiceServer
+```
+
+Open <http://localhost:17500>.
+
+### Windows launcher
+
+```powershell
+dotnet run --project AiLocalVoiceServer.Launcher
+```
+
+The launcher starts the server and shows the dashboard from the system tray.
+
+### Android
+
+```powershell
+cd AiLocalVoiceServer.Android
+./gradlew :app:assembleRelease
+```
+
+Install `app/build/outputs/apk/release/app-release.apk`, put the GGUF in `Download/LFM3/`
+(or pick the folder in the app) and open it. Auto-start loads the engine and the API
+listens on `:17500`.
+
+---
+
+## API
+
+Base URL: `http://localhost:17500`. No auth by default. CORS open.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/v1/models` | list models |
+| POST | `/v1/chat/completions` | chat |
+| POST | `/v1/audio/transcriptions` | ASR |
+| POST | `/v1/audio/translations` | translation |
+| POST | `/v1/audio/speech` | TTS |
+| POST | `/v1/voice/chat` | ASR + chat + TTS |
+| GET | `/health` | status |
+| GET/POST | `/api/settings` | engine settings (Android) |
+| GET | `/api/services` | providers |
+| GET | `/api/voices` | voices |
+| GET | `/api/log` | engine log |
+
+See [`API.md`](API.md) for every field and example.
+
+---
+
+## Architecture
+
+```
+Browser / Android app / Launcher
+              │ HTTP :17500
+              ▼
+        AiLocalVoiceServer
+   ┌──────────┼──────────┐
+   ▼          ▼          ▼
+  LLM        STT        TTS
+llama.cpp  sherpa-onnx  sherpa-onnx / ONNX
+GGUF       ONNX         ONNX / GGUF
+   └──────────┴──────────┘
+              ▼
+        LFM3-Omni (GGUF + mmproj)
+```
+
+Details in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+---
+
+## Documentation
+
+| Document | Content |
+|---|---|
+| [`README.md`](README.md) | Italian overview |
+| [`API.md`](API.md) | API reference (IT) |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | components and flows |
+| [`docs/BUILD.md`](docs/BUILD.md) | build server, launcher, Android |
+| [`docs/ANDROID.md`](docs/ANDROID.md) | native build, GGML plugins, debug |
+| [`docs/RELEASE.md`](docs/RELEASE.md) | versioning and packaging |
+| [`site/`](site/) | static bilingual website |
+
+---
+
+## Release
+
+```powershell
+pwsh tools/release.ps1
+```
+
+Produces `dist/AiLocalVoiceServer-<version>.zip` with the server, the launcher, docs and empty
+`models/` and `llamacpp/` folders.
+
+---
+
+## Privacy
+
+The server is local: no data is sent to external services. Models are not redistributed.
+
+## License
+
+MIT — see [`LICENSE`](LICENSE).
