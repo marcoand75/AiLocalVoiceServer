@@ -45,3 +45,8 @@ desktop.ini
 # The llama.cpp build (CUDA binaries, some GB): not in git, only its README
 llamacpp/*
 !llamacpp/README.md
+
+# Local tooling artifacts
+/.playwright-mcp/
+**/build/
+

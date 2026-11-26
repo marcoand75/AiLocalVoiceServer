@@ -10,8 +10,10 @@
 #include <jni.h>
 #include <android/log.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <dlfcn.h>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -45,9 +47,25 @@ int g_n_threads = 4;
 int g_n_ctx = 16384;
 bool g_loaded = false;
 
+// Which context configuration survived the fallback chain ("fa+q8_0", "fa+f16", "f16").
+std::string g_ctx_cfg;
+
 // Statistics of the last chat turn (tokens generated and wall time).
 int64_t g_last_tokens = 0;
 int64_t g_last_ms = 0;
+
+// Directory of the loaded libailocal_llama.so, i.e. the app's native lib dir.
+// GGML_BACKEND_DL looks for libggml-*.so next to the executable and in the cwd;
+// on Android neither is the app lib dir, so the path must be passed explicitly.
+std::string currentLibDir() {
+    Dl_info info;
+    if (dladdr(reinterpret_cast<const void *>(&currentLibDir), &info) != 0 && info.dli_fname) {
+        std::string path = info.dli_fname;
+        const size_t slash = path.find_last_of('/');
+        if (slash != std::string::npos) return path.substr(0, slash);
+    }
+    return {};
+}
 
 std::string jstringToStd(JNIEnv * env, jstring value) {
     if (value == nullptr) return {};
@@ -154,6 +172,21 @@ std::vector<llama_token> tokenize(const std::string & text, bool add_bos) {
     return tokens;
 }
 
+// Decode a prompt of any length. llama_decode rejects a batch larger than n_batch,
+// so a long history is split into n_batch-sized chunks (the scheduler then splits
+// each chunk into n_ubatch pieces).
+bool decodeAll(std::vector<llama_token> & tokens) {
+    const size_t n_batch = llama_n_batch(g_ctx);
+    size_t done = 0;
+    while (done < tokens.size()) {
+        const int n = (int) std::min(n_batch, tokens.size() - done);
+        llama_batch batch = llama_batch_get_one(tokens.data() + done, n);
+        if (llama_decode(g_ctx, batch) != 0) return false;
+        done += (size_t) n;
+    }
+    return true;
+}
+
 std::string buildChatPrompt(const std::string & system,
                             const std::vector<std::string> & roles,
                             const std::vector<std::string> & contents) {
@@ -173,7 +206,8 @@ std::string buildChatPrompt(const std::string & system,
 // ---------------------------------------------------------------- model
 
 bool loadNative(const std::string & model_path, const std::string & mmproj_path,
-                int gpu_layers, int threads, int ctx_size, std::string & error) {
+                int gpu_layers, int threads, int ctx_size, const std::string & lib_dir,
+                std::string & error) {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (g_loaded) return true;
 
@@ -188,11 +222,21 @@ bool loadNative(const std::string & model_path, const std::string & mmproj_path,
     llama_log_set(log_line, nullptr);
     ggml_log_set(log_line, nullptr);
 
-    // Register the dynamically loaded backends (OpenCL lives in libggml-opencl.so).
-    // Without this call only the CPU backend is registered, so n_gpu_layers is ignored.
-    ggml_backend_load_all();
+    // Backends are plugins (GGML_BACKEND_DL=ON): libggml-cpu.so is not linked
+    // into libggml.so, it is dlopened here. Pass the app native lib dir because
+    // the default search paths do not contain it on Android.
+    const std::string dir = lib_dir.empty() ? currentLibDir() : lib_dir;
+    if (!dir.empty()) {
+        ggml_backend_load_all_from_path(dir.c_str());
+    } else {
+        ggml_backend_load_all();
+    }
     llama_backend_init();
-    LOGI("omni devices: %zu", ggml_backend_dev_count());
+    LOGI("omni devices: %zu (lib_dir=%s)", ggml_backend_dev_count(), dir.c_str());
+    if (ggml_backend_dev_count() == 0) {
+        error = "no ggml backend found in " + dir;
+        return false;
+    }
 
     llama_model_params model_params = llama_model_default_params();
     model_params.n_gpu_layers = gpu_layers;
@@ -203,18 +247,43 @@ bool loadNative(const std::string & model_path, const std::string & mmproj_path,
         return false;
     }
 
-    llama_context_params ctx_params = llama_context_default_params();
-    ctx_params.n_ctx = g_n_ctx;
-    ctx_params.n_batch = 512;
-    ctx_params.n_threads = g_n_threads;
-    ctx_params.n_threads_batch = g_n_threads;
-    // The TTS helper reads the backbone hidden state with llama_get_embeddings_ith(): without
-        // this flag it returns nullptr and no audio frame can be generated.
-    ctx_params.embeddings = true;
+    // Fastest configuration first, safest last. A quantized V cache needs Flash
+    // Attention, and some Adreno/Mali drivers or model graphs reject FA: if the
+    // context cannot be created we step down instead of leaving the engine dead.
+    struct ctx_try { llama_flash_attn_type fa; ggml_type kv; const char * name; };
+    const ctx_try tries[] = {
+        { LLAMA_FLASH_ATTN_TYPE_ENABLED,  GGML_TYPE_Q8_0, "fa+q8_0" },
+        { LLAMA_FLASH_ATTN_TYPE_ENABLED,  GGML_TYPE_F16,  "fa+f16"  },
+        { LLAMA_FLASH_ATTN_TYPE_DISABLED, GGML_TYPE_F16,  "f16"     },
+    };
 
-    g_ctx = llama_init_from_model(g_model, ctx_params);
+    for (const auto & t : tries) {
+        llama_context_params ctx_params = llama_context_default_params();
+        ctx_params.n_ctx = g_n_ctx;
+        // A big logical batch lets the scheduler split long prompts into 512-token
+        // ubatches instead of failing when the history exceeds one batch.
+        ctx_params.n_batch = 2048;
+        ctx_params.n_ubatch = 512;
+        ctx_params.n_threads = g_n_threads;
+        ctx_params.n_threads_batch = g_n_threads;
+        // The TTS helper reads the backbone hidden state with llama_get_embeddings_ith(): without
+        // this flag it returns nullptr and no audio frame can be generated.
+        ctx_params.embeddings = true;
+        ctx_params.flash_attn_type = t.fa;
+        ctx_params.type_k = t.kv;
+        ctx_params.type_v = t.kv;
+
+        g_ctx = llama_init_from_model(g_model, ctx_params);
+        if (g_ctx != nullptr) {
+            g_ctx_cfg = t.name;
+            LOGI("omni context: %s, n_ctx=%d, n_batch=%u, n_ubatch=%u, threads=%d",
+                 t.name, g_n_ctx, ctx_params.n_batch, ctx_params.n_ubatch, g_n_threads);
+            break;
+        }
+        LOGW("omni context: %s rejected, trying the next one", t.name);
+    }
     if (g_ctx == nullptr) {
-        error = "llama_init_from_model failed";
+        error = "llama_init_from_model failed (fa+q8_0, fa+f16, f16)";
         return false;
     }
 
@@ -231,8 +300,9 @@ bool loadNative(const std::string & model_path, const std::string & mmproj_path,
     }
 
     g_loaded = true;
-    LOGI("omni loaded: %s (+ %s), ctx=%d, threads=%d, ngl=%d",
-         model_path.c_str(), mmproj_path.c_str(), g_n_ctx, g_n_threads, gpu_layers);
+    LOGI("omni loaded: %s (+ %s), ctx=%d, threads=%d, ngl=%d, cfg=%s",
+         model_path.c_str(), mmproj_path.c_str(), g_n_ctx, g_n_threads, gpu_layers,
+         g_ctx_cfg.c_str());
     return true;
 }
 
@@ -282,11 +352,12 @@ std::string generate(int max_tokens, float temperature) {
 extern "C" JNIEXPORT jstring JNICALL
 Java_dev_ailocalserver_android_LlamaEngine_nativeLoad(JNIEnv * env, jobject, jstring jModel,
                                                       jstring jMmproj, jint gpuLayers, jint threads,
-                                                      jint contextSize) {
+                                                      jint contextSize, jstring jLibDir) {
     std::string model = jstringToStd(env, jModel);
     std::string mmproj = jstringToStd(env, jMmproj);
+    std::string lib_dir = jstringToStd(env, jLibDir);
     std::string error;
-    bool ok = loadNative(model, mmproj, gpuLayers, threads, contextSize, error);
+    bool ok = loadNative(model, mmproj, gpuLayers, threads, contextSize, lib_dir, error);
     return stdToJstring(env, ok ? "ok" : error);
 }
 
@@ -365,8 +436,7 @@ Java_dev_ailocalserver_android_LlamaEngine_nativeChat(JNIEnv * env, jobject, jst
 
     clearKV();
     std::vector<llama_token> tokens = tokenize(prompt, true);
-    llama_batch batch = llama_batch_get_one(tokens.data(), (int) tokens.size());
-    if (llama_decode(g_ctx, batch) != 0) return stdToJstring(env, "llama_decode failed");
+    if (!decodeAll(tokens)) return stdToJstring(env, "llama_decode failed");
 
     return stdToJstring(env, generate(maxTokens > 0 ? maxTokens : 256, temperature));
 }

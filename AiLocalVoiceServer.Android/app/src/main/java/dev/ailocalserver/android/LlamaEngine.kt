@@ -62,6 +62,13 @@ object LlamaEngine {
     @Volatile
     var kernelCacheDir: String? = null
 
+    /**
+     * The app's native lib dir, where libggml-*.so live. GGML_BACKEND_DL dlopens
+     * the backends from here; set it from the Activity before [load].
+     */
+    @Volatile
+    var nativeLibDir: String? = null
+
     /** Context size; can be overridden with AILOCAL_CTX in [ENV_FILE]. */
     @Volatile
     var contextSize: Int = 16384
@@ -69,7 +76,7 @@ object LlamaEngine {
     /** Applies the env overrides. Call before reading [contextSize]. */
     fun prepare() { tuneVulkanEnv() }
 
-    external fun nativeLoad(modelPath: String, mmprojPath: String, gpuLayers: Int, threads: Int, contextSize: Int): String
+    external fun nativeLoad(modelPath: String, mmprojPath: String, gpuLayers: Int, threads: Int, contextSize: Int, libDir: String): String
     external fun nativeFree()
     external fun nativeTranscribe(pcm16Base64: String, language: String?): String
     external fun nativeLastStats(): String
@@ -139,7 +146,7 @@ object LlamaEngine {
     fun load(modelPath: String, mmprojPath: String, gpuLayers: Int, threads: Int, contextSize: Int): Boolean {
         if (!ensureLibrary()) return false
         loaded = try {
-            val result = nativeLoad(modelPath, mmprojPath, gpuLayers, threads, contextSize)
+            val result = nativeLoad(modelPath, mmprojPath, gpuLayers, threads, contextSize, nativeLibDir ?: "")
             if (result.equals("ok", ignoreCase = true)) {
                 lastError = null
                 true
@@ -148,7 +155,7 @@ object LlamaEngine {
                 // fall back to the CPU instead of leaving the engine unusable.
         android.util.Log.w("LlamaEngine", "GPU load failed ($result), retrying on CPU")
         try { nativeFree() } catch (_: Throwable) { }
-        val cpu = nativeLoad(modelPath, mmprojPath, 0, threads, contextSize)
+        val cpu = nativeLoad(modelPath, mmprojPath, 0, threads, contextSize, nativeLibDir ?: "")
         if (cpu.equals("ok", ignoreCase = true)) {
             setBackend("CPU · fallback")
             lastError = null

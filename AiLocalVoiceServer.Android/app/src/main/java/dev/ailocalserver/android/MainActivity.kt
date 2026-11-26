@@ -70,6 +70,7 @@ class MainActivity : ComponentActivity() {
         Lang.load(this, getSharedPreferences("ailocal_ui", MODE_PRIVATE).getString("lang", "it") ?: "it")
         // OpenCL (Adreno) is the preferred GPU path; Vulkan is kept for other devices.
         // Only used when the matching backend .so is bundled: otherwise CPU.
+        LlamaEngine.nativeLibDir = applicationInfo.nativeLibraryDir
         val hasOpenCL = File(applicationInfo.nativeLibraryDir, "libggml-opencl.so").exists()
         val hasVulkan = File(applicationInfo.nativeLibraryDir, "libggml-vulkan.so").exists()
         LlamaEngine.setBackend(

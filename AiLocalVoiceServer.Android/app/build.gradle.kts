@@ -47,6 +47,14 @@ android {
     // The native library is NOT built here: llama.cpp is compiled separately and the
     // .so files are dropped into app/src/main/jniLibs/arm64-v8a (see README.md).
     sourceSets.getByName("main").jniLibs.srcDir("src/main/jniLibs")
+
+    // GGML_BACKEND_DL dlopens libggml-cpu.so from nativeLibraryDir: the .so must be
+    // real files on disk, so they are extracted at install time.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
 }
 
 dependencies {
