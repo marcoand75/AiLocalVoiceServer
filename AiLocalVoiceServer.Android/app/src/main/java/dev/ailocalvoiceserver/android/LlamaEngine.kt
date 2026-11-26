@@ -1,4 +1,4 @@
-package dev.ailocalserver.android
+package dev.ailocalvoiceserver.android
 
 import android.util.Base64
 import android.util.Log

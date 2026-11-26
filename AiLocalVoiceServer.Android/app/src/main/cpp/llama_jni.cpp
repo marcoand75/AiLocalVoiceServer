@@ -350,7 +350,7 @@ std::string generate(int max_tokens, float temperature) {
 // ---------------------------------------------------------------- JNI
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_dev_ailocalserver_android_LlamaEngine_nativeLoad(JNIEnv * env, jobject, jstring jModel,
+Java_dev_ailocalvoiceserver_android_LlamaEngine_nativeLoad(JNIEnv * env, jobject, jstring jModel,
                                                       jstring jMmproj, jint gpuLayers, jint threads,
                                                       jint contextSize, jstring jLibDir) {
     std::string model = jstringToStd(env, jModel);
@@ -362,12 +362,12 @@ Java_dev_ailocalserver_android_LlamaEngine_nativeLoad(JNIEnv * env, jobject, jst
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_dev_ailocalserver_android_LlamaEngine_nativeFree(JNIEnv *, jobject) {
+Java_dev_ailocalvoiceserver_android_LlamaEngine_nativeFree(JNIEnv *, jobject) {
     freeNative();
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_dev_ailocalserver_android_LlamaEngine_nativeVoices(JNIEnv * env, jobject) {
+Java_dev_ailocalvoiceserver_android_LlamaEngine_nativeVoices(JNIEnv * env, jobject) {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (!g_mtmd) return stdToJstring(env, "");
     std::string out;
@@ -382,12 +382,12 @@ Java_dev_ailocalserver_android_LlamaEngine_nativeVoices(JNIEnv * env, jobject) {
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_dev_ailocalserver_android_LlamaEngine_nativeLastStats(JNIEnv * env, jobject) {
+Java_dev_ailocalvoiceserver_android_LlamaEngine_nativeLastStats(JNIEnv * env, jobject) {
     return stdToJstring(env, std::to_string(g_last_tokens) + "," + std::to_string(g_last_ms));
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_dev_ailocalserver_android_LlamaEngine_nativeChat(JNIEnv * env, jobject, jstring jMessages,
+Java_dev_ailocalvoiceserver_android_LlamaEngine_nativeChat(JNIEnv * env, jobject, jstring jMessages,
                                                       jint maxTokens, jfloat temperature) {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (!g_loaded) return stdToJstring(env, "The omni model is not loaded");
@@ -442,7 +442,7 @@ Java_dev_ailocalserver_android_LlamaEngine_nativeChat(JNIEnv * env, jobject, jst
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_dev_ailocalserver_android_LlamaEngine_nativeTranscribe(JNIEnv * env, jobject,
+Java_dev_ailocalvoiceserver_android_LlamaEngine_nativeTranscribe(JNIEnv * env, jobject,
                                                             jstring jPcm, jstring jLanguage) {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (!g_loaded || !g_mtmd) return stdToJstring(env, "The omni model is not loaded");
@@ -494,7 +494,7 @@ Java_dev_ailocalserver_android_LlamaEngine_nativeTranscribe(JNIEnv * env, jobjec
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_dev_ailocalserver_android_LlamaEngine_nativeSpeak(JNIEnv * env, jobject, jstring jText,
+Java_dev_ailocalvoiceserver_android_LlamaEngine_nativeSpeak(JNIEnv * env, jobject, jstring jText,
                                                        jstring jVoice, jstring jLang) {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (!g_loaded || !g_mtmd) return stdToJstring(env, "The omni model is not loaded");

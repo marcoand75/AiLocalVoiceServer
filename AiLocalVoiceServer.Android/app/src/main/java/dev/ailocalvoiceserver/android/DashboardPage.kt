@@ -1,4 +1,4 @@
-package dev.ailocalserver.android
+package dev.ailocalvoiceserver.android
 
 /**
  * The page served at http://<ip-del-telefono>:17500/ : a small status dashboard with the

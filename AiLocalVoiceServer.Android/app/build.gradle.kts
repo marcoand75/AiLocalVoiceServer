@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "dev.ailocalserver.android"
+    namespace = "dev.ailocalvoiceserver.android"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "dev.ailocalserver.android"
+        applicationId = "dev.ailocalvoiceserver.android"
         minSdk = 26
         targetSdk = 35
         versionCode = 1

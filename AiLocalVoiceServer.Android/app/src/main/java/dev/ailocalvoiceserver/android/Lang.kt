@@ -1,4 +1,4 @@
-package dev.ailocalserver.android
+package dev.ailocalvoiceserver.android
 
 import android.content.Context
 import kotlinx.serialization.json.Json

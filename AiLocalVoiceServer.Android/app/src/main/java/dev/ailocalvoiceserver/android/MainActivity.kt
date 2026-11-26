@@ -1,4 +1,4 @@
-package dev.ailocalserver.android
+package dev.ailocalvoiceserver.android
 
 import android.Manifest
 import android.content.Context

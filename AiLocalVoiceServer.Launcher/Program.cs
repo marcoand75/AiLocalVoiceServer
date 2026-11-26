@@ -25,13 +25,25 @@ internal static class Program
     {
         try
         {
-            var path = Environment.GetEnvironmentVariable("AILOCALSERVER_SETTINGS_PATH");
+            // The old variable and the old folder are still read: an installation made
+            // before the rebrand keeps its language.
+            var path = Environment.GetEnvironmentVariable("AILOCALVOICESERVER_SETTINGS_PATH");
+            if (string.IsNullOrWhiteSpace(path))
+                path = Environment.GetEnvironmentVariable("AILOCALSERVER_SETTINGS_PATH");
             if (string.IsNullOrWhiteSpace(path))
                 path = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     "AiLocalVoiceServer", "settings.json");
 
-            if (!File.Exists(path)) return null;
+            if (!File.Exists(path))
+            {
+                var legacy = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "AiLocalServer", "settings.json");
+                if (!File.Exists(legacy)) return null;
+                path = legacy;
+            }
+
             using var doc = JsonDocument.Parse(File.ReadAllText(path));
             if (doc.RootElement.TryGetProperty("ui", out var ui)
                 && ui.TryGetProperty("language", out var language))
@@ -154,13 +166,18 @@ public class MainForm : Form
     {
         if (serverProcess != null && !serverProcess.HasExited) return;
         var dir = AppContext.BaseDirectory;
-        // 1) the exe next to the launcher, 2) the shared Release output, 3) the dev path
-        var candidates = new[]
+        // 1) the exe next to the launcher, 2) the shared Release output,
+        // 3) the development build found by walking up to the repository root.
+        var candidates = new List<string>
         {
             Path.Combine(dir, "AiLocalVoiceServer.exe"),
             Path.GetFullPath(Path.Combine(dir, "..", "..", "..", "AiLocalVoiceServer", "bin", "Release", "net10.0", "AiLocalVoiceServer.exe")),
-            @"E:\Projects\AiLocalVoiceServer\AiLocalVoiceServer\bin\Release\net10.0\AiLocalVoiceServer.exe",
         };
+        for (var probe = new DirectoryInfo(dir); probe != null; probe = probe.Parent)
+        {
+            var dev = Path.Combine(probe.FullName, "AiLocalVoiceServer", "bin", "Release", "net10.0", "AiLocalVoiceServer.exe");
+            if (File.Exists(dev)) { candidates.Add(dev); break; }
+        }
         serverExe = candidates.FirstOrDefault(File.Exists) ?? candidates[0];
         if (!File.Exists(serverExe))
         {

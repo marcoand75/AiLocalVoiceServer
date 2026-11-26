@@ -23,6 +23,11 @@ public interface IAppSettingsStore
 /// </summary>
 public sealed class AppSettingsStore : IAppSettingsStore
 {
+    /// <summary>Names used before the rebrand: still read, then migrated to the new ones.</summary>
+    private const string LegacyFolderName = "AiLocalServer";
+    private const string LegacyLowerFolderName = "ailocalserver";
+    private const string LegacySettingsPathVariable = "AILOCALSERVER_SETTINGS_PATH";
+
     private readonly ILogger<AppSettingsStore> _logger;
     private readonly IConfiguration _config;
     private readonly IWebHostEnvironment _env;
@@ -117,9 +122,13 @@ public sealed class AppSettingsStore : IAppSettingsStore
 
     public static string ResolveFilePath(IConfiguration config, IWebHostEnvironment env)
     {
-        var configured = Environment.GetEnvironmentVariable("AILOCALSERVER_SETTINGS_PATH")
+        // The old variable is still honoured: an installation configured before the
+        // rebrand keeps working without touching the environment.
+        var configured = Environment.GetEnvironmentVariable("AILOCALVOICESERVER_SETTINGS_PATH")
+            ?? Environment.GetEnvironmentVariable(LegacySettingsPathVariable)
             ?? config["Settings:Path"];
         string path;
+        string? legacyPath = null;
 
         if (!string.IsNullOrWhiteSpace(configured))
         {
@@ -132,21 +141,51 @@ public sealed class AppSettingsStore : IAppSettingsStore
             if (!string.IsNullOrWhiteSpace(localAppData))
             {
                 path = Path.Combine(localAppData, "AiLocalVoiceServer", "settings.json");
+                legacyPath = Path.Combine(localAppData, LegacyFolderName, "settings.json");
             }
             else
             {
                 var configHome = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
                 if (string.IsNullOrWhiteSpace(configHome))
                     configHome = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config");
-                path = Path.Combine(configHome, "ailocalserver", "settings.json");
+                path = Path.Combine(configHome, "ailocalvoiceserver", "settings.json");
+                legacyPath = Path.Combine(configHome, LegacyLowerFolderName, "settings.json");
             }
         }
 
         var baseSettings = Path.GetFullPath(Path.Combine(env.ContentRootPath, "appsettings.json"));
-        if (string.Equals(Path.GetFullPath(path), baseSettings, StringComparison.OrdinalIgnoreCase))
+        var fullPath = Path.GetFullPath(path);
+        if (string.Equals(fullPath, baseSettings, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("The local settings file cannot be the shipped appsettings.json file.");
 
-        return Path.GetFullPath(path);
+        if (legacyPath is not null)
+        {
+            var fullLegacy = Path.GetFullPath(legacyPath);
+            if (!string.Equals(fullLegacy, fullPath, StringComparison.OrdinalIgnoreCase))
+                TryMigrateLegacySettings(fullPath, fullLegacy);
+        }
+
+        return fullPath;
+    }
+
+    /// <summary>
+    /// Copies the settings file written before the rebrand to the new location, so the
+    /// models, the selected device and the startup modes survive the rename. The legacy
+    /// file is left untouched: it is only read once.
+    /// </summary>
+    private static void TryMigrateLegacySettings(string path, string legacyPath)
+    {
+        try
+        {
+            if (File.Exists(path) || !File.Exists(legacyPath)) return;
+            var directory = Path.GetDirectoryName(path);
+            if (!string.IsNullOrWhiteSpace(directory)) Directory.CreateDirectory(directory);
+            File.Copy(legacyPath, path, overwrite: false);
+        }
+        catch
+        {
+            // A migration failure is not fatal: the defaults are used instead.
+        }
     }
 
     private JsonObject ReadOrSeedRoot()

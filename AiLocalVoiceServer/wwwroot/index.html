@@ -630,6 +630,20 @@
     .toast { left: 14px; right: 14px; max-width: none; }
   }
 
+  /* Phones: the shell must never force a horizontal scrollbar. The grid items get
+     min-width:0 (a grid item never shrinks below its content by default) and the
+     two horizontal bars scroll on their own instead of widening the page. */
+  @media (max-width: 620px) {
+    .app { grid-template-rows: auto var(--tabbar-h) minmax(0, 1fr) auto; }
+    .app > * { min-width: 0; }
+    .titlebar { height: auto; min-height: var(--titlebar-h); flex-wrap: wrap; gap: 8px; padding: 8px 12px; }
+    .titlebar-actions { flex-wrap: wrap; justify-content: flex-end; }
+    .tabbar { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .tab { flex: 0 0 auto; }
+    .console-head { min-width: 0; }
+    .console-filter { min-width: 0; flex: 1 1 80px; }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     * { animation-duration: .001ms !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
   }
@@ -1605,12 +1619,25 @@ function applyTheme(theme) {
   button.classList.toggle("active", theme !== "auto");
 }
 
+/* The keys written before the rebrand are read once and copied over, so the chosen
+   theme and the console state survive the rename. */
+function storageGet(key, legacyKey) {
+  const value = localStorage.getItem(key);
+  if (value !== null) return value;
+  const legacy = legacyKey ? localStorage.getItem(legacyKey) : null;
+  if (legacy !== null) {
+    localStorage.setItem(key, legacy);
+    return legacy;
+  }
+  return null;
+}
+
 function initTheme() {
-  applyTheme(localStorage.getItem("ailocalserver.theme") || "auto");
+  applyTheme(storageGet("ailocalvoiceserver.theme", "ailocalserver.theme") || "auto");
   $("themeBtn").addEventListener("click", () => {
     const order = ["auto", "light", "dark"];
     const next = order[(order.indexOf(currentTheme()) + 1) % order.length];
-    localStorage.setItem("ailocalserver.theme", next);
+    localStorage.setItem("ailocalvoiceserver.theme", next);
     applyTheme(next);
   });
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
@@ -1626,14 +1653,14 @@ function setConsole(open) {
   $("consoleToggle").setAttribute("aria-expanded", String(open));
   $("consoleToggle").innerHTML = `<span class="ico">${SVG("terminal")}</span>`;
   $("consoleClose").innerHTML = `<span class="ico ico-sm">${SVG(open ? "chevronDown" : "chevronUp")}</span>`;
-  localStorage.setItem("ailocalserver.console", open ? "open" : "closed");
+  localStorage.setItem("ailocalvoiceserver.console", open ? "open" : "closed");
   if (open) {
     refreshActivity().then(() => renderConsole());
   }
 }
 
 function initConsole() {
-  const saved = localStorage.getItem("ailocalserver.console");
+  const saved = storageGet("ailocalvoiceserver.console", "ailocalserver.console");
   setConsole(saved ? saved === "open" : true);
 
   $("consoleToggle").addEventListener("click", () => setConsole(!state.consoleOpen));

@@ -1,4 +1,4 @@
-package dev.ailocalserver.android
+package dev.ailocalvoiceserver.android
 
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode

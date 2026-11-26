@@ -15,7 +15,7 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
     // (%LOCALAPPDATA%\AiLocalVoiceServer\settings.json): every test gets its own temporary
     // file, seeded from the configuration below, and deleted on dispose.
     private readonly string _settingsPath = Path.Combine(
-        Path.GetTempPath(), "ailocalserver-tests", $"settings-{Guid.NewGuid():N}.json");
+        Path.GetTempPath(), "ailocalvoiceserver-tests", $"settings-{Guid.NewGuid():N}.json");
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {

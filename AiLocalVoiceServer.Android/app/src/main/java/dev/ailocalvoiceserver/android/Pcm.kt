@@ -1,4 +1,4 @@
-package dev.ailocalserver.android
+package dev.ailocalvoiceserver.android
 
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
