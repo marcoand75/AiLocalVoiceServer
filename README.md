@@ -3,7 +3,9 @@
 Server AI multimodale **100% self-hosted**, interamente in C#/.NET (nessuna dipendenza Python), CPU-first con accelerazione CUDA opzionale. Espone due API:
 
 - **OpenAI-compatible** su `/v1/*` (chat, trascrizioni, speech, voice chat)
-- **Voicebox-compatible** su `/profiles`, `/generate`, `/transcribe`, `/health`
+- **Voicebox-compatible** su `/profiles`, `/generate`, `/transcribe`
+
+In più il server espone gli endpoint di servizio (`/health`, `/`, `/api/info`, `/i18n/{lang}.json`, `/openapi/v1.json`) e l'API di gestione su `/api/*`.
 
 Motori:
 
@@ -13,7 +15,7 @@ Motori:
 | **STT** | **Parakeet** (sherpa-onnx, CPU/CUDA) · **LFM3-Audio** · **LFM3-Omni** (llama.cpp) |
 | **TTS** | **Supertonic** / **Kokoro** (sherpa-onnx) · **Qwen3-TTS** (ONNX, voci clonate) · **LFM3-Audio** / **LFM3-Omni** (GGUF) |
 
-Audio via `NAudio` (PCM 16 kHz/16-bit/mono + chunking VAD Silero), persistenza di profili, storico e impostazioni (SQLite + JSON locale). Documentazione API completa in [`API.md`](API.md).
+Audio via `NAudio` (PCM 16 kHz/16-bit/mono + chunking VAD Silero), persistenza di profili, storico e impostazioni (SQLite + JSON locale). Documentazione API completa in [`API.md`](API.md) (italiano) e [`API.en.md`](API.en.md) (inglese).
 
 > **English version:** [`README.en.md`](README.en.md) · **Sito web:** [`site/`](site/) · **Documenti:** [`docs/`](docs/)
 
@@ -28,7 +30,8 @@ Audio via `NAudio` (PCM 16 kHz/16-bit/mono + chunking VAD Silero), persistenza d
 | Documento | Contenuto |
 |---|---|
 | [`README.en.md`](README.en.md) | versione inglese |
-| [`API.md`](API.md) | riferimento completo degli endpoint |
+| [`API.md`](API.md) | riferimento completo degli endpoint (italiano) |
+| [`API.en.md`](API.en.md) | riferimento completo degli endpoint (inglese) |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | componenti, flussi, formati |
 | [`docs/BUILD.md`](docs/BUILD.md) | build di server, launcher e app Android |
 | [`docs/ANDROID.md`](docs/ANDROID.md) | build nativa, backend GGML come plugin, debug |
@@ -419,9 +422,10 @@ Le stesse chiavi esistono per LFM3-Audio: `Models:Tts:Lfm3:MaxChars` e `Models:T
 ```
 
 - **Modalità**: `Models:Llm:Provider` = `text` (LLM di testo) oppure `omni` (LFM3-Omni: chat + STT + TTS).
-- **Impostazioni locali**: il file `%LOCALAPPDATA%\AiLocalVoiceServer\settings.json` (override `Settings:Path` / `AILOCALSERVER_SETTINGS_PATH`) sta sopra `appsettings.json`: la dashboard scrive lì, `appsettings.json` resta la base versionata.
+- **Impostazioni locali**: il file `%LOCALAPPDATA%\AiLocalVoiceServer\settings.json` (override `Settings:Path` / `AILOCALVOICESERVER_SETTINGS_PATH`) sta sopra `appsettings.json`: la dashboard scrive lì, `appsettings.json` resta la base versionata.
 - **Forzare CPU**: `Hardware:ForceCpuOnly=true`, oppure `Hardware:Device` = `cpu` / `cuda` / `auto`.
-- **Auth**: `Server:AuthEnabled=true` richiede `Authorization: Bearer <ApiKey>` su `/v1/*`. Disattivarla solo per uso esclusivamente locale.
+- **Auth**: il server **non applica autenticazione**. `Server:AuthEnabled` e `Server:ApiKey` sono chiavi legacy non lette dal codice: ogni client che raggiunge la porta può avviare i motori e leggere i modelli. Tieni il server su `localhost` o dietro un reverse proxy.
+- **CORS**: `Server:CorsOrigins` limita le origini ammesse; se la lista è vuota ne viene accettata qualunque (`AllowAnyOrigin`).
 
 ---
 
@@ -558,7 +562,7 @@ La suite copre: health, modelli, chat non-streaming e streaming SSE, STT WAV, TT
 ## Stato attuale
 
 - Target: **net10.0**; progetto web (`Microsoft.NET.Sdk.Web`).
-- Build Release: **0 errori**; test **45/45**.
+- Build Release: **0 errori**; test **50/50**.
 - ✅ LLM reale: `llama-server` (GGUF) con GPU offload e fallback CPU.
 - ✅ STT reale: Parakeet (sherpa-onnx), LFM3-Audio e LFM3-Omni (llama.cpp).
 - ✅ TTS reale: Supertonic, Kokoro, Qwen3-TTS (ONNX, voci clonate) e LFM3-Audio/Omni (GGUF).

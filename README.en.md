@@ -4,7 +4,10 @@
 (no Python dependency), CPU-first with optional GPU acceleration. It exposes:
 
 - an **OpenAI-compatible** API on `/v1/*` (chat, transcriptions, speech, voice chat)
-- a **Voicebox-compatible** API on `/profiles`, `/generate`, `/transcribe`, `/health`
+- a **Voicebox-compatible** API on `/profiles`, `/generate`, `/transcribe`
+
+plus the service endpoints (`/health`, `/`, `/api/info`, `/i18n/{lang}.json`, `/openapi/v1.json`)
+and the management API on `/api/*`.
 
 It also ships a Windows launcher, a web dashboard and a native Android app that runs the
 same engines on the device.
@@ -22,7 +25,8 @@ same engines on the device.
 | **TTS** | **Supertonic** / **Kokoro** (sherpa-onnx) · **Qwen3-TTS** (ONNX, cloned voices) · **LFM3-Audio** / **LFM3-Omni** (GGUF) |
 
 Audio uses `NAudio` (16 kHz / 16-bit / mono PCM + Silero VAD chunking), with SQLite + local
-JSON persistence for profiles, history and settings. Full API reference in [`API.md`](API.md).
+JSON persistence for profiles, history and settings. Full API reference in [`API.md`](API.md)
+(Italian) and [`API.en.md`](API.en.md) (English).
 
 ---
 
@@ -93,7 +97,9 @@ listens on `:17500`.
 
 ## API
 
-Base URL: `http://localhost:17500`. No auth by default. CORS open.
+Base URL: `http://localhost:17500`. No authentication at all (the server never reads
+`Server:ApiKey` / `Server:AuthEnabled`). CORS: only the origins listed in `Server:CorsOrigins`,
+any origin when the list is empty.
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -104,12 +110,13 @@ Base URL: `http://localhost:17500`. No auth by default. CORS open.
 | POST | `/v1/audio/speech` | TTS |
 | POST | `/v1/voice/chat` | ASR + chat + TTS |
 | GET | `/health` | status |
-| GET/POST | `/api/settings` | engine settings (Android) |
+| GET | `/` | web dashboard (HTML) |
+| GET | `/api/settings` · `PUT /api/settings` | engine settings (the Android app uses `POST`) |
 | GET | `/api/services` | providers |
-| GET | `/api/voices` | voices |
-| GET | `/api/log` | engine log |
+| GET | `/api/voices` | voices (Android only) |
+| GET | `/api/log` | engine log (Android only; the desktop uses `/api/activity`) |
 
-See [`API.md`](API.md) for every field and example.
+See [`API.md`](API.md) (Italian) and [`API.en.md`](API.en.md) for every field and example.
 
 ---
 
@@ -140,6 +147,7 @@ Details in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 |---|---|
 | [`README.md`](README.md) | Italian overview |
 | [`API.md`](API.md) | API reference (IT) |
+| [`API.en.md`](API.en.md) | API reference (EN) |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | components and flows |
 | [`docs/BUILD.md`](docs/BUILD.md) | build server, launcher, Android |
 | [`docs/ANDROID.md`](docs/ANDROID.md) | native build, GGML plugins, debug |

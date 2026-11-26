@@ -27,6 +27,10 @@ $clang = "$env:ANDROID_HOME/ndk/29.0.13846066/toolchains/llvm/prebuilt/windows-x
   -o app/src/main/jniLibs/arm64-v8a/libailocal_llama.so
 ```
 
+> I simboli JNI sono derivati dal package Kotlin (`dev.ailocalvoiceserver.android`): se il
+> package cambia, `libailocal_llama.so` va **ricompilata**, altrimenti le chiamate native
+> falliscono con `UnsatisfiedLinkError`.
+
 ### Backend come plugin
 
 `GGML_BACKEND_DL=ON` rende `libggml-cpu.so` un plugin caricato a runtime.
@@ -41,7 +45,7 @@ Il contesto prova `fa+q8_0` → `fa+f16` → `f16`. La KV quantizzata richiede F
 
 ```powershell
 adb install -r app/build/outputs/apk/release/app-release.apk
-adb shell am start -n dev.ailocalserver.android/.MainActivity
+adb shell am start -n dev.ailocalvoiceserver.android/.MainActivity
 adb shell curl -s http://127.0.0.1:17500/health
 adb logcat -s ailocal_llama:V LlamaEngine:V
 ```
@@ -67,6 +71,10 @@ Copy the `.so` files to `app/src/main/jniLibs/arm64-v8a/`.
 
 The JNI bridge is built with the NDK (see the PowerShell snippet above).
 
+> The JNI symbols are derived from the Kotlin package (`dev.ailocalvoiceserver.android`): if
+> the package changes, `libailocal_llama.so` must be **rebuilt**, otherwise the native calls
+> fail with `UnsatisfiedLinkError`.
+
 ### Backends as plugins
 
 `GGML_BACKEND_DL=ON` makes `libggml-cpu.so` a runtime-loaded plugin.
@@ -81,7 +89,7 @@ The context tries `fa+q8_0` → `fa+f16` → `f16`. Quantized KV requires Flash 
 
 ```powershell
 adb install -r app/build/outputs/apk/release/app-release.apk
-adb shell am start -n dev.ailocalserver.android/.MainActivity
+adb shell am start -n dev.ailocalvoiceserver.android/.MainActivity
 adb shell curl -s http://127.0.0.1:17500/health
 adb logcat -s ailocal_llama:V LlamaEngine:V
 ```

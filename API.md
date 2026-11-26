@@ -1,11 +1,13 @@
-# AiLocalVoiceServer — Technical API Reference
+# AiLocalVoiceServer — Riferimento tecnico dell'API
 
-**Version:** 1.0.0
+**Versione:** 1.0.0
 **Base URL:** `http://localhost:17500`
-**Protocol:** HTTP/1.1
+**Protocollo:** HTTP/1.1
 **Content-Type (JSON):** `application/json`
 **Content-Type (multipart):** `multipart/form-data`
-**Auth:** Disabilitata di default (`Server:AuthEnabled=false`). Se abilitata: `Authorization: Bearer <ApiKey>`.
+**Autenticazione:** **nessuna**. Il server non applica autenticazione: `Server:ApiKey` e `Server:AuthEnabled` sono chiavi di configurazione legacy, non lette dal codice. Tieni il server su `localhost` o dietro un reverse proxy.
+
+> Documento in inglese: [API.en.md](API.en.md).
 
 ---
 
@@ -17,7 +19,9 @@
   {"type":"https://tools.ietf.org/html/rfc9110#section-15.6.4","title":"Service Unavailable","status":503,"detail":"..."}
   ```
 - Input invalido → `400 Bad Request` con body `{"error":"..."}`.
-- CORS: abilitato per qualsiasi origine (server self-hosted).
+- **CORS:** se `Server:CorsOrigins` contiene almeno un'origine, il server accetta **solo** quelle origini (qualsiasi header e metodo); se l'elenco è vuoto accetta **qualsiasi origine** (`AllowAnyOrigin`). La configurazione di esempio ammette `http://localhost:5173` e `http://127.0.0.1:5173`.
+- **Percorso dei modelli:** `Models:BasePath` (predefinito `../models`, risolto rispetto alla radice dell'applicazione). Sotto quel percorso ci sono le cartelle `llm/`, `stt/` e `tts/`.
+- **`/v1/realtime` non è un endpoint di questo server:** è il WebSocket interno di `llama-server` che il server apre quando l'unico modello è LFM3-Omni (modalità omni, §1.6). Il client non lo chiama mai.
 
 ### Motori
 
@@ -26,24 +30,24 @@
 | **Testo** (default) | GGUF via `llama-server` (Qwen, …) | Parakeet (sherpa-onnx) · LFM3-Audio (llama.cpp) | Supertonic · Kokoro · Qwen3-TTS · LFM3-Audio |
 | **Omni** | LFM3-Omni-2B | LFM3-Omni | LFM3-Omni |
 
-In modalità omni un solo `llama-server` serve `/v1/chat/completions`, `/v1/audio/transcriptions` e `/tts`. Il client **non cambia**: gli endpoint sono gli stessi.
+In modalità omni un solo `llama-server` serve chat, riconoscimento e sintesi. Il client **non cambia**: gli endpoint sono gli stessi.
 
 ---
 
-## 1. OpenAI-compatible endpoints (`/v1/*`)
+## 1. Endpoint OpenAI-compatible (`/v1/*`)
 
 ### 1.1 `GET /v1/models`
 
-Elenca i modelli disponibili.
+Elenca i modelli esposti dal server.
 
 **Response 200:**
 ```json
 {
   "object": "list",
   "data": [
-    { "id": "local-llm", "object": "model", "created": 1731513600, "owned_by": "local-ai-server" },
-    { "id": "parakeet-ultra", "object": "model", "created": 1731513600, "owned_by": "local-ai-server" },
-    { "id": "kokoro-82m", "object": "model", "created": 1731513600, "owned_by": "local-ai-server" }
+    { "id": "local-llm",      "object": "model", "created": 1764000000, "owned_by": "local-ai-server" },
+    { "id": "parakeet-ultra", "object": "model", "created": 1764000000, "owned_by": "local-ai-server" },
+    { "id": "kokoro-82m",     "object": "model", "created": 1764000000, "owned_by": "local-ai-server" }
   ]
 }
 ```
@@ -81,7 +85,7 @@ Chat completion con supporto streaming SSE.
 
 **Response 200 (streaming, `stream:true`):** `Content-Type: text/event-stream`
 ```
-data: {"id":"chatcmpl-...","created":1731513600,"model":"local-llm","choices":[{"index":0,"delta":{"role":"assistant","content":"token"},"finish_reason":null}]}
+data: {"id":"chatcmpl-...","created":1764000000,"model":"local-llm","choices":[{"index":0,"delta":{"role":"assistant","content":"token"},"finish_reason":null}]}
 ...
 data: {"id":"...","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
 data: [DONE]
@@ -177,7 +181,7 @@ Pipeline voce→voce con storico chat.
 | `language` | string | no | `auto` | `auto` = rileva; un codice (`it`, `en`, …) forza STT e TTS |
 | `voice` | string | no | default server | Voce TTS (vedi §1.5) |
 | `speed` | float | no | default server | Velocità TTS (0.1–5.0) |
-| `mode` | string | no | — | `omni` = turno audio→audio sul WebSocket `/v1/realtime` (solo con LLM in modalità omni) |
+| `mode` | string | no | — | `omni` = turno audio→audio sul modello omni (solo con LLM in modalità omni) |
 
 **Response 200:**
 ```json
@@ -198,7 +202,7 @@ Pipeline voce→voce con storico chat.
 - Lo storico è mantenuto per `chatId` per **2 minuti** dall'ultima attività. Il client deve conservare il `chatId` e reinviarlo.
 - Al modello vanno gli **ultimi 8 messaggi** più il system: il modello 2B perde il filo con troppi turni.
 - **Anti-loop**: se la risposta ripete quasi identica la precedente, il turno viene riprovato senza storico.
-- `mode=omni`: la sessione realtime resta aperta per `chat_id`; il testo dell'assistente viene letto dall'audio generato (nella sessione realtime il canale `output_text` trasporta la trascrizione dell'utente).
+- `mode=omni`: il server apre una sessione realtime **interna** verso `llama-server` (WebSocket `/v1/realtime` del processo llama-server, non di questa API) e la tiene aperta per `chat_id`; il testo dell'assistente viene letto dall'audio generato (nel canale `output_text` della sessione realtime passa la trascrizione dell'utente).
 
 **Esempio (curl):**
 ```bash
@@ -214,11 +218,11 @@ curl -X POST http://localhost:17500/v1/voice/chat \
 
 ---
 
-## 2. Voicebox-compatible endpoints (radice)
+## 2. Endpoint di servizio
 
 ### 2.1 `GET /health`
 
-Stato server, hardware e modelli.
+Stato del server, hardware e modelli caricati.
 
 **Response 200:**
 ```json
@@ -232,20 +236,41 @@ Stato server, hardware e modelli.
     "vramTotalMb": 8188, "vramFreeMb": 5120, "cpuThreads": 16
   },
   "models": [
-    { "name": "LLM (GGUF)", "type": "chat", "provider": "GGUF", "loaded": true, "status": "ready" },
-    { "name": "Parakeet (STT)", "type": "stt", "provider": "CUDA", "loaded": true, "status": "ready" },
-    { "name": "supertonic (TTS)", "type": "tts", "provider": "CUDA", "loaded": true, "status": "ready" }
+    { "name": "LLM (GGUF)", "type": "chat", "provider": "CUDA", "loaded": true, "status": "ready" },
+    { "name": "Parakeet Ultra", "type": "stt", "provider": "CUDA", "loaded": true, "status": "ready" },
+    { "name": "Kokoro", "type": "tts", "provider": "cpu", "loaded": true, "status": "ready" }
   ]
 }
 ```
+Il campo `uptime` è in realtà l'ora di avvio del server (`DateTime.UtcNow`).
 
-### 2.2 `GET /profiles`
+### 2.2 `GET /`
+
+Restituisce la **dashboard web** (`text/html`), non un JSON: è la pagina con i motori, i parametri, il parco prove e la console degli eventi. Il file è incorporato nell'eseguibile, quindi la dashboard è disponibile indipendentemente dalla directory di lavoro.
+
+### 2.3 `GET /i18n/{lang}.json`
+
+Testi bilingui della dashboard, incorporati nell'eseguibile. `lang` = `it` oppure `en`; qualunque altro valore restituisce il file italiano. Lingua sconosciuta → `404 Not Found`.
+
+```bash
+curl http://localhost:17500/i18n/en.json
+```
+
+### 2.4 `GET /openapi/v1.json`
+
+Schema OpenAPI generato da ASP.NET Core (`app.MapOpenApi()`): descrive tutti gli endpoint mappati con i loro tipi di risposta.
+
+---
+
+## 3. Endpoint Voicebox-compatible (radice)
+
+### 3.1 `GET /profiles`
 
 Elenca i profili voce (Voicebox store, SQLite).
 
 **Response 200:** `[{id, name, voiceFile, language, provider, createdAt}]`
 
-### 2.3 `POST /generate`
+### 3.2 `POST /generate`
 
 Generazione audio + persistenza in store.
 
@@ -270,7 +295,7 @@ Generazione audio + persistenza in store.
 }
 ```
 
-### 2.4 `POST /transcribe`
+### 3.3 `POST /transcribe`
 
 Trascrizione da file (multipart, campo `file`).
 
@@ -279,15 +304,11 @@ Trascrizione da file (multipart, campo `file`).
 { "success": true, "text": "...", "language": "", "durationMs": 534.84 }
 ```
 
-### 2.5 `GET /`
-
-Info servizio: `{ "service": "AiLocalVoiceServer", "version": "1.0.0", "docs": "/openapi/v1.json", "health": "/health" }`.
-
 ---
 
-## 3. Management endpoints (`/api/*`)
+## 4. Endpoint di gestione (`/api/*`)
 
-### 3.1 `GET /api/services`
+### 4.1 `GET /api/services`
 
 Stato dei tre motori. Le etichette seguono il motore selezionato (non quello di default).
 
@@ -308,58 +329,63 @@ Stato dei tre motori. Le etichette seguono il motore selezionato (non quello di 
 - STT: `sherpa-onnx` (Parakeet) oppure `llama.cpp` (LFM3-Audio/Omni, `runtime = llama-server`).
 - TTS: `sherpa-onnx` (Supertonic/Kokoro), `ONNX` (Qwen3-TTS) oppure `llama.cpp` (`runtime = llama.cpp (/tts)` per LFM3).
 
-### 3.2 `POST /api/services/{name}/start`
+### 4.2 `POST /api/services/{name}/start`
 Avvia un servizio. `{name}` = `llm` | `stt` | `tts`.
 **Response 200:** `{"name":"tts","started":true}`
 
-### 3.3 `POST /api/services/{name}/stop`
+### 4.3 `POST /api/services/{name}/stop`
 Arresta un servizio. **Response 200:** `{"name":"tts","stopped":true}`
 
-### 3.4 `POST /api/services/{name}/reload`
+### 4.4 `POST /api/services/{name}/reload`
 Ricarica un servizio (stop + load). **Response 200:** `{"name":"tts","reloaded":true}`
 
-### 3.5 `PUT /api/services/{name}/startup`
+### 4.5 `PUT /api/services/{name}/startup`
 Imposta il tipo di avvio (persistito).
 
 **Request body (JSON):** `{"type": "auto" | "manual" | "disabled"}`
 **Response 200:** `{"name":"tts","startup":"manual"}`
 
-### 3.6 `GET /api/settings` — `PUT /api/settings`
+### 4.6 `GET /api/settings` — `PUT /api/settings`
 
-Tutte le impostazioni (motori, hardware, servizi, default). `PUT` accetta un **partial** (solo i campi da cambiare), valida e salva; i motori vengono ricaricati se serve.
+Tutte le impostazioni (motori, hardware, servizi, default, interfaccia). `PUT` accetta un **partial** (solo i campi da cambiare), valida e salva; i motori vengono ricaricati se serve.
 
-**Response 200 (GET):**
+**Response 200 (GET):** il body è incapsulato in `settings` e affiancato dal percorso del file su disco.
 ```json
 {
-  "hardware": { "device": "auto", "cudaDeviceId": 0, "vramHeadroomMb": 512, "probeCuda": true },
-  "services": { "llm": "auto", "stt": "auto", "tts": "auto" },
-  "engines": {
-    "basePath": "../models",
-    "llm": { "fileName": "llm/qwen2.5-0.5b-instruct-q4_k_m.gguf", "contextSize": 4096,
-             "batchSize": 512, "gpuLayerCount": 99, "threads": 4, "nativeLibDir": "llamacpp",
-      "provider": "text" },
-    "sttProvider": "cuda", "sttThreads": 2,
-    "ttsProvider": "cuda", "ttsThreads": 6,
-    "qwen": { "mode": "presets", "variant": "0.6b", "device": "cuda", "speaker": "ryan",
-              "modelDir": "", "effects": "auto", "referencesDir": "", "voiceBoxDir": "" },
-    "lfm3": { "voice": "female", "model": "", "mmproj": "", "speakerFile": "",
-              "nGpuLayers": 99, "threads": 4, "llamaDir": "" },
-    "sttLfm3": { "model": "", "mmproj": "", "port": 17610, "nGpuLayers": 0, "threads": 4, "llamaDir": "" },
-    "omni": { "model": "llm/LFM3-Omni-2B-Q4_0.gguf", "mmproj": "llm/mmproj-LFM3-Omni-2B-Q4_0.gguf",
-              "contextSize": 16384, "nGpuLayers": 99, "threads": 4, "voice": "female",
-              "language": "it", "forceLanguage": false, "forceVoice": true, "temperature": 0,
-              "systemPrompt": "", "llamaDir": "" }
+  "settings": {
+    "hardware": { "device": "auto", "cudaDeviceId": 0, "vramHeadroomMb": 512, "probeCuda": true },
+    "services": { "llm": "auto", "stt": "auto", "tts": "auto" },
+    "engines": {
+      "basePath": "../models",
+      "llm": { "fileName": "llm/qwen2.5-0.5b-instruct-q4_k_m.gguf", "contextSize": 4096,
+               "batchSize": 512, "gpuLayerCount": 99, "threads": 4, "nativeLibDir": "llamacpp",
+               "provider": "text" },
+      "sttProvider": "cuda", "sttThreads": 2,
+      "ttsProvider": "cuda", "ttsThreads": 6,
+      "qwen": { "mode": "presets", "variant": "0.6b", "device": "cuda", "speaker": "ryan",
+                "modelDir": "", "effects": "auto", "referencesDir": "", "voiceBoxDir": "" },
+      "lfm3": { "voice": "female", "model": "", "mmproj": "", "speakerFile": "",
+                "nGpuLayers": 99, "threads": 4, "llamaDir": "" },
+      "sttLfm3": { "model": "", "mmproj": "", "port": 17610, "nGpuLayers": 0, "threads": 4, "llamaDir": "" },
+      "omni": { "model": "llm/LFM3-Omni-2B-Q4_0.gguf", "mmproj": "llm/mmproj-LFM3-Omni-2B-Q4_0.gguf",
+                "contextSize": 16384, "nGpuLayers": 99, "threads": 4, "voice": "female",
+                "language": "it", "forceLanguage": false, "forceVoice": true, "temperature": 0,
+                "systemPrompt": "", "llamaDir": "" }
+    },
+    "defaults": { "ttsVoice": "default", "ttsLanguage": "it", "ttsSpeed": 1.0,
+                  "sttLanguage": "auto", "chatMaxTokens": 256, "systemPrompt": "Sei Vocat…" }
   },
-  "defaults": { "ttsVoice": "default", "ttsLanguage": "it", "ttsSpeed": 1.0,
-                "sttLanguage": "auto", "chatMaxTokens": 256, "systemPrompt": "Sei Vocat…" }
+  "filePath": "C:\\Users\\<utente>\\AppData\\Local\\AiLocalVoiceServer\\settings.json"
 }
 ```
+
+Il percorso del file è `%LOCALAPPDATA%\AiLocalVoiceServer\settings.json`, salvo che la variabile d'ambiente `AILOCALVOICESERVER_SETTINGS_PATH` ne indichi un altro.
 
 **Note:**
 - `llm.provider` = `text` (default) oppure `omni`: in modalità omni LFM3-Omni-2B serve chat, STT e TTS.
 - Cambiando `llm.provider`, oppure i campi `omni`, i tre motori vengono ricaricati.
 
-### 3.7 `GET /api/defaults` — `PUT /api/defaults`
+### 4.7 `GET /api/defaults` — `PUT /api/defaults`
 
 Preferenze del server (voce, lingua, velocità, token, system prompt). Sopravvivono al riavvio.
 
@@ -384,7 +410,7 @@ Preferenze del server (voce, lingua, velocità, token, system prompt). Sopravviv
 | `chatMaxTokens` | int | 16–4096 |
 | `systemPrompt` | string | Il carattere dell'assistente. Max 4000 caratteri. Se il client manda un proprio `system`, quello vince. |
 
-### 3.8 `GET /api/tts/info`
+### 4.8 `GET /api/tts/info`
 
 Capabilities del motore TTS.
 
@@ -406,44 +432,87 @@ Capabilities del motore TTS.
 
 `engine` è uno tra `supertonic`, `kokoro`, `qwen3-tts`, `lfm3-audio`, `lfm3-omni`, `none`. `sampleRate` è il rate nativo, `outputSampleRate` quello restituito (24 kHz).
 
-### 3.9 `GET /api/tts/qwen/voices`
+### 4.9 `GET /api/tts/qwen/voices`
 
-Voci Qwen3-TTS disponibili (preset + clonate da VoiceBox).
+Voci Qwen3-TTS: i preset del modello più le voci clonate trovate nella cartella delle referenze. L'elenco non dipende dal motore caricato.
 
 ```json
-{ "voices": [ { "id": "ryan", "name": "Ryan", "kind": "preset" }, { "id": "clone:Marco.wav", "name": "Marco", "kind": "clone" } ] }
+{
+  "referencesDir": "C:\\Users\\<utente>\\AppData\\Roaming\\sh.voicebox.app\\profiles",
+  "modelDir": "",
+  "presets": ["ryan", "seth", "..."],
+  "cloned": [ { "id": "clone:Marco.wav", "name": "Marco", "kind": "clone" } ],
+  "cloneLoaded": false,
+  "baseAvailable": false
+}
 ```
 
-### 3.10 `POST /api/tts/qwen/download-base`
+`cloneLoaded` è vero quando il modello Base è caricato in memoria, `baseAvailable` quando i suoi file sono presenti su disco.
 
-Scarica il modello base Qwen3-TTS (`Models:Tts:Qwen:ModelDir`). Risposta 200 con lo stato del download.
+### 4.10 `POST /api/tts/qwen/download-base`
 
-### 3.11 `GET /api/llm/models` — `POST /api/llm/select`
+Scarica in background il modello Base di Qwen3-TTS (~5,5 GB, `Models:Tts:Qwen:ModelDir`) per il voice cloning e ricarica il motore TTS. La risposta è immediata: il progresso si legge nella console del server.
 
-Elenco dei `.gguf` in `Models:BasePath/llm` e cambio del modello di testo (`{"fileName":"llm/<file>.gguf"}`). La scelta è salvata in `Models:Llm:FileName`.
+**Response 202 Accepted:**
+```json
+{ "started": true, "message": "Download avviato: i progressi sono nella console del server" }
+```
 
-### 3.12 `GET /api/activity`
+### 4.11 `GET /api/llm/models` — `POST /api/llm/select`
 
-Attività recente delle richieste. Query: `take` (default 50).
+Elenco dei `.gguf` in `Models:BasePath/llm` e cambio del modello di testo.
+
+**Response 200 (GET):**
+```json
+{ "current": "llm/qwen2.5-0.5b-instruct-q4_k_m.gguf", "models": ["qwen2.5-0.5b-instruct-q4_k_m.gguf"], "basePath": "C:\\...\\models" }
+```
+
+**Request body (POST, JSON):** `{"fileName":"llm/<file>.gguf"}`
+**Response 200 (POST):** `{"selected":"llm/<file>.gguf","loaded":true}` — la scelta viene salvata in `Models:Llm:FileName`.
+
+### 4.12 `GET /api/activity`
+
+Attività recente delle richieste. Query: `take` (default 50, massimo 100 voci memorizzate).
+
 **Response 200:** `[{id, method, path, startedAt, completedAt, statusCode, error}]`
 
-### 3.13 `GET /api/config`
+### 4.13 `GET /api/config`
 
-Configurazione server (motori, hardware, servizi, server). Utile per la dashboard.
+Configurazione effettiva del server: le impostazioni salvate, i percorsi dei modelli, i default e l'hardware. Utile per la dashboard.
 
-### 3.14 `GET /api/info`
+**Response 200:**
+```json
+{
+  "settings": { "...": "stesse impostazioni di GET /api/settings" },
+  "filePath": "C:\\Users\\<utente>\\AppData\\Local\\AiLocalVoiceServer\\settings.json",
+  "models": { "Models:BasePath": "C:\\...\\models", "Models:Llm:FileName": "llm/....gguf" },
+  "defaults": { "Defaults:TtsVoice": "default", "Defaults:TtsLanguage": "it" },
+  "hardware": { "Hardware:Device": "auto", "Hardware:CudaDeviceId": "0" },
+  "services": { "Services:llm:Startup": "auto", "Services:stt:Startup": "auto", "Services:tts:Startup": "auto" },
+  "server": { "host": "0.0.0.0", "port": "17500" }
+}
+```
+Le sezioni `models`, `defaults`, `hardware` e `services` sono dizionari con chiavi `Sezione:Chiave` appiattite.
 
-Info servizio: `{ "service": "AiLocalVoiceServer", "version": "1.0.0", "docs": "/openapi/v1.json", "health": "/health", "dashboard": "/" }`.
+### 4.14 `GET /api/info`
+
+Info essenziali del servizio.
+
+**Response 200:**
+```json
+{ "service": "AiLocalVoiceServer", "version": "1.0.0", "docs": "/openapi/v1.json", "health": "/health", "dashboard": "/" }
+```
 
 ---
 
 ## Note di compatibilità
 
-- **OpenAI SDK:** `base_url=http://localhost:17500/v1`, `api_key` arbitraria (auth disabilitata di default).
-- **Voicebox client:** puntare a `http://localhost:17500`. CORS abilitato per qualsiasi origine.
+- **OpenAI SDK:** `base_url=http://localhost:17500/v1`, `api_key` arbitraria (auth disabilitata).
+- **Voicebox client:** puntare a `http://localhost:17500`. Le origini ammesse dipendono da `Server:CorsOrigins`.
 - **Modelli mancanti:** gli endpoint che dipendono dal modello rispondono `503` esplicito; gli altri restano operativi.
-- **Formati audio:** input qualsiasi formato supportato da NAudio (wav, mp3, …); output TTS sempre WAV 24 kHz/16 bit/mono.
+- **Formati audio:** input in qualsiasi formato supportato da NAudio (wav, mp3, …); output TTS sempre WAV 24 kHz/16 bit/mono.
 - **Storico:** `chat_id` con TTL 2 minuti; la sessione è associata all'id ricevuto.
+- **Modalità omni:** il client parla sempre con gli stessi endpoint; la sessione realtime è interna al server e non va aperta dal client.
 - **OpenAPI:** schema su `/openapi/v1.json`.
 
 ## Esempi rapidi (curl)
@@ -451,6 +520,9 @@ Info servizio: `{ "service": "AiLocalVoiceServer", "version": "1.0.0", "docs": "
 ```bash
 # Health
 curl http://localhost:17500/health
+
+# Info del servizio
+curl http://localhost:17500/api/info
 
 # Chat
 curl -X POST http://localhost:17500/v1/chat/completions \
@@ -477,6 +549,9 @@ curl http://localhost:17500/api/settings
 curl -X POST http://localhost:17500/api/services/tts/reload
 curl -X PUT http://localhost:17500/api/services/tts/startup \
   -H "Content-Type: application/json" -d '{"type":"manual"}'
+
+# Scarica il modello Base di Qwen3-TTS (voice cloning) → 202
+curl -X POST http://localhost:17500/api/tts/qwen/download-base
 
 # Modalità omni (una sola sessione audio↔audio)
 curl -X POST http://localhost:17500/v1/voice/chat \
