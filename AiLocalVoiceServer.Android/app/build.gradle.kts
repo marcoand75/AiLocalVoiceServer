@@ -110,5 +110,5 @@ dependencies {
     implementation("io.ktor:ktor-server-cors:3.1.3")
     implementation("io.ktor:ktor-server-status-pages:3.1.3")
     implementation("io.ktor:ktor-serialization-kotlinx-json:3.1.3")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
 }
