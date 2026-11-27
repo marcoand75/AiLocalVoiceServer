@@ -31,6 +31,11 @@ jobs:
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
+        with:
+          # Enable the Pages site automatically when the repository allows it
+          # (a private repository on the Free plan cannot serve Pages: the job
+          # fails until the repository is made public again).
+          enablement: true
 
       - name: Upload the static site
         uses: actions/upload-pages-artifact@v3
