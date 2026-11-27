@@ -107,7 +107,7 @@ dependencies {
     implementation("io.ktor:ktor-server-core:3.1.3")
     implementation("io.ktor:ktor-server-cio:3.1.3")
     implementation("io.ktor:ktor-server-content-negotiation:3.1.3")
-    implementation("io.ktor:ktor-server-cors:3.1.3")
+    implementation("io.ktor:ktor-server-cors:3.6.1")
     implementation("io.ktor:ktor-server-status-pages:3.1.3")
     implementation("io.ktor:ktor-serialization-kotlinx-json:3.1.3")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
