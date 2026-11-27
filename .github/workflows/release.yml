@@ -59,7 +59,7 @@ jobs:
           Copy-Item $notes "$env:RUNNER_TEMP/release-notes.md" -Force
 
       - name: Publish the GitHub release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           name: AiLocalVoiceServer ${{ steps.meta.outputs.version }}
           body_path: ${{ runner.temp }}/release-notes.md
