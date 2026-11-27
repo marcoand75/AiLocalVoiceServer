@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Microsoft.OpenApi.Models;
 using AiLocalVoiceServer.Models;
 using AiLocalVoiceServer.Services;
 
@@ -31,7 +30,7 @@ public static class HealthEndpoints
             return Results.Ok(new HealthResponse
             {
                 Status = "ok",
-                Version = "1.0.0",
+                Version = AppVersion.Value,
                 Uptime = DateTime.UtcNow,
                 Hardware = hwTelemetry,
                 Models = models

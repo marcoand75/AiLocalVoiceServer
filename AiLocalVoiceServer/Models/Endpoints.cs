@@ -138,7 +138,7 @@ public class TranscribeResponse
 public class HealthResponse
 {
     public string Status { get; set; } = "ok";
-    public string Version { get; set; } = "1.0.0";
+    public string Version { get; set; } = AppVersion.Value;
     public DateTime Uptime { get; set; }
     public HardwareTelemetry Hardware { get; set; } = new();
     public List<ModelTelemetry> Models { get; set; } = new();

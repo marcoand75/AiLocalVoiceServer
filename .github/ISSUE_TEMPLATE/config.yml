@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability / Vulnerabilità
+    url: https://github.com/marcoand75/AiLocalVoiceServer/security/advisories/new
+    about: Report a security problem privately / Segnala un problema di sicurezza in privato
+  - name: Question / Domanda
+    url: https://github.com/marcoand75/AiLocalVoiceServer/discussions
+    about: Ask about usage, models or configuration / Chiedi su uso, modelli o configurazione

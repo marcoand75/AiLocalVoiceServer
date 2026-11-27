@@ -489,7 +489,7 @@ Configurazione effettiva del server: le impostazioni salvate, i percorsi dei mod
   "defaults": { "Defaults:TtsVoice": "default", "Defaults:TtsLanguage": "it" },
   "hardware": { "Hardware:Device": "auto", "Hardware:CudaDeviceId": "0" },
   "services": { "Services:llm:Startup": "auto", "Services:stt:Startup": "auto", "Services:tts:Startup": "auto" },
-  "server": { "host": "0.0.0.0", "port": "17500" }
+  "server": { "host": "127.0.0.1", "port": "17500" }
 }
 ```
 Le sezioni `models`, `defaults`, `hardware` e `services` sono dizionari con chiavi `Sezione:Chiave` appiattite.

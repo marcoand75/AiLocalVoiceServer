@@ -1,5 +1,10 @@
 # AiLocalVoiceServer
 
+[![CI](https://github.com/marcoand75/AiLocalVoiceServer/actions/workflows/ci.yml/badge.svg)](https://github.com/marcoand75/AiLocalVoiceServer/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/marcoand75/AiLocalVoiceServer?label=release)](https://github.com/marcoand75/AiLocalVoiceServer/releases/latest)
+[![License](https://img.shields.io/github/license/marcoand75/AiLocalVoiceServer)](https://github.com/marcoand75/AiLocalVoiceServer/blob/main/LICENSE)
+[![.NET](https://img.shields.io/badge/.NET-10.0-512BD4)](https://dotnet.microsoft.com/)
+
 Server AI multimodale **100% self-hosted**, interamente in C#/.NET (nessuna dipendenza Python), CPU-first con accelerazione CUDA opzionale. Espone due API:
 
 - **OpenAI-compatible** su `/v1/*` (chat, trascrizioni, speech, voice chat)
@@ -52,7 +57,25 @@ pwsh tools/release.ps1
 ```
 
 Genera `dist/AiLocalVoiceServer-<version>.zip` con server, launcher, documentazione e cartelle
-`models/` e `llamacpp/` vuote da riempire.
+`models/` e `llamacpp/` vuote da riempire, più `SHA256SUMS.txt` con i checksum.
+
+### Download
+
+| Artefatto | Link |
+|---|---|
+| Ultima release (Windows x64, ZIP) | [releases/latest](https://github.com/marcoand75/AiLocalVoiceServer/releases/latest) |
+| App Android (APK) | le build di debug sono pubblicate come artefatto della CI: [Actions](https://github.com/marcoand75/AiLocalVoiceServer/actions) |
+
+```powershell
+# download e verifica dell'ultima release
+$url = "https://github.com/marcoand75/AiLocalVoiceServer/releases/latest/download/AiLocalVoiceServer-1.0.0.zip"
+Invoke-WebRequest $url -OutFile AiLocalVoiceServer-1.0.0.zip
+Get-FileHash -Algorithm SHA256 AiLocalVoiceServer-1.0.0.zip
+```
+
+L'APK Android non viene firmato con una chiave di rilascio: le chiavi non stanno nel
+repository (vedi [`SECURITY.md`](SECURITY.md)). Per firmare un APK usa una tua keystore
+personale e le variabili `AILOCALVOICESERVER_*` descritte in [`SECURITY.md`](SECURITY.md).
 
 ---
 
@@ -408,7 +431,7 @@ Le stesse chiavi esistono per LFM3-Audio: `Models:Tts:Lfm3:MaxChars` e `Models:T
 
 ```jsonc
 {
-  "Server": { "Host": "0.0.0.0", "Port": 17500, "AuthEnabled": false, "ApiKey": "local-dev-key-change-me" },
+  "Server": { "Host": "127.0.0.1", "Port": 17500 },
   "Models": {
     "BasePath": "../models",
     "Llm":   { "FileName": "llm/qwen2.5-0.5b-instruct-q4_k_m.gguf", "ContextSize": 4096, "Threads": 4, "NativeLibDir": "llamacpp", "Provider": "text" },
@@ -425,8 +448,9 @@ Le stesse chiavi esistono per LFM3-Audio: `Models:Tts:Lfm3:MaxChars` e `Models:T
 
 - **Modalità**: `Models:Llm:Provider` = `text` (LLM di testo) oppure `omni` (LFM3-Omni: chat + STT + TTS).
 - **Impostazioni locali**: il file `%LOCALAPPDATA%\AiLocalVoiceServer\settings.json` (override `Settings:Path` / `AILOCALVOICESERVER_SETTINGS_PATH`) sta sopra `appsettings.json`: la dashboard scrive lì, `appsettings.json` resta la base versionata.
+- **Host**: di default il server ascolta **solo su `127.0.0.1`** (loopback). Per raggiungerlo dalla LAN (per esempio dall'ESP32 o dal telefono) imposta `Server:Host` = `0.0.0.0` in `appsettings.json`, oppure la variabile d'ambiente `Server__Host=0.0.0.0`. La dashboard non modifica l'host.
 - **Forzare CPU**: `Hardware:ForceCpuOnly=true`, oppure `Hardware:Device` = `cpu` / `cuda` / `auto`.
-- **Auth**: il server **non applica autenticazione**. `Server:AuthEnabled` e `Server:ApiKey` sono chiavi legacy non lette dal codice: ogni client che raggiunge la porta può avviare i motori e leggere i modelli. Tieni il server su `localhost` o dietro un reverse proxy.
+- **Auth**: il server **non applica autenticazione**. `Server:AuthEnabled` e `Server:ApiKey` sono chiavi legacy non lette dal codice (non esistono più nei file di default): ogni client che raggiunge la porta può avviare i motori e leggere i modelli. Tieni il server su `localhost` o dietro un reverse proxy che gestisca l'autenticazione.
 - **CORS**: `Server:CorsOrigins` limita le origini ammesse; se la lista è vuota ne viene accettata qualunque (`AllowAnyOrigin`).
 
 ---
@@ -437,7 +461,7 @@ Le stesse chiavi esistono per LFM3-Audio: `Models:Tts:Lfm3:MaxChars` e `Models:T
 cd AiLocalVoiceServer
 dotnet build -c Release
 dotnet run -c Release
-# il server risponde su http://0.0.0.0:17500
+# il server risponde su http://127.0.0.1:17500
 ```
 
 ### Launcher (UI + dashboard, senza console)

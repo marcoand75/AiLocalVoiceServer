@@ -1,7 +1,11 @@
 # Genera il pacchetto di rilascio in dist/.
-# Uso: pwsh tools/release.ps1 [-Version 1.0.0]
+# Uso: pwsh tools/release.ps1 [-Version 1.0.0] [-OutputDir dist]
+#
+# Il pacchetto contiene: server + launcher (runtime Windows CPU), documentazione,
+# le note di rilascio e i checksum SHA-256.
 param(
-  [string]$Version = ""
+  [string]$Version = "",
+  [string]$OutputDir = "dist"
 )
 
 $ErrorActionPreference = 'Stop'
@@ -12,19 +16,23 @@ Set-Location $root
 if (-not $Version) {
   $Version = (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim()
 }
+$Version = $Version.Trim().TrimStart('v')
 
-$dist = Join-Path $root 'dist'
+$dist = if ([System.IO.Path]::IsPathRooted($OutputDir)) { $OutputDir } else { Join-Path $root $OutputDir }
 $stage = Join-Path $dist "AiLocalVoiceServer-$Version"
 $zip = Join-Path $dist "AiLocalVoiceServer-$Version.zip"
+$checksumFile = "$zip.sha256.txt"
 
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
 
 Write-Host "== publish server =="
 dotnet publish AiLocalVoiceServer/AiLocalVoiceServer.csproj -c Release -o (Join-Path $stage 'server') --nologo
+if ($LASTEXITCODE -ne 0) { throw "dotnet publish (server) failed with exit code $LASTEXITCODE" }
 
 Write-Host "== publish launcher =="
 dotnet publish AiLocalVoiceServer.Launcher/AiLocalVoiceServer.Launcher.csproj -c Release -o (Join-Path $stage 'launcher') --nologo
+if ($LASTEXITCODE -ne 0) { throw "dotnet publish (launcher) failed with exit code $LASTEXITCODE" }
 
 Write-Host "== assemble =="
 # Raccogli in un'unica cartella: server + launcher affiancati.
@@ -57,7 +65,17 @@ Copy-Item (Join-Path $root 'README.en.md') (Join-Path $stage 'README.en.md') -Fo
 Copy-Item (Join-Path $root 'API.md') (Join-Path $stage 'API.md') -Force
 Copy-Item (Join-Path $root 'API.en.md') (Join-Path $stage 'API.en.md') -Force
 Copy-Item (Join-Path $root 'LICENSE') (Join-Path $stage 'LICENSE') -Force
+Copy-Item (Join-Path $root 'SECURITY.md') (Join-Path $stage 'SECURITY.md') -Force
 Set-Content -Path (Join-Path $stage 'VERSION') -Value $Version -Encoding UTF8
+
+# Note di rilascio (obbligatorie: il rilascio non è pubblicabile senza).
+$notes = Join-Path $root "docs/RELEASE_NOTES/$Version.md"
+if (Test-Path $notes) {
+  Copy-Item $notes (Join-Path $stage 'RELEASE_NOTES.md') -Force
+} else {
+  Write-Warning "Note di rilascio non trovate: docs/RELEASE_NOTES/$Version.md"
+  Set-Content -Path (Join-Path $stage 'RELEASE_NOTES.md') -Value "# $Version" -Encoding UTF8
+}
 
 # Cartelle vuote per modelli e llama.cpp.
 New-Item -ItemType Directory -Path (Join-Path $stage 'models') -Force | Out-Null
@@ -69,6 +87,31 @@ if (Test-Path $zip) { Remove-Item $zip -Force }
 Compress-Archive -Path $stage -DestinationPath $zip -CompressionLevel Optimal
 
 Write-Host ""
+Write-Host "== checksum =="
+# SHA-256 del pacchetto: file .sha256.txt (formato usato dai repository pubblici)
+# e riepilogo SHA256SUMS.txt con tutti gli artefatti presenti in dist/.
+$hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()
+Set-Content -Path $checksumFile -Value "$hash  $([System.IO.Path]::GetFileName($zip))" -Encoding ASCII
+
+# Copia con nome stabile: /releases/latest/download/AiLocalVoiceServer-win-x64.zip
+# punta sempre all'ultima versione, senza dover aggiornare i link a ogni release.
+$alias = Join-Path $dist 'AiLocalVoiceServer-win-x64.zip'
+Copy-Item $zip $alias -Force
+$aliasHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $alias).Hash.ToLowerInvariant()
+Set-Content -Path "$alias.sha256.txt" -Value "$aliasHash  $([System.IO.Path]::GetFileName($alias))" -Encoding ASCII
+
+$sums = Get-ChildItem -LiteralPath $dist -File -ErrorAction SilentlyContinue |
+  Where-Object { $_.Extension -eq '.zip' } |
+  Sort-Object Name |
+  ForEach-Object { "$((Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLowerInvariant())  $($_.Name)" }
+if ($sums) {
+  Set-Content -Path (Join-Path $dist 'SHA256SUMS.txt') -Value $sums -Encoding ASCII
+}
+
+Write-Host ""
 Write-Host "== done =="
 Write-Host "zip: $zip"
 Write-Host "size: $([math]::Round((Get-Item $zip).Length / 1MB, 1)) MB"
+Write-Host "sha256: $hash"
+Write-Host "checksum file: $checksumFile"
+Write-Host "stable alias: $alias"

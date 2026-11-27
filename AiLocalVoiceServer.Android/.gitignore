@@ -11,4 +11,9 @@ captures/
 native/
 # Release keystore: never commit it
 release.keystore
+*.jks
+*.p12
+*.pfx
+# Local signing credentials (alternative to the environment variables)
+signing.properties
 

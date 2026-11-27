@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using AiLocalVoiceServer;
@@ -59,8 +60,12 @@ builder.Services.AddSingleton<IAppSettingsStore, AppSettingsStore>();
 builder.Services.AddSingleton<IDefaultsService, DefaultsService>();
 builder.Services.AddHostedService<StartupLoader>();
 
-var host = builder.Configuration["Server:Host"] ?? "0.0.0.0";
-var port = builder.Configuration["Server:Port"] ?? "17493";
+// Loopback by default: the server applies no authentication, so it must not listen on
+// every network interface unless the user asks for it. To expose it on the LAN
+// (for example to an ESP32) set Server:Host = "0.0.0.0" in appsettings.json, or the
+// environment variable Server__Host=0.0.0.0.
+var host = builder.Configuration["Server:Host"] ?? "127.0.0.1";
+var port = builder.Configuration["Server:Port"] ?? "17500";
 builder.WebHost.UseUrls($"http://{host}:{port}");
 
 var app = builder.Build();
@@ -275,12 +280,28 @@ app.MapFallback(async (HttpContext ctx) =>
 app.MapGet("/api/info", () => new
 {
     service = "AiLocalVoiceServer",
-    version = "1.0.0",
+    version = AppVersion.Value,
     docs = "/openapi/v1.json",
     health = "/health",
     dashboard = "/"
 });
 
 app.Run();
+
+/// <summary>The version of the running build, read from the assembly metadata.</summary>
+static class AppVersion
+{
+    public static readonly string Value = Resolve();
+
+    private static string Resolve()
+    {
+        var assembly = typeof(Program).Assembly;
+        var informational = assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        if (!string.IsNullOrWhiteSpace(informational))
+            return informational.Split('+')[0]; // drop the source revision suffix
+        return assembly.GetName().Version?.ToString() ?? "0.0.0";
+    }
+}
 
 public partial class Program { }

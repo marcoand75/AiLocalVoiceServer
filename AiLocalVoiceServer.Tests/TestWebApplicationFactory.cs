@@ -31,7 +31,6 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
             {
                 ["Server:Host"] = "127.0.0.1",
                 ["Server:Port"] = "0",
-                ["Server:AuthEnabled"] = "false",
                 ["Models:BasePath"] = modelsPath,
                 ["Models:Llm:FileName"] = "llm/qwen2.5-0.5b-instruct-q4_k_m.gguf",
                 ["Hardware:ForceCpuOnly"] = "true",

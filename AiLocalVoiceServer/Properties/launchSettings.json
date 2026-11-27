@@ -5,7 +5,7 @@
       "commandName": "Project",
       "dotnetRunMessages": true,
       "launchBrowser": true,
-      "applicationUrl": "http://0.0.0.0:17500",
+      "applicationUrl": "http://127.0.0.1:17500",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development"
       }
@@ -14,7 +14,7 @@
       "commandName": "Project",
       "dotnetRunMessages": true,
       "launchBrowser": true,
-      "applicationUrl": "https://0.0.0.0:7124;http://0.0.0.0:17500",
+      "applicationUrl": "https://127.0.0.1:7124;http://127.0.0.1:17500",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development"
       }

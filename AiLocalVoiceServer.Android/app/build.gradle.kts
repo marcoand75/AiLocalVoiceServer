@@ -1,9 +1,38 @@
+import java.io.File
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
+
+// Release signing: the keystore and its credentials are NEVER in the repository.
+// The values come from (in order of precedence):
+//   1. environment variables
+//   2. Gradle properties (for example in ~/.gradle/gradle.properties)
+//   3. an untracked signing.properties file in AiLocalVoiceServer.Android/
+// Without them the release build produces an unsigned APK instead of failing.
+val signingFile = File(rootProject.projectDir, "signing.properties")
+val signingProperties = Properties().apply {
+    if (signingFile.isFile) {
+        signingFile.inputStream().use { load(it) }
+    }
+}
+
+fun signingValue(name: String): String? =
+    providers.environmentVariable(name).orNull
+        ?: providers.gradleProperty(name).orNull
+        ?: signingProperties.getProperty(name)
+
+val keystorePath = signingValue("AILOCALVOICESERVER_KEYSTORE_PATH")
+val keystorePassword = signingValue("AILOCALVOICESERVER_KEYSTORE_PASSWORD")
+val keyAlias = signingValue("AILOCALVOICESERVER_KEY_ALIAS")
+val keyPassword = signingValue("AILOCALVOICESERVER_KEY_PASSWORD")
+val hasReleaseSigning =
+    !keystorePath.isNullOrBlank() && !keystorePassword.isNullOrBlank() &&
+    !keyAlias.isNullOrBlank() && !keyPassword.isNullOrBlank()
 
 android {
     namespace = "dev.ailocalvoiceserver.android"
@@ -21,17 +50,23 @@ android {
     }
 
     signingConfigs {
-        create("release") {
-            storeFile = file("../release.keystore")
-            storePassword = System.getenv("AILOCALVOICESERVER_KEYSTORE_PASSWORD") ?: ""
-            keyAlias = System.getenv("AILOCALVOICESERVER_KEY_ALIAS") ?: ""
-            keyPassword = System.getenv("AILOCALVOICESERVER_KEY_PASSWORD") ?: ""
+        if (hasReleaseSigning) {
+            create("release") {
+                // Absolute paths are used as-is; relative paths are resolved from
+                // AiLocalVoiceServer.Android/ (the root project folder).
+                storeFile = rootProject.file(keystorePath!!)
+                storePassword = keystorePassword
+                keyAlias = keyAlias
+                keyPassword = keyPassword
+            }
         }
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             isMinifyEnabled = false
         }
     }

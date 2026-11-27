@@ -64,9 +64,17 @@ if (Test-Path $apiFile) {
 }
 $endpoints += (Select-String -Path (Join-Path $repoRoot 'AiLocalVoiceServer/Endpoints/*.cs') -Pattern 'Map(Get|Post|Delete|Put)\(' -ErrorAction SilentlyContinue).Count
 
+# Versione corrente: unica fonte di verita' = file VERSION.
+$version = '0.0.0'
+$versionFile = Join-Path $repoRoot 'VERSION'
+if (Test-Path $versionFile) {
+  $version = (Get-Content -LiteralPath $versionFile -Raw).Trim()
+}
+
 $out = @"
 // Generato da tools/site_update.ps1 — non modificare a mano.
 window.SITE_STATS = {
+  version: "$version",
   commits: $commits,
   files: $files,
   srcFiles: $($srcFiles.Count),
@@ -79,4 +87,4 @@ window.SITE_STATS = {
 "@
 
 Set-Content -Path (Join-Path $repoRoot 'site/assets/stats.js') -Value $out -Encoding UTF8
-Write-Host "stats.js aggiornato: $commits commit, $files file, $($srcFiles.Count) src, $($webFiles.Count) web, $($locSrc + $locWeb) righe, $endpoints endpoint"
+Write-Host "stats.js aggiornato: versione $version, $commits commit, $files file, $($srcFiles.Count) src, $($webFiles.Count) web, $($locSrc + $locWeb) righe, $endpoints endpoint"

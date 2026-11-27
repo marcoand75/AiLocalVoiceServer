@@ -489,7 +489,7 @@ The effective server configuration: the saved settings, the model paths, the def
   "defaults": { "Defaults:TtsVoice": "default", "Defaults:TtsLanguage": "it" },
   "hardware": { "Hardware:Device": "auto", "Hardware:CudaDeviceId": "0" },
   "services": { "Services:llm:Startup": "auto", "Services:stt:Startup": "auto", "Services:tts:Startup": "auto" },
-  "server": { "host": "0.0.0.0", "port": "17500" }
+  "server": { "host": "127.0.0.1", "port": "17500" }
 }
 ```
 The `models`, `defaults`, `hardware` and `services` sections are dictionaries with flattened `Section:Key` keys.

@@ -17,13 +17,16 @@
     viene saltata e restano solo le sostituzioni testuali residue.
 
 .PARAMETER Old
-    Nome attuale del progetto (es. AiLocalVoiceServer).
+    Nome attuale del progetto (es. AiLocalServer).
 
 .PARAMETER New
     Nuovo nome del progetto (es. AiLocalVoiceServer).
 
 .EXAMPLE
-    pwsh tools/rebrand.ps1 -Old AiLocalVoiceServer -New AiLocalVoiceServer
+    pwsh tools/rebrand.ps1 -Old AiLocalServer -New AiLocalVoiceServer
+
+    Rinomina il progetto da "AiLocalServer" a "AiLocalVoiceServer": cartelle,
+    file .csproj/.slnx, package Android e tutti i riferimenti testuali.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Old,

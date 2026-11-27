@@ -1,0 +1,40 @@
+name: Feature request / Richiesta di funzionalità
+description: Suggest an improvement or a new feature / Proponi un miglioramento o una nuova funzionalità
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / Problema
+      description: What are you trying to do, and what is missing? / Cosa vorresti fare e cosa manca?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution / Soluzione proposta
+      description: What should the project do, in your opinion? / Cosa dovrebbe fare il progetto, secondo te?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component / Componente
+      options:
+        - Server (.NET)
+        - Windows launcher
+        - Android app
+        - Web dashboard
+        - Website (site/)
+        - Documentation
+        - Other / Altro
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered / Alternative considerate

@@ -20,7 +20,7 @@ ESP32 ──HTTP──► telefono (AiLocalVoiceServer.Android)
 | Esito | Dettaglio |
 |---|---|
 | **Fattibile** | Sì. llama.cpp compila per `arm64-v8a` con NDK; il modello Q4_0 (~1,0 GB) + mmproj (~258 MB) stanno in 8 GB di RAM |
-| **Build verificata** | `app-debug.apk` **95,6 MB** compilato con Gradle 8.14.3 + AGP 8.9.2 + Kotlin 2.1.20; include llama.cpp Android (`libllama.so`, `libmtmd.so`, `libggml*.so`) e `libailocal_llama.so` |
+| **Build verificata** | `app-debug.apk` **~24,5 MB** compilato con Gradle 8.14.3 + AGP 8.9.2 + Kotlin 2.1.20; include llama.cpp Android (`libllama.so`, `libmtmd.so`, `libggml*.so`) e `libailocal_llama.so` |
 | **API** | Ktor CIO embedded server: nessuna porta esposta se non la si avvia |
 | **Audio** | `mtmd` (proiettore audio) per ASR e TTS; `llama` per il chat |
 | **Manca** | solo la parte audio del JNI (`nativeTranscribe` / `nativeSpeak`): il resto è completo |
@@ -57,9 +57,19 @@ più semplice**: è native + Rust + WebView.
 ```powershell
 cd AiLocalVoiceServer.Android
 # con ANDROID_HOME già impostato:
-gradle :app:assembleDebug
+./gradlew :app:assembleDebug
 # APK: app/build/outputs/apk/debug/app-debug.apk
 ```
+
+Il wrapper Gradle è versionato nel repository (Gradle 8.14.3, checksum SHA-256 fissato in
+`gradle/wrapper/gradle-wrapper.properties`): non serve installare Gradle, basta un JDK 21 e
+l'Android SDK (platform 35, build-tools 35).
+
+La build di rilascio (`./gradlew :app:assembleRelease`) resta **unsigned** se non fornisci le
+credenziali di firma (`AILOCALVOICESERVER_KEYSTORE_PATH`,
+`AILOCALVOICESERVER_KEYSTORE_PASSWORD`, `AILOCALVOICESERVER_KEY_ALIAS`,
+`AILOCALVOICESERVER_KEY_PASSWORD`, oppure un `signing.properties` non tracciato): i dettagli
+sono in [`SECURITY.md`](../SECURITY.md).
 
 L'app parte e mostra la dashboard; senza la `.so` il motore resta "non caricato" e lo dice in
 piano, senza crash.
@@ -107,16 +117,21 @@ senza aprire l'app.
 
 ## 4. La libreria nativa (già compilata)
 
-Le `.so` sono in `app/src/main/jniLibs/arm64-v8a/`:
+Le `.so` sono in `app/src/main/jniLibs/arm64-v8a/` e **sono già nel repository**: non serve
+compilare llama.cpp per usare l'app.
 
 | File | Dimensione |
 |---|---|
-| `libailocal_llama.so` | 0,1 MB (JNI) |
-| `libllama.so` | 39,4 MB |
-| `libmtmd.so` | 21,0 MB |
-| `libggml.so` + `libggml-base.so` + `libggml-cpu.so` | 17,1 MB |
+| `libailocal_llama.so` | 0,6 MB (JNI) |
+| `libllama.so` | 5,1 MB |
+| `libmtmd.so` | 2,6 MB |
+| `libllama-common.so` | 7,0 MB |
+| `libggml.so` + `libggml-base.so` + `libggml-cpu.so` | 3,2 MB |
 
-Ricompilarle dopo una modifica al JNI:
+> Le librerie sono pubblicate **senza simboli di debug** (`llvm-strip --strip-debug`): non
+> contengono percorsi locali di compilazione e l'APK pesa ~24,5 MB invece di ~96 MB.
+
+Ricompilarle dopo una modifica al JNI (serve l'NDK 29):
 
 ```bash
 # 1) llama.cpp (clone in AiLocalVoiceServer.Android/native/llama.cpp)

@@ -31,6 +31,16 @@ secrets.json
 *.env
 *.env.local
 
+# Signing keys and credentials: never in git, never in a release package
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.key
+signing.properties
+**/signing.properties
+
 # IDE / editor
 .vs/
 .vscode/

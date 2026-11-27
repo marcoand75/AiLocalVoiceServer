@@ -340,6 +340,11 @@ async function loadStats() {
 
 function initCounters() {
   const stats = window.SITE_STATS || {};
+
+  // Versione corrente: letta da stats.js (generato da tools/site_update.ps1).
+  const versionNode = document.getElementById('siteVersion');
+  if (versionNode && stats.version) versionNode.textContent = stats.version;
+
   const nodes = document.querySelectorAll('[data-key]');
   if (!nodes.length) return;
 

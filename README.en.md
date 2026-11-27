@@ -1,5 +1,10 @@
 # AiLocalVoiceServer
 
+[![CI](https://github.com/marcoand75/AiLocalVoiceServer/actions/workflows/ci.yml/badge.svg)](https://github.com/marcoand75/AiLocalVoiceServer/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/marcoand75/AiLocalVoiceServer?label=release)](https://github.com/marcoand75/AiLocalVoiceServer/releases/latest)
+[![License](https://img.shields.io/github/license/marcoand75/AiLocalVoiceServer)](https://github.com/marcoand75/AiLocalVoiceServer/blob/main/LICENSE)
+[![.NET](https://img.shields.io/badge/.NET-10.0-512BD4)](https://dotnet.microsoft.com/)
+
 **AiLocalVoiceServer** is a **100% self-hosted** multimodal AI server written entirely in C#/.NET
 (no Python dependency), CPU-first with optional GPU acceleration. It exposes:
 
@@ -98,8 +103,14 @@ listens on `:17500`.
 ## API
 
 Base URL: `http://localhost:17500`. No authentication at all (the server never reads
-`Server:ApiKey` / `Server:AuthEnabled`). CORS: only the origins listed in `Server:CorsOrigins`,
+`Server:ApiKey` / `Server:AuthEnabled`, and those legacy keys are not in the default
+configuration any more). CORS: only the origins listed in `Server:CorsOrigins`,
 any origin when the list is empty.
+
+By default the server binds to **127.0.0.1** (loopback only). To reach it from the LAN — for
+example from an ESP32 or a phone — set `Server:Host` to `0.0.0.0` in `appsettings.json`, or the
+environment variable `Server__Host=0.0.0.0`. Anything that reaches the port can drive the
+engines: keep it on a trusted network or behind a reverse proxy that handles authentication.
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -163,7 +174,25 @@ pwsh tools/release.ps1
 ```
 
 Produces `dist/AiLocalVoiceServer-<version>.zip` with the server, the launcher, docs and empty
-`models/` and `llamacpp/` folders.
+`models/` and `llamacpp/` folders, plus `SHA256SUMS.txt` with the checksums.
+
+## Download
+
+| Artifact | Link |
+|---|---|
+| Latest release (Windows x64, ZIP) | [releases/latest](https://github.com/marcoand75/AiLocalVoiceServer/releases/latest) |
+| Android app (APK) | debug builds are published as CI artifacts: [Actions](https://github.com/marcoand75/AiLocalVoiceServer/actions) |
+
+```powershell
+# download and verify the latest release
+$url = "https://github.com/marcoand75/AiLocalVoiceServer/releases/latest/download/AiLocalVoiceServer-1.0.0.zip"
+Invoke-WebRequest $url -OutFile AiLocalVoiceServer-1.0.0.zip
+Get-FileHash -Algorithm SHA256 AiLocalVoiceServer-1.0.0.zip
+```
+
+Android APKs are not signed with a release key: keys never live in the repository (see
+[`SECURITY.md`](SECURITY.md)). To sign an APK, use your own keystore and the
+`AILOCALVOICESERVER_*` environment variables described in [`SECURITY.md`](SECURITY.md).
 
 > **The llama.cpp runtime is not versioned**: `AiLocalVoiceServer/native/llama-b12547` (CUDA build,
 > ~2 GB) and `llamacpp/` are third-party builds and stay out of git, because GitHub rejects any

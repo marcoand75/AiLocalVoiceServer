@@ -8,6 +8,21 @@
     <AnalysisLevel>latest</AnalysisLevel>
     <NoWarn>CA1416;CS8425;NU1605</NoWarn>
     <InternalsVisibleTo>AiLocalVoiceServer.Tests</InternalsVisibleTo>
+
+    <!-- The VERSION file at the repository root is the single source of truth. -->
+    <VersionFile>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\VERSION'))</VersionFile>
+    <Version Condition="Exists('$(VersionFile)')">$([System.IO.File]::ReadAllText('$(VersionFile)').Trim())</Version>
+    <Version Condition="'$(Version)' == ''">1.0.0</Version>
+
+    <Authors>marcoand75</Authors>
+    <Product>AiLocalVoiceServer</Product>
+    <Description>Self-hosted multimodal AI server (chat, speech-to-text, text-to-speech) with OpenAI-compatible and Voicebox-compatible HTTP APIs.</Description>
+    <Copyright>Copyright (c) 2026 marcoand75</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/marcoand75/AiLocalVoiceServer</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/marcoand75/AiLocalVoiceServer.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>ai;llm;stt;tts;self-hosted;openai-compatible;esp32;dotnet</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
@@ -20,8 +35,10 @@
          package is self-contained and falls back to the processor when the GPU is not
          there. -->
     <PackageReference Include="LLamaSharp.Backend.Cuda12" Version="0.30.0" />
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="9.0.0" />
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
+    <!-- 10.x pulls SQLitePCLRaw 2.1.13: the 9.x line shipped SQLitePCLRaw 2.1.10,
+         affected by GHSA-2m69-gcr7-jv3q (high severity). -->
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime.Gpu" Version="1.32.0" />
     <PackageReference Include="NAudio" Version="3.3.0" />
     <PackageReference Include="org.k2fsa.sherpa.onnx" Version="1.13.8" />

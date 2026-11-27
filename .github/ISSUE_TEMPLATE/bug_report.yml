@@ -1,0 +1,76 @@
+name: Bug report / Segnalazione di bug
+description: Something does not work as expected / Qualcosa non funziona come previsto
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not report security problems here**: use the private reporting channel
+        described in `SECURITY.md`.
+
+        **Non segnalare problemi di sicurezza qui**: usa il canale privato descritto in
+        `SECURITY.md`.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened / Cosa è successo
+      description: What did you expect, and what happened instead? / Cosa ti aspettavi e cosa è successo?
+      placeholder: The dashboard does not start the TTS engine after switching to Kokoro.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce / Passi per riprodurre
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component / Componente
+      options:
+        - Server (.NET)
+        - Windows launcher
+        - Android app
+        - Web dashboard
+        - Website (site/)
+        - Documentation
+        - Build / packaging
+        - Other / Altro
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version / Versione
+      description: Release number, commit or `dotnet --info` output / Numero di release, commit o output di `dotnet --info`
+      placeholder: v1.0.0
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / Log
+      description: |
+        `%LOCALAPPDATA%\AiLocalVoiceServer\server.log` for the desktop server,
+        the *Log* tab for the Android app.
+      render: shell
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist / Controlli
+      options:
+        - label: I removed secrets and personal data from the report / Ho rimosso segreti e dati personali dalla segnalazione
+          required: true
+        - label: I searched the existing issues / Ho cercato fra le issue esistenti

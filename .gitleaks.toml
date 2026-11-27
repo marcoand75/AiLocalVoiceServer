@@ -1,0 +1,25 @@
+title = "AiLocalVoiceServer - gitleaks configuration"
+
+# Le regole predefinite di gitleaks v8 restano attive.
+# Le allowlist seguenti escludono solo artefatti locali e valori fittizi
+# documentati, mai segreti reali.
+
+[[allowlists]]
+description = "Artefatti locali e sorgenti di terze parti (non tracciati in git)"
+paths = [
+  '''(^|/)models/''',
+  '''(^|/)bin/''',
+  '''(^|/)obj/''',
+  '''(^|/)dist/''',
+  '''(^|/)native/''',
+  '''(^|/)app/build/''',
+  '''(^|/)\.gradle/''',
+  '''\.exe\.WebView2/''',
+]
+
+[[allowlists]]
+description = "Credenziali fittizi usate solo come placeholder nella documentazione"
+regexes = [
+  '''local-dev-key-change-me''',
+  '''api_key="local"''',
+]

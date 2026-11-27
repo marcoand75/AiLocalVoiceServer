@@ -1,0 +1,40 @@
+# Normalize line endings and keep the diffs readable.
+* text=auto
+
+*.cs text diff=csharp
+*.csproj text
+*.slnx text
+*.kt text diff=java
+*.kts text
+*.gradle text
+*.json text
+*.md text
+*.yml text
+*.yaml text
+*.html text
+*.css text
+*.js text
+*.svg text
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.sh text eol=lf
+*.kt text eol=lf
+
+# Native libraries: never touched by Git.
+*.so binary
+*.dll binary
+*.a binary
+*.jar binary
+*.apk binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.zip binary
+*.gguf binary
+*.onnx binary
+*.safetensors binary
+
+# Lock files keep their line endings.
+packages.lock.json text eol=lf

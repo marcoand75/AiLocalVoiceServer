@@ -7,10 +7,23 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationIcon />
+
+    <!-- The VERSION file at the repository root is the single source of truth. -->
+    <VersionFile>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\VERSION'))</VersionFile>
+    <Version Condition="Exists('$(VersionFile)')">$([System.IO.File]::ReadAllText('$(VersionFile)').Trim())</Version>
+    <Version Condition="'$(Version)' == ''">1.0.0</Version>
+
+    <Authors>marcoand75</Authors>
+    <Product>AiLocalVoiceServer Launcher</Product>
+    <Description>Windows launcher for the AiLocalVoiceServer self-hosted AI server.</Description>
+    <Copyright>Copyright (c) 2026 marcoand75</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/marcoand75/AiLocalVoiceServer.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4365-prerelease" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
   </ItemGroup>
 
   <ItemGroup>
