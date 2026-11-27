@@ -71,6 +71,11 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # The default package list still asks for the obsolete "tools" package,
+          # which no longer exists in the SDK repository: sdkmanager exits 1 and
+          # the job fails before building anything.
+          packages: platform-tools
 
       - name: Install SDK packages
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
