@@ -173,24 +173,35 @@ Details in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 pwsh tools/release.ps1
 ```
 
-Produces `dist/AiLocalVoiceServer-<version>.zip` with the server, the launcher, docs and empty
-`models/` and `llamacpp/` folders, plus `SHA256SUMS.txt` with the checksums.
+Produces three packages in `dist/`:
+
+- `AiLocalVoiceServer-<version>.zip`: server + launcher (complete Windows install);
+- `AiLocalVoiceServer-<version>-server.zip`: server only (headless install);
+- `AiLocalVoiceServer-<version>-launcher.zip`: launcher only (extract it next to the server).
+
+Every package includes the docs and the empty `models/` and `llamacpp/` folders, plus the
+`*.sha256.txt` checksums and the `SHA256SUMS.txt` summary.
+
+The `release.yml` workflow publishes these packages and the Android APK (built by the
+`android` job) as assets of the GitHub release.
 
 ## Download
 
 | Artifact | Link |
 |---|---|
 | Latest release (Windows x64, ZIP) | [releases/latest](https://github.com/marcoand75/AiLocalVoiceServer/releases/latest) |
-| Android app (APK) | debug builds are published as CI artifacts: [Actions](https://github.com/marcoand75/AiLocalVoiceServer/actions) |
+| Android app (APK) | [releases/latest/download/AiLocalVoiceServer-android-arm64-v8a.apk](https://github.com/marcoand75/AiLocalVoiceServer/releases/latest/download/AiLocalVoiceServer-android-arm64-v8a.apk) |
 
 ```powershell
 # download and verify the latest release
-$url = "https://github.com/marcoand75/AiLocalVoiceServer/releases/latest/download/AiLocalVoiceServer-1.0.0.zip"
-Invoke-WebRequest $url -OutFile AiLocalVoiceServer-1.0.0.zip
-Get-FileHash -Algorithm SHA256 AiLocalVoiceServer-1.0.0.zip
+$url = "https://github.com/marcoand75/AiLocalVoiceServer/releases/latest/download/AiLocalVoiceServer-win-x64.zip"
+Invoke-WebRequest $url -OutFile AiLocalVoiceServer-win-x64.zip
+Get-FileHash -Algorithm SHA256 AiLocalVoiceServer-win-x64.zip
 ```
 
-Android APKs are not signed with a release key: keys never live in the repository (see
+The Android APK is signed with the release key only when the workflow has the
+`AILOCALVOICESERVER_*` secrets configured; otherwise the debug build is published (the
+file name gets the `-debug` suffix). Keys never live in the repository (see
 [`SECURITY.md`](SECURITY.md)). To sign an APK, use your own keystore and the
 `AILOCALVOICESERVER_*` environment variables described in [`SECURITY.md`](SECURITY.md).
 

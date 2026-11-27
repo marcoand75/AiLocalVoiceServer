@@ -56,24 +56,35 @@ motore. Backend GGML come plugin (`GGML_BACKEND_DL=ON`), contesto adattivo
 pwsh tools/release.ps1
 ```
 
-Genera `dist/AiLocalVoiceServer-<version>.zip` con server, launcher, documentazione e cartelle
-`models/` e `llamacpp/` vuote da riempire, più `SHA256SUMS.txt` con i checksum.
+Genera tre pacchetti in `dist/`:
+
+- `AiLocalVoiceServer-<version>.zip`: server + launcher (installazione Windows completa);
+- `AiLocalVoiceServer-<version>-server.zip`: solo server (installazione headless);
+- `AiLocalVoiceServer-<version>-launcher.zip`: solo launcher (da mettere accanto al server).
+
+Ogni pacchetto include documentazione e cartelle `models/` e `llamacpp/` vuote da riempire,
+più i checksum `*.sha256.txt` e il riepilogo `SHA256SUMS.txt`.
+
+Il workflow `release.yml` pubblica questi pacchetti e l'APK Android (compilato nel job
+`android`) come asset della release GitHub.
 
 ### Download
 
 | Artefatto | Link |
 |---|---|
 | Ultima release (Windows x64, ZIP) | [releases/latest](https://github.com/marcoand75/AiLocalVoiceServer/releases/latest) |
-| App Android (APK) | le build di debug sono pubblicate come artefatto della CI: [Actions](https://github.com/marcoand75/AiLocalVoiceServer/actions) |
+| App Android (APK) | [releases/latest/download/AiLocalVoiceServer-android-arm64-v8a.apk](https://github.com/marcoand75/AiLocalVoiceServer/releases/latest/download/AiLocalVoiceServer-android-arm64-v8a.apk) |
 
 ```powershell
 # download e verifica dell'ultima release
-$url = "https://github.com/marcoand75/AiLocalVoiceServer/releases/latest/download/AiLocalVoiceServer-1.0.0.zip"
-Invoke-WebRequest $url -OutFile AiLocalVoiceServer-1.0.0.zip
-Get-FileHash -Algorithm SHA256 AiLocalVoiceServer-1.0.0.zip
+$url = "https://github.com/marcoand75/AiLocalVoiceServer/releases/latest/download/AiLocalVoiceServer-win-x64.zip"
+Invoke-WebRequest $url -OutFile AiLocalVoiceServer-win-x64.zip
+Get-FileHash -Algorithm SHA256 AiLocalVoiceServer-win-x64.zip
 ```
 
-L'APK Android non viene firmato con una chiave di rilascio: le chiavi non stanno nel
+L'APK Android è firmato con la chiave di rilascio solo quando il workflow ha le variabili
+`AILOCALVOICESERVER_*` configurate nei secret del repository; altrimenti viene pubblicata
+la build di debug (il nome del file ha il suffisso `-debug`). Le chiavi non stanno nel
 repository (vedi [`SECURITY.md`](SECURITY.md)). Per firmare un APK usa una tua keystore
 personale e le variabili `AILOCALVOICESERVER_*` descritte in [`SECURITY.md`](SECURITY.md).
 

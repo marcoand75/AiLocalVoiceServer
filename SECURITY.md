@@ -52,6 +52,17 @@ mitigazione) appena il report è confermato.
 - The Android keystore used by the historical development builds was exposed in the Git history
   and has been removed from it. It must be considered compromised: generate a new keystore and
   keep it outside the repository before publishing a signed APK.
+- The release workflow signs the published APK only when these repository secrets are set
+  (Settings → Secrets and variables → Actions). Without them the workflow publishes the debug
+  build instead, whose file name carries the `-debug` suffix:
+
+  | Secret | Meaning |
+  |---|---|
+  | `AILOCALVOICESERVER_KEYSTORE_BASE64` | the keystore, base64 encoded (`base64 -w0 release.keystore`) |
+  | `AILOCALVOICESERVER_KEYSTORE_PASSWORD` | keystore password |
+  | `AILOCALVOICESERVER_KEY_ALIAS` | key alias |
+  | `AILOCALVOICESERVER_KEY_PASSWORD` | key password |
+
 - If you ever commit a secret by mistake, rotate it first, then ask for a history rewrite:
   removing the file from the tip of the branch is not enough.
 
