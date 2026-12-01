@@ -1,6 +1,25 @@
 # Android / Android
 
+---
+
 ## IT
+
+### Schermate
+
+Le immagini sotto sono screenshot reali dell'app **v1.1.0** sul dispositivo *Redmi Note 9*
+(`100a2c200411`) dopo l'installazione dell'APK debug. L'app gira **in modo autonomo** sul
+telefono: i motori LLM/STT/TTS sono caricati via JNI nativo e non richiedono il server
+desktop Windows.
+
+| Schermata | Descrizione |
+|---|---|
+| ![Motori](images/android/S2-engines.png) | Tab *Motori*: selezione backend (CPU/GPU Vulkan), percorso modello `.gguf`, livello mmproj, porta API e binding. |
+| ![Chat](images/android/S3-chat.png) | Tab *Chat*: campo messaggio, pulsante invio, storico conversazionale e feedback token/ms/tok/s dall'ultima generazione. |
+| ![Parametri](images/android/S4-settings.png) | Tab *Parametri*: contesto, top-k/top-p, temperatura, velocità TTS e traduttore inglese. |
+
+L'app usa le stesse API OpenAI-compatible del server desktop (`localhost:17500`), ma il
+server HTTP è incorporato direttamente nell'app tramite Ktor — nessun servizio esterno
+viene contacted dopo l'avvio.
 
 ### Build nativa
 
@@ -137,6 +156,23 @@ installare manualmente e abilitare “Installa app tramite USB”.
 ---
 
 ## EN
+
+### Screenshots
+
+The images below are real screenshots of the **v1.1.0** app on a *Redmi Note 9*
+(`100a2c200411`) after debug APK installation. The app runs **autonomously** on the
+phone: LLM/STT/TTS engines are loaded via the native JNI bridge and require no Windows
+desktop server.
+
+| Screenshot | Description |
+|---|---|
+| ![Engines](images/android/S2-engines.png) | *Engines* tab: backend selection (CPU/GPU Vulkan), model path `.gguf`, mmproj level, API port and binding. |
+| ![Chat](images/android/S3-chat.png) | *Chat* tab: message field, send button, conversation history, and token/ms/tok/s feedback from the last generation. |
+| ![Settings](images/android/S4-settings.png) | *Parameters* tab: context size, top-k/top-p, temperature, TTS speed and English translation toggle. |
+
+The app exposes the same OpenAI-compatible API as the desktop server (`localhost:17500`),
+but the HTTP server is embedded directly inside the app via Ktor — no external service is
+contacted after startup.
 
 ### Native build
 

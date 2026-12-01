@@ -1,6 +1,6 @@
 // Generato da tools/site_update.ps1 — non modificare a mano.
 window.SITE_STATS = {
-  version: "1.0.0",
+  version: "1.1.0",
   commits: 64,
   files: 136,
   srcFiles: 68,

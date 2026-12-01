@@ -42,17 +42,8 @@
           <span class="badge"><b>minSdk</b> 26 · arm64-v8a</span>
         </div>
       </div>
-      <div class="panel reveal" style="transition-delay:.15s">
-        <div class="panel-h"><span class="it">Struttura dell’app (schematico)</span><span class="en">App structure (schematic)</span></div>
-        <div class="panel-b">
-<pre class="ex"><code>AiLocalVoiceServer · LFM3-Omni · CPU        [ API :17500 ]
-
-  [ Motore ]   [ Chat ]   [ Log ]</code></pre>
-          <p class="small muted">
-            <span class="it">La barra superiore mostra il backend attivo e lo stato dell’API; le tre schede portano alle schermate dell’app.</span>
-            <span class="en">The top bar shows the active backend and the API state; the three tabs open the app screens.</span>
-          </p>
-        </div>
+      <div class="reveal" style="transition-delay:.15s">
+        <figure class="shot" style="max-width:340px;margin:0 auto"><img src="images/android/S1-main.png" alt="Schermata principale dell'app Android — stato API e backend attivo"><figcaption>Dashboard principale — backend attivo, porta API e stato servizi</figcaption></figure>
       </div>
     </section>
 
@@ -84,8 +75,13 @@
           </p>
         </article>
       </div>
+      <div class="gallery g3 reveal" style="margin-top:18px">
+        <figure class="shot"><img src="images/android/S2-engines.png" alt="Schermata Motori dell'app Android"><figcaption>Motori — backend, modello e binding</figcaption></figure>
+        <figure class="shot"><img src="images/android/S3-chat.png" alt="Schermata Chat dell'app Android"><figcaption>Chat — conversazione con l'omni</figcaption></figure>
+        <figure class="shot"><img src="images/android/S4-settings.png" alt="Schermata Parametri dell'app Android"><figcaption>Parametri — contesto e sampling</figcaption></figure>
+      </div>
       <div class="note reveal" style="margin-top:16px">
-        <span class="it"><b>Stato su Android:</b> il modello omni (chat, sintesi e riconoscimento) gira sul dispositivo tramite JNI. Il provider STT <code>sherpa-onnx</code> è già selezionabile nell’interfaccia, ma il suo backend ONNX su Android non è ancora collegato.</span>
+        <span class="it"><b>Stato su Android:</b> il modello omni (chat, sintesi e riconoscimento) gira sul dispositivo tramite JNI. Il provider STT <code>sherpa-onnx</code> è già selezionabile nell'interfaccia, ma il suo backend ONNX su Android non è ancora collegato.</span>
         <span class="en"><b>Status on Android:</b> the omni model (chat, synthesis and recognition) runs on the device through JNI. The <code>sherpa-onnx</code> STT provider can already be selected in the interface, but its ONNX backend is not wired up on Android yet.</span>
       </div>
     </section>
