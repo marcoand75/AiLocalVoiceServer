@@ -29,18 +29,21 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # The site lives in `site/`; Pages serves from the repository root.
+      # Copy every top-level entry into the workspace root before upload.
+      - name: Prepare root
+        run: |
+          shopt -s dotglob
+          cp -r site/* .
+          rm -rf site
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
-        with:
-          # Enable the Pages site automatically when the repository allows it
-          # (a private repository on the Free plan cannot serve Pages: the job
-          # fails until the repository is made public again).
-          enablement: true
 
       - name: Upload the static site
         uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: .
 
       - name: Deploy
         id: deployment
