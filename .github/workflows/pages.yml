@@ -29,13 +29,26 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
+      # The static site lives inside the `site/` folder.
+      # Pages serves from repository root (`/`). Copy every top-level entry here
+      # before uploading the artifact so that relative links (assets/style.css,
+      # assets/img/android/S1-main.png, device.html …) resolve correctly after
+      # deployment.
+      - name: Prepare root
+        run: |
+          shopt -s dotglob
+          cp -r site/* .
+          rm -rf site
+
+      # IMPORTANT: do NOT call configure-pages here.
+      # That step triggers an automatic Pages rebuild from the repository source,
+      # which runs in parallel and overwrites the artifact we just uploaded.
+      # Leaving it out keeps Pages serving exactly what we deploy.
 
       - name: Upload the static site
         uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: .
 
       - name: Deploy
         id: deployment
