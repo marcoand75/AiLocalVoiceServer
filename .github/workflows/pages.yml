@@ -29,21 +29,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # The site lives in `site/`; Pages serves from the repository root.
-      # Copy every top-level entry into the workspace root before upload.
-      - name: Prepare root
-        run: |
-          shopt -s dotglob
-          cp -r site/* .
-          rm -rf site
-
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
       - name: Upload the static site
         uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: site
 
       - name: Deploy
         id: deployment
