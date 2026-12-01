@@ -29,21 +29,22 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # The site lives in site/; the GitHub Pages source is fixed at / (root).
-      # Copy every top-level entry into the workspace root BEFORE uploading
-      # the artifact so relative links (assets/*, device.html …) resolve
-      # correctly once the Pages CDN distributes it.
+      # Configure Pages (required for OIDC token).
+      # Note: this also registers the environment so deploy-pages can claim it.
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      # The site lives in site/. Copy every top-level entry into the workspace
+      # root before uploading the artifact so relative links resolve correctly
+      # once the CDN distributes it. Do NOT remove site/ first — let the copy
+      # include its contents, then delete it so the artifact contains only flat
+      # files (no nested site/ prefix).
       - name: Prepare root
         run: |
           shopt -s dotglob
           cp -r site/* .
           rm -rf site
-
-      # Do NOT call configure-pages here.
-      # That step fires the automatic "pages-build-deployment" dynamic trigger
-      # which runs a source-based Pages build AFTER our artifact upload and
-      # overwrites it. With README.md gone from the root (now in docs/) the
-      # fallback view would show markdown anyway; skip it entirely.
+          touch .nojekyll
 
       - name: Upload the static site
         uses: actions/upload-pages-artifact@v3
