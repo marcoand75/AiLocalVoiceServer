@@ -7,14 +7,13 @@
 | Componente | Tecnologia | Ruolo |
 |---|---|---|
 | `AiLocalVoiceServer` | ASP.NET Core (.NET 10) | Server HTTP, motori, API |
-| `AiLocalVoiceServer.Launcher` | WinForms + WebView2 | Avvio, barra di sistema, dashboard |
 | `AiLocalVoiceServer.Android` | Kotlin + Compose + JNI | App nativa con gli stessi motori |
 | `AiLocalVoiceServer.Tests` | xUnit | Test di regressione |
 
 ### Flusso
 
 ```
-Browser / App Android / Launcher
+Browser / App Android / ESP32
               │ HTTP :17500
               ▼
         AiLocalVoiceServer
@@ -59,14 +58,13 @@ GGUF       ONNX         ONNX / GGUF
 | Component | Technology | Role |
 |---|---|---|
 | `AiLocalVoiceServer` | ASP.NET Core (.NET 10) | HTTP server, engines, API |
-| `AiLocalVoiceServer.Launcher` | WinForms + WebView2 | Start, tray, dashboard |
 | `AiLocalVoiceServer.Android` | Kotlin + Compose + JNI | Native app with the same engines |
 | `AiLocalVoiceServer.Tests` | xUnit | Regression tests |
 
 ### Flow
 
 ```
-Browser / Android app / Launcher
+Browser / Android app / ESP32
               │ HTTP :17500
               ▼
         AiLocalVoiceServer

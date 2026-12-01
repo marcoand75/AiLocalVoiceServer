@@ -58,7 +58,7 @@
           <b>API.en.md</b><span><span class="it">Riferimento completo in inglese.</span><span class="en">Full reference in English.</span></span>
         </a>
         <a class="link-card" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/main/docs/BUILD.md" target="_blank" rel="noopener noreferrer">
-          <b>docs/BUILD.md</b><span><span class="it">Build del server, launcher e app.</span><span class="en">Building server, launcher and app.</span></span>
+          <b>docs/BUILD.md</b><span><span class="it">Build del server e app.</span><span class="en">Building server and app.</span></span>
         </a>
         <a class="link-card" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/main/docs/RELEASE.md" target="_blank" rel="noopener noreferrer">
           <b>docs/RELEASE.md</b><span><span class="it">Versioni, zip e note di rilascio.</span><span class="en">Versions, zips and release notes.</span></span>
@@ -78,7 +78,7 @@
     <section id="build" class="wrap">
       <div class="section-head reveal">
         <div><h2><span class="it">Build rapida</span><span class="en">Quick build</span></h2></div>
-        <p class="section-lead"><span class="it">Server, test e launcher.</span><span class="en">Server, tests and launcher.</span></p>
+        <p class="section-lead"><span class="it">Server e test.</span><span class="en">Server and tests.</span></p>
       </div>
       <div class="panel reveal">
         <div class="panel-h">PowerShell</div>
@@ -95,11 +95,11 @@ dotnet run --project AiLocalVoiceServer</code></pre>
     <section id="release" class="wrap">
       <div class="section-head reveal">
         <div><h2><span class="it">Rilascio</span><span class="en">Release</span></h2></div>
-        <p class="section-lead"><span class="it">Un zip con server, launcher e tutto il necessario.</span><span class="en">One zip with server, launcher and everything needed.</span></p>
+        <p class="section-lead"><span class="it">Un zip con il server e tutto il necessario.</span><span class="en">One zip with the server and everything needed.</span></p>
       </div>
       <div class="process reveal-stagger">
         <div class="process-step"><div><b>1</b><br><span class="muted"><span class="it">Aggiorna <code>VERSION</code> e scrivi le note bilingui in <code>docs/RELEASE_NOTES/<version>.md</code>.</span><span class="en">Bump <code>VERSION</code> and write the bilingual notes in <code>docs/RELEASE_NOTES/<version>.md</code>.</span></span></div></div>
-        <div class="process-step"><div><b>2</b><br><span class="muted"><span class="it">Esegui <code>pwsh tools/release.ps1</code>: genera <code>dist/AiLocalVoiceServer-<version>.zip</code> (server + launcher), <code>-server.zip</code> e <code>-launcher.zip</code>, con documentazione e le cartelle vuote per i modelli.</span><span class="en">Run <code>pwsh tools/release.ps1</code>: it produces <code>dist/AiLocalVoiceServer-<version>.zip</code> (server + launcher), <code>-server.zip</code> and <code>-launcher.zip</code>, with docs and the empty model folders.</span></span></div></div>
+        <div class="process-step"><div><b>2</b><br><span class="muted"><span class="it">Esegui <code>pwsh tools/release.ps1</code>: genera <code>dist/AiLocalVoiceServer-<version>.zip</code> (server) con documentazione e le cartelle vuote per i modelli.</span><span class="en">Run <code>pwsh tools/release.ps1</code>: it produces <code>dist/AiLocalVoiceServer-<version>.zip</code> (server) with docs and the empty model folders.</span></span></div></div>
         <div class="process-step"><div><b>3</b><br><span class="muted"><span class="it">Pubblica la release su GitHub con le note bilingui: il workflow <code>release.yml</code> carica i pacchetti Windows e l’APK Android come asset.</span><span class="en">Publish the release on GitHub with the bilingual notes: the <code>release.yml</code> workflow uploads the Windows packages and the Android APK as assets.</span></span></div></div>
       </div>
     </section>

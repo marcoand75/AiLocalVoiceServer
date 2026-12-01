@@ -1,0 +1,50 @@
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index 60cebe4..bd95206 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -332,6 +332,18 @@ static bool vk_instance_initialized = false;
+ 
+ vk_instance_t vk_instance;
+ 
++// The NDK libvulkan.so does not export vkGetPhysicalDeviceFeatures2.
++// Resolve it through the loader with a valid instance instead of linking to it.
++static void ggml_vk_get_features2(VkPhysicalDevice gpu, VkPhysicalDeviceFeatures2 * features) {
++    static PFN_vkGetPhysicalDeviceFeatures2 fn = nullptr;
++    if (fn == nullptr) {
++        fn = (PFN_vkGetPhysicalDeviceFeatures2) vk_instance.instance.getProcAddr("vkGetPhysicalDeviceFeatures2");
++    }
++    if (fn != nullptr) {
++        fn(gpu, features);
++    }
++}
++
+ static VkDeviceSize ggml_vk_get_max_buffer_range(const ggml_backend_vk_context * ctx, const vk_buffer &buf, const VkDeviceSize offset) {
+     const VkDeviceSize range = std::min(VkDeviceSize{buf->size - offset},
+                                         VkDeviceSize{ctx->device->properties.limits.maxStorageBufferRange});
+@@ -5092,7 +5104,7 @@ vk_device ggml_vk_get_device(size_t idx) {
+             device_extensions.push_back("VK_EXT_device_fault");
+         }
+ 
+-        vkGetPhysicalDeviceFeatures2(device->physical_device, &device_features2);
++        ggml_vk_get_features2(device->physical_device, &device_features2);
+ 
+         device->device_fault = device->device_fault && fault_features.deviceFault;
+ 
+@@ -5799,7 +5811,7 @@ static void ggml_vk_print_gpu_info(size_t idx) {
+     }
+ #endif
+ 
+-    vkGetPhysicalDeviceFeatures2(physical_device, &device_features2);
++    ggml_vk_get_features2(physical_device, &device_features2);
+ 
+     fp16 = fp16 && vk12_features.shaderFloat16;
+ 
+@@ -17596,7 +17608,7 @@ bool ggml_vk_device_is_supported(const vk::PhysicalDevice & vkdev) {
+     vk11_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
+     device_features2.pNext = &vk11_features;
+ 
+-    vkGetPhysicalDeviceFeatures2(vkdev, &device_features2);
++    ggml_vk_get_features2(vkdev, &device_features2);
+ 
+     return vk11_features.storageBuffer16BitAccess;
+ }

@@ -9,6 +9,9 @@ captures/
 
 # The llama.cpp clone (~655 MB, its own git repo): reproducible, not in git.
 native/
+# Prebuilt native libraries: produced by build-native.ps1 (large binaries,
+# regenerated from the clone above), never committed.
+/app/src/main/jniLibs/**/*.so
 # Release keystore: never commit it
 release.keystore
 *.jks

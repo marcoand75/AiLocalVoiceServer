@@ -6,7 +6,6 @@
 
 - .NET SDK 10.0.4xx
 - Per Android: Android Studio / SDK + NDK 29, CMake 3.22+, Ninja
-- Per il launcher: Windows 10/11 con WebView2 Runtime
 
 ### Server
 
@@ -14,12 +13,6 @@
 dotnet build AiLocalVoiceServer.slnx -c Release
 dotnet test AiLocalVoiceServer.Tests/AiLocalVoiceServer.Tests.csproj
 dotnet run --project AiLocalVoiceServer
-```
-
-### Launcher
-
-```powershell
-dotnet build AiLocalVoiceServer.Launcher/AiLocalVoiceServer.Launcher.csproj -c Release
 ```
 
 ### Android
@@ -60,7 +53,6 @@ in automatico; in alternativa usa i binari inclusi nel pacchetto di rilascio.
 
 - .NET SDK 10.0.4xx
 - For Android: Android Studio / SDK + NDK 29, CMake 3.22+, Ninja
-- For the launcher: Windows 10/11 with WebView2 Runtime
 
 ### Server
 
@@ -68,12 +60,6 @@ in automatico; in alternativa usa i binari inclusi nel pacchetto di rilascio.
 dotnet build AiLocalVoiceServer.slnx -c Release
 dotnet test AiLocalVoiceServer.Tests/AiLocalVoiceServer.Tests.csproj
 dotnet run --project AiLocalVoiceServer
-```
-
-### Launcher
-
-```powershell
-dotnet build AiLocalVoiceServer.Launcher/AiLocalVoiceServer.Launcher.csproj -c Release
 ```
 
 ### Android

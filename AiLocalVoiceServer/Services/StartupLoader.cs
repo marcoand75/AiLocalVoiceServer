@@ -89,5 +89,10 @@ public class StartupLoader : BackgroundService
         {
             _logger.LogError(ex, "Startup loading failed; server will run with degraded functionality");
         }
+
+        // Colourful banner with the access/control links, printed once loading is
+        // done (also when degraded, so the URLs are always available).
+        var port = int.TryParse(_config["Server:Port"], out var p) ? p : 17500;
+        StartupBanner.Print(port, _config["Server:Host"]);
     }
 }

@@ -278,9 +278,9 @@ object ApiServer {
                         }
                     }
                     putJsonObject("usage") {
-                        put("prompt_tokens", 0)
-                        put("completion_tokens", answer.length / 4)
-                        put("total_tokens", answer.length / 4)
+                        put("prompt_tokens", LlamaEngine.lastPromptTokens)
+                        put("completion_tokens", LlamaEngine.lastTokens)
+                        put("total_tokens", LlamaEngine.lastPromptTokens + LlamaEngine.lastTokens)
                     }
                 },
             )

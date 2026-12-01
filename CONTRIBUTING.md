@@ -12,8 +12,7 @@ l'utente finale tocca sia la versione italiana sia quella inglese.
 
 ### Ambiente
 
-- **.NET SDK 10.0.4xx** (server, launcher, test)
-- **Windows 10/11** per il launcher (WebView2 Runtime)
+- **.NET SDK 10.0.4xx** (server, test)
 - **Android SDK + NDK 29** e **Gradle 8.14.3** per l'app Android
 - I modelli (GGUF/ONNX) e i binari llama.cpp **non** stanno nel repository: si scaricano
   come indicato in [`README.md`](README.md).
@@ -53,8 +52,7 @@ Il tag `v<versione>` viene creato solo quando la CI è verde.
 
 ### Environment
 
-- **.NET SDK 10.0.4xx** (server, launcher, tests)
-- **Windows 10/11** for the launcher (WebView2 Runtime)
+- **.NET SDK 10.0.4xx** (server, tests)
 - **Android SDK + NDK 29** and **Gradle 8.14.3** for the Android app
 - Models (GGUF/ONNX) and llama.cpp binaries are **not** in the repository: download them
   as described in [`README.md`](README.md).

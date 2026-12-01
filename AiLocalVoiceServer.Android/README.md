@@ -122,35 +122,77 @@ compilare llama.cpp per usare l'app.
 
 | File | Dimensione |
 |---|---|
-| `libailocal_llama.so` | 0,6 MB (JNI) |
-| `libllama.so` | 5,1 MB |
-| `libmtmd.so` | 2,6 MB |
-| `libllama-common.so` | 7,0 MB |
-| `libggml.so` + `libggml-base.so` + `libggml-cpu.so` | 3,2 MB |
+| `libailocal_llama.so` | 80 KB (JNI) |
+| `libllama.so` | 4,1 MB |
+| `libmtmd.so` | 2,2 MB |
+| `libllama-common.so` | 4,7 MB |
+| `libggml.so` + `libggml-base.so` + `libggml-cpu.so` | 2,6 MB |
+| `libggml-vulkan.so` | 36,1 MB (backend GPU, plugin) |
 
-> Le librerie sono pubblicate **senza simboli di debug** (`llvm-strip --strip-debug`): non
-> contengono percorsi locali di compilazione e l'APK pesa ~24,5 MB invece di ~96 MB.
+> Le librerie sono pubblicate **senza simboli di debug** (`llvm-strip --strip-unneeded`): non
+> contengono percorsi locali di compilazione e l'APK pesa ~36,6 MB invece di ~110 MB.
+> `libggml-vulkan.so` è il grosso del pacchetto: contiene i 1651 shader SPIR-V del backend
+> Vulkan, compilati dentro la libreria (non servono file `.spv` esterni).
 
-Ricompilarle dopo una modifica al JNI (serve l'NDK 29):
+Ricompilarle dopo una modifica al JNI (serve l'NDK 29, il Vulkan SDK per la GPU):
 
-```bash
+```powershell
+# build completo: llama.cpp + mtmd + common + Vulkan + bridge JNI + copia in jniLibs
+.\build-native.ps1 -Vulkan
+.\gradlew.bat :app:assembleDebug
+```
+
+Lo script fa tutto: configure CMake (cross-compile NDK), build, strip con `llvm-strip`,
+compilazione del bridge JNI e copia delle `.so` in `app/src/main/jniLibs/arm64-v8a`.
+Senza `-Vulkan` produce la build solo CPU (backend Vulkan escluso, APK più piccolo).
+
+<details>
+<summary>Comandi equivalenti a mano</summary>
+
+```powershell
 # 1) llama.cpp (clone in AiLocalVoiceServer.Android/native/llama.cpp)
-cmake -S native/llama.cpp -B native/llama.cpp/build-android -G Ninja \
-  -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK/build/cmake/android.toolchain.cmake \
-  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 \
-  -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_MTMD=ON \
-  -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_TOOLS=OFF
-cmake --build native/llama.cpp/build-android --target llama mtmd -j
+cmake -S native/llama.cpp -B native/llama.cpp/build-android-vulkan -G Ninja `
+  -DCMAKE_TOOLCHAIN_FILE=$env:ANDROID_NDK/build/cmake/android.toolchain.cmake `
+  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 `
+  -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON `
+  -DGGML_BACKEND_DL=ON -DGGML_NATIVE=OFF -DGGML_OPENCL=OFF -DGGML_VULKAN=ON `
+  -DLLAMA_BUILD_COMMON=ON -DLLAMA_BUILD_MTMD=ON `
+  -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_TOOLS=OFF `
+  -DSPIRV-Headers_DIR="$env:VULKAN_SDK/Lib/cmake/SPIRV-Headers" `
+  -DVulkan_GLSLC_EXECUTABLE="$env:VULKAN_SDK/Bin/glslc.exe"
+cmake --build native/llama.cpp/build-android-vulkan --target llama llama-common mtmd ggml-vulkan -j
 
 # 2) il bridge JNI
-$ANDROID_NDK/toolchains/llvm/prebuilt/windows-x86_64/bin/aarch64-linux-android26-clang++.cmd \
-  --target=aarch64-linux-android26 -std=c++17 -shared -fPIC \
-  -I native/llama.cpp/include -I native/llama.cpp/ggml/include -I native/llama.cpp/tools/mtmd \
-  app/src/main/cpp/llama_jni.cpp \
-  -L native/llama.cpp/build-android/bin -lllama -lmtmd -lggml -lggml-base \
-  -llog -landroid -static-libstdc++ \
+$ANDROID_NDK/toolchains/llvm/prebuilt/windows-x86_64/bin/aarch64-linux-android26-clang++.cmd `
+  --target=aarch64-linux-android26 -std=c++17 -shared -fPIC -O2 `
+  -I native/llama.cpp -I native/llama.cpp/include -I native/llama.cpp/ggml/include -I native/llama.cpp/tools/mtmd `
+  app/src/main/cpp/llama_jni.cpp `
+  -L native/llama.cpp/build-android-vulkan/bin -lllama -lllama-common -lmtmd -lggml -lggml-base `
+  -llog -landroid -static-libstdc++ `
   -o app/src/main/jniLibs/arm64-v8a/libailocal_llama.so
 ```
+
+</details>
+
+### Come viene scelto il backend (e il fallback)
+
+Il backend GPU è un **plugin**: `libggml-vulkan.so` viene aperto a runtime con
+`ggml_backend_load_all_from_path(nativeLibraryDir)`. La catena è:
+
+1. l'app chiede N livelli su GPU (`-ngl`);
+2. il JNI enumera i device ggml: se non esiste un device GPU (driver assente, plugin
+   non caricato, Vulkan non supportato) **non si carica il modello sulla GPU**;
+3. se il caricamento GPU fallisce, o se il **primo decode di prova** sul device
+   fallisce (driver che carica il modello ma non calcola), il JNI **rilascia tutto e
+   ricarica il modello con `-ngl 0`**, cioè sul CPU;
+4. il backend realmente in uso viene rimandato a Kotlin (`nativeBackendInfo()`) e
+   mostrato nella UI: la dashboard dice quello che gira, non quello che è stato chiesto.
+
+Il fallback è quindi **deciso dal codice nativo**, non da un controllo sul nome del
+file: il fatto che `libggml-vulkan.so` sia nell'APK non implica che la GPU funzioni.
+
+> Il proiettore audio (`mmproj`) resta **sempre su CPU**: su alcuni driver Adreno il
+> percorso GPU del proiettore fa fallire il caricamento dell'intero modello.
 
 ---
 
@@ -180,7 +222,7 @@ Stesso modello del server desktop:
 |---|---|
 | **RAM** | ~1,5 GB (Q4_0 + mmproj) + ~80 MB di librerie: telefoni con 4 GB possono chiudere il modello in background. `android:largeHeap="true"` è attivo |
 | **Tempo reale** | ~150 token/s di parlato: su CPU servono ~8–10 s per 1 s di audio |
-| **GPU** | **non attiva**: la build usa solo `libggml-cpu.so`. `-ngl 99` viene ignorato. Per la GPU serve `-DGGML_VULKAN=ON` (richiede il Vulkan SDK con `glslc`, non presente qui) e `libggml-vulkan.so` |
+| **GPU** | **attiva** (build Vulkan): `libggml-vulkan.so` è un plugin caricato a runtime. Il fallback al CPU è automatico e deciso dal codice nativo (nessun device GPU, caricamento fallito, primo decode fallito). Su Adreno le feature cooperative-matrix sono disattivate via env (`GGML_VK_DISABLE_COOPMAT*`): i driver le dichiarano ma le implementano male e producono testo corrotto |
 | **Batteria/termici** | inferenza 2B continua: usare con giudizio |
 | **Solo arm64** | gli altri ABI non sono supportati |
 | **Licenza** | LFM Open License v1.0 |
@@ -199,5 +241,7 @@ Stesso modello del server desktop:
 - [x] `nativeSpeak` (mtmd gen audio) — **verificato**
 - [x] `/v1/audio/speech`, `/v1/audio/transcriptions`, `/v1/audio/translations`, `/v1/voice/chat`, `/generate`, `/transcribe` — **verificati**
 - [x] Test su dispositivo con LFM3-Omni-2B-Q4_0.gguf
-- [ ] GPU (Vulkan) — richiede il Vulkan SDK
+- [x] Backend GPU **Vulkan** compilato (`libggml-vulkan.so`, 1651 shader SPIR-V) e
+      selezione runtime con fallback automatico al CPU
+- [x] Nomi modello ufficiali riconosciuti (`Q4_K_M`, `Q8_0`, oltre a `Q4_0`)
 - [ ] Streaming SSE su `/v1/chat/completions`

@@ -38,7 +38,6 @@ body:
       label: Component / Componente
       options:
         - Server (.NET)
-        - Windows launcher
         - Android app
         - Web dashboard
         - Website (site/)

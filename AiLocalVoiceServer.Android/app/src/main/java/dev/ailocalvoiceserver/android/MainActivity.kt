@@ -271,6 +271,7 @@ private fun Dashboard() {
                 ApiServer.settingsSaver = { SettingsStore.save(context, it) }
                 ApiServer.start(port, bindAddress = bind)
                 serverUp = true
+                ServiceDiscoveryAnnouncer.start(context, port, android.os.Build.MODEL ?: "android")
                 status = "Motore attivo · API :$port"
             } else {
                 status = LlamaEngine.lastError ?: "errore di caricamento"
@@ -280,6 +281,7 @@ private fun Dashboard() {
     }
 
     fun stopEngine() {
+        ServiceDiscoveryAnnouncer.stop()
         ApiServer.stop()
         LlamaEngine.free()
         serverUp = false
@@ -695,9 +697,21 @@ private fun EngineScreen(
 
                 Text("Motore", fontWeight = FontWeight.SemiBold)
                 Text(
-                    if (!gpuSelected) "CPU" else if (vulkanLib) "GPU · Vulkan" else "GPU (build senza Vulkan)",
+                    when {
+                        !gpuSelected -> "CPU"
+                        LlamaEngine.loaded -> LlamaEngine.backendLabel()
+                        vulkanLib -> "GPU · Vulkan"
+                        else -> "GPU (build senza Vulkan)"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                 )
+                if (LlamaEngine.loaded && LlamaEngine.backendNote.isNotBlank()) {
+                    Text(
+                        LlamaEngine.backendNote,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = !gpuSelected,
@@ -781,8 +795,23 @@ private fun EngineScreen(
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(Lang.s("android.system", "Sistema"), fontWeight = FontWeight.SemiBold)
                 Text("Backend: ${LlamaEngine.backendLabel()}", style = MaterialTheme.typography.bodySmall)
-                Text("Thread: 4 · Contesto: 16384", style = MaterialTheme.typography.bodySmall)
-                Text("Modello: LFM3-Omni-2B (Q4_0)", style = MaterialTheme.typography.bodySmall)
+                // The native core decides: the GPU may have been dropped after a failure.
+                if (LlamaEngine.backendNote.isNotBlank()) {
+                    Text(
+                        LlamaEngine.backendNote,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                val info = LlamaEngine.backendInfo
+                Text(
+                    "Thread: ${info.threads.takeIf { it > 0 } ?: 4} · Contesto: ${info.ctx.takeIf { it > 0 } ?: LlamaEngine.contextSize}",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (info.cfg.isNotBlank()) {
+                    Text("Configurazione: ${info.cfg} · Livelli GPU: ${info.ngl}", style = MaterialTheme.typography.bodySmall)
+                }
+                Text("Modello: LFM3-Omni-2B", style = MaterialTheme.typography.bodySmall)
             }
         }
 
@@ -1133,19 +1162,33 @@ private val modelDirs = listOf(
     "/storage/emulated/0/Download",
     "/sdcard",
 )
-private const val modelFile = "LFM3-Omni-2B-Q4_0.gguf"
-private const val mmprojFile = "mmproj-LFM3-Omni-2B-Q4_0.gguf"
 
-private fun findFile(name: String): String {
-    for (dir in modelDirs) {
-        val candidate = File(dir, name)
-        if (candidate.isFile) return candidate.absolutePath
+// The official names of LiquidAI/LFM3-Omni-2B-GGUF come first; the Q4_0 files
+// (the ones the app used before) are still accepted.
+private val modelCandidates = listOf(
+    "LFM3-Omni-2B-Q4_K_M.gguf",
+    "LFM3-Omni-2B-Q4_0.gguf",
+    "LFM3-Omni-2B-Q8_0.gguf",
+)
+private val mmprojCandidates = listOf(
+    "mmproj-LFM3-Omni-2B-Q8_0.gguf",
+    "mmproj-LFM3-Omni-2B-Q4_K_M.gguf",
+    "mmproj-LFM3-Omni-2B-Q4_0.gguf",
+)
+
+/** The first candidate that exists in one of the known folders. */
+private fun findFirst(candidates: List<String>): String {
+    for (name in candidates) {
+        for (dir in modelDirs) {
+            val candidate = File(dir, name)
+            if (candidate.isFile) return candidate.absolutePath
+        }
     }
-    return File(modelDirs.first(), name).absolutePath
+    return File(modelDirs.first(), candidates.first()).absolutePath
 }
 
-private fun defaultModelPath() = findFile(modelFile)
-private fun defaultMmprojPath() = findFile(mmprojFile)
+private fun defaultModelPath() = findFirst(modelCandidates)
+private fun defaultMmprojPath() = findFirst(mmprojCandidates)
 
 /**
  * The usual locations, in order: the app's own external files (writable without permission),
@@ -1153,12 +1196,12 @@ private fun defaultMmprojPath() = findFile(mmprojFile)
  */
 private fun defaultPaths(context: Context): Pair<String, String> {
     val models = context.getExternalFilesDir(null)?.let { File(it, "models") }
-    val model = models?.let { File(it, modelFile) }
-    val mmproj = models?.let { File(it, mmprojFile) }
-    if (model != null && model.isFile) {
+    val model = models?.let { dir -> modelCandidates.firstNotNullOfOrNull { File(dir, it).takeIf { f -> f.isFile } } }
+    val mmproj = models?.let { dir -> mmprojCandidates.firstNotNullOfOrNull { File(dir, it).takeIf { f -> f.isFile } } }
+    if (model != null) {
         return model.absolutePath to (mmproj?.absolutePath ?: "")
     }
-    return findFile(modelFile) to findFile(mmprojFile)
+    return findFirst(modelCandidates) to findFirst(mmprojCandidates)
 }
 
 /**

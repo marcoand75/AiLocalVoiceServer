@@ -59,7 +59,9 @@ data class EngineSettings(
     val tts: TtsEngineSettings = TtsEngineSettings(),
     val gpuLayers: Int = 0,
     val threads: Int = 4,
-    val contextSize: Int = 16384,
+    // 8192 is the safe default for a 2B model on a phone: the KV cache grows with
+    // the context and 16k makes the app a candidate for the low-memory killer.
+    val contextSize: Int = 8192,
     val port: Int = 17500,
     val bindAddress: String = "0.0.0.0",
     val autoStart: Boolean = true,

@@ -66,6 +66,15 @@ llamacpp/*
 /.playwright-mcp/
 **/build/
 
+# Desktop native/probe build trees (CMake+Ninja output at the repo root) and
+# stray MSVC object/linker files from ad-hoc compiles.
+/build-pc/
+/build-pc-*/
+*.obj
+*.pdb
+*.ilk
+*.exp
+
 
 # Release artifacts
 /dist/

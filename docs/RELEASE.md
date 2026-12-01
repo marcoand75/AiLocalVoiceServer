@@ -33,7 +33,6 @@ Contenuto del pacchetto:
 ```
 AiLocalVoiceServer-1.0.0/
   AiLocalVoiceServer.exe            server
-  AiLocalVoiceServer.Launcher.exe   launcher (Windows)
   appsettings.json
   wwwroot/
   VERSION
@@ -126,7 +125,6 @@ Package content:
 ```
 AiLocalVoiceServer-1.0.0/
   AiLocalVoiceServer.exe            server
-  AiLocalVoiceServer.Launcher.exe   launcher (Windows)
   appsettings.json
   wwwroot/
   VERSION

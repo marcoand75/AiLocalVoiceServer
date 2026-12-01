@@ -1,7 +1,7 @@
 version: 2
 
 updates:
-  # .NET dependencies (server, launcher, tests)
+  # .NET dependencies (server, tests)
   - package-ecosystem: nuget
     directory: "/"
     schedule:

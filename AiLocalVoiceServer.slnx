@@ -1,5 +1,4 @@
 <Solution>
   <Project Path="AiLocalVoiceServer/AiLocalVoiceServer.csproj" />
-  <Project Path="AiLocalVoiceServer.Launcher/AiLocalVoiceServer.Launcher.csproj" />
   <Project Path="AiLocalVoiceServer.Tests/AiLocalVoiceServer.Tests.csproj" />
 </Solution>

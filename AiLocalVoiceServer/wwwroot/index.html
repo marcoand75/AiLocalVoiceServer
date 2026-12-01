@@ -2786,7 +2786,7 @@ renderConsole();
     langSelect.value = I18N.lang;
     langSelect.addEventListener("change", async () => {
       await I18N.load(langSelect.value);
-      // Persist it for the next visit and for the launcher (best effort).
+      // Persist it for the next visit (best effort).
       try { await saveSettings({ ui: { language: langSelect.value } }, null, $("settingsMsg")); }
       catch { /* the language changed locally anyway */ }
     });

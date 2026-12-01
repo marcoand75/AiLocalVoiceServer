@@ -14,8 +14,8 @@
 plus the service endpoints (`/health`, `/`, `/api/info`, `/i18n/{lang}.json`, `/openapi/v1.json`)
 and the management API on `/api/*`.
 
-It also ships a Windows launcher, a web dashboard and a native Android app that runs the
-same engines on the device.
+It also ships a web dashboard and a native Android app that runs the same engines on
+the device.
 
 > **Italian version:** [`README.md`](README.md)
 
@@ -38,7 +38,7 @@ JSON persistence for profiles, history and settings. Full API reference in [`API
 ## Requirements
 
 - .NET SDK 10.0.4xx
-- Windows 10/11 for the launcher (WebView2 Runtime)
+- Windows 10/11 x64 (for the ready-made release package)
 - Android SDK + NDK 29 for the Android app
 - Models in `models/` (see below)
 
@@ -79,13 +79,19 @@ dotnet run --project AiLocalVoiceServer
 
 Open <http://localhost:17500>.
 
-### Windows launcher
+### Console start and banner
 
-```powershell
-dotnet run --project AiLocalVoiceServer.Launcher
-```
+Start the server directly from a console (`AiLocalVoiceServer.exe`). When loading
+finishes it prints a coloured banner with the access/control links (dashboard,
+OpenAI API `/v1`, `health`, `info`), the mDNS note and a LAN reminder.
 
-The launcher starts the server and shows the dashboard from the system tray.
+### LAN discovery (mDNS/DNS-SD)
+
+While the API is running, the server announces the `_ailocalvoiceserver._tcp` service
+with the **device name, IP and port** in use (plus a TXT record `name`, `port`, `ip`,
+`version`, `platform`, `api`). Clients on the same network (ESP32, apps) find it without
+a fixed IP: see [`clients/esp32-discovery/`](clients/esp32-discovery/). For LAN access
+set `Server:Host = "0.0.0.0"` in `appsettings.json`.
 
 ### Android
 
@@ -134,7 +140,7 @@ See [`API.md`](API.md) (Italian) and [`API.en.md`](API.en.md) for every field an
 ## Architecture
 
 ```
-Browser / Android app / Launcher
+Browser / Android app / ESP32
               │ HTTP :17500
               ▼
         AiLocalVoiceServer
@@ -160,7 +166,7 @@ Details in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 | [`API.md`](API.md) | API reference (IT) |
 | [`API.en.md`](API.en.md) | API reference (EN) |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | components and flows |
-| [`docs/BUILD.md`](docs/BUILD.md) | build server, launcher, Android |
+| [`docs/BUILD.md`](docs/BUILD.md) | build server and Android |
 | [`docs/ANDROID.md`](docs/ANDROID.md) | native build, GGML plugins, debug |
 | [`docs/RELEASE.md`](docs/RELEASE.md) | versioning and packaging |
 | [`site/`](site/) | static bilingual website |
@@ -173,13 +179,11 @@ Details in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 pwsh tools/release.ps1
 ```
 
-Produces three packages in `dist/`:
+Produces a single package in `dist/`:
 
-- `AiLocalVoiceServer-<version>.zip`: server + launcher (complete Windows install);
-- `AiLocalVoiceServer-<version>-server.zip`: server only (headless install);
-- `AiLocalVoiceServer-<version>-launcher.zip`: launcher only (extract it next to the server).
+- `AiLocalVoiceServer-<version>.zip`: server (console start, stable alias `AiLocalVoiceServer-win-x64.zip`).
 
-Every package includes the docs and the empty `models/` and `llamacpp/` folders, plus the
+The package includes the docs and the empty `models/` and `llamacpp/` folders, plus the
 `*.sha256.txt` checksums and the `SHA256SUMS.txt` summary.
 
 The `release.yml` workflow publishes these packages and the Android APK (built by the

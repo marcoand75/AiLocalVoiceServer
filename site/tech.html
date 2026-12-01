@@ -48,7 +48,7 @@
           <div class="panel-b">
             <div class="rows">
               <div class="row"><span class="r-label">Server</span><span class="r-value mono">ASP.NET Core</span></div>
-              <div class="row"><span class="r-label">Launcher</span><span class="r-value mono">WinForms + WebView2</span></div>
+              <div class="row"><span class="r-label">Discovery</span><span class="r-value mono">mDNS / DNS-SD</span></div>
               <div class="row"><span class="r-label">Android</span><span class="r-value mono">Kotlin + JNI</span></div>
               <div class="row"><span class="r-label">Test</span><span class="r-value mono">xUnit</span></div>
             </div>
@@ -69,7 +69,7 @@ graph LR
   subgraph Clients
     W[Browser / Dashboard]
     A[App Android]
-    L[Launcher Windows]
+    L[ESP32 / Client LAN]
   end
   subgraph Server["AiLocalVoiceServer (.NET 10)"]
     API[HTTP :17500]

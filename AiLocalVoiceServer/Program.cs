@@ -59,6 +59,9 @@ builder.Services.AddSingleton<IChatSessionStore, ChatSessionStore>();
 builder.Services.AddSingleton<IAppSettingsStore, AppSettingsStore>();
 builder.Services.AddSingleton<IDefaultsService, DefaultsService>();
 builder.Services.AddHostedService<StartupLoader>();
+// Advertise the server on the LAN via mDNS/DNS-SD so that clients
+// (e.g. ESP32) can discover it without fixed IP configuration.
+builder.Services.AddHostedService<ServiceDiscoveryAnnouncer>();
 
 // Loopback by default: the server applies no authentication, so it must not listen on
 // every network interface unless the user asks for it. To expose it on the LAN

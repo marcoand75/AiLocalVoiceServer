@@ -38,7 +38,7 @@ Audio via `NAudio` (PCM 16 kHz/16-bit/mono + chunking VAD Silero), persistenza d
 | [`API.md`](API.md) | riferimento completo degli endpoint (italiano) |
 | [`API.en.md`](API.en.md) | riferimento completo degli endpoint (inglese) |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | componenti, flussi, formati |
-| [`docs/BUILD.md`](docs/BUILD.md) | build di server, launcher e app Android |
+| [`docs/BUILD.md`](docs/BUILD.md) | build del server e dell'app Android |
 | [`docs/ANDROID.md`](docs/ANDROID.md) | build nativa, backend GGML come plugin, debug |
 | [`docs/RELEASE.md`](docs/RELEASE.md) | versioning SemVer, pacchetto zip, note di rilascio |
 | [`site/`](site/) | sito statico bilingue (IT/EN) |
@@ -56,13 +56,11 @@ motore. Backend GGML come plugin (`GGML_BACKEND_DL=ON`), contesto adattivo
 pwsh tools/release.ps1
 ```
 
-Genera tre pacchetti in `dist/`:
+Genera un pacchetto in `dist/`:
 
-- `AiLocalVoiceServer-<version>.zip`: server + launcher (installazione Windows completa);
-- `AiLocalVoiceServer-<version>-server.zip`: solo server (installazione headless);
-- `AiLocalVoiceServer-<version>-launcher.zip`: solo launcher (da mettere accanto al server).
+- `AiLocalVoiceServer-<version>.zip`: server (avvio da console, alias stabile `AiLocalVoiceServer-win-x64.zip`).
 
-Ogni pacchetto include documentazione e cartelle `models/` e `llamacpp/` vuote da riempire,
+Il pacchetto include documentazione e cartelle `models/` e `llamacpp/` vuote da riempire,
 più i checksum `*.sha256.txt` e il riepilogo `SHA256SUMS.txt`.
 
 Il workflow `release.yml` pubblica questi pacchetti e l'APK Android (compilato nel job
@@ -475,15 +473,20 @@ dotnet run -c Release
 # il server risponde su http://127.0.0.1:17500
 ```
 
-### Launcher (UI + dashboard, senza console)
+### Avvio da console e banner
 
-```pwsh
-dotnet run --project AiLocalVoiceServer.Launcher -c Release
-```
+Il server si avvia direttamente da console (`AiLocalVoiceServer.exe` con doppio clic o da
+terminale). Al termine del caricamento stampa un **banner colorato** con i link di accesso
+e controllo (dashboard, API OpenAI `/v1`, `health`, `info`), la nota mDNS e un promemoria
+per la LAN.
 
-Il launcher avvia il server **nascosto** (`CreateNoWindow`, `UseShellExecute=false`): non compare
-nessuna finestra del prompt dei comandi, solo la UI con la dashboard. L'output del server non
-va perso: viene scritto in `%LOCALAPPDATA%\AiLocalVoiceServer\server.log` (max 2 MB, coda mantenuta).
+### Scoperta in rete (mDNS/DNS-SD)
+
+Mentre l'API è attiva, il server annuncia il servizio `_ailocalvoiceserver._tcp` con
+**nome device, IP e porta** in uso (più un record TXT `name`, `port`, `ip`, `version`,
+`platform`, `api`). I client sulla stessa rete (ESP32, app) lo trovano senza IP fisso:
+esempio completo in [`clients/esp32-discovery/`](clients/esp32-discovery/). Per l'accesso
+dalla LAN imposta `Server:Host = "0.0.0.0"` in `appsettings.json`.
 
 ## Esempi curl
 
@@ -569,7 +572,7 @@ curl http://localhost:17500/transcribe -F "file=@voce.wav"
 
 ## Interfaccia multilingua
 
-La dashboard e il launcher sono tradotti con **file JSON separati per lingua**, con chiavi indipendenti dal testo.
+La dashboard è tradotta con **file JSON separati per lingua**, con chiavi indipendenti dal testo.
 
 | File | Lingua |
 |---|---|
@@ -577,9 +580,8 @@ La dashboard e il launcher sono tradotti con **file JSON separati per lingua**, 
 | `AiLocalVoiceServer/wwwroot/i18n/en.json` | Inglese |
 
 - **Formato**: JSON piatto `chiave → testo`. Le chiavi sono semantiche (`settings.save`, `engines.title`, `tabs.overview`…), mai il testo italiano. Un eventuale `{nome}` è sostituito a runtime.
-- **Selettore**: in alto a destra (`IT` / `EN`). La scelta è salvata in `localStorage` (per browser) **e** in `Ui:Language` del file locale di impostazioni, così vale anche per il launcher.
+- **Selettore**: in alto a destra (`IT` / `EN`). La scelta è salvata in `localStorage` (per browser) **e** in `Ui:Language` del file locale di impostazioni.
 - **Fallback**: se manca una chiave viene mostrata la chiave stessa (traduzione incompleta visibile); se manca una lingua si ripiega sull'italiano. `document.documentElement.lang` segue la lingua scelta.
-- **Launcher**: incorpora gli stessi JSON (`EmbeddedResource`) e legge `Ui:Language` da `%LOCALAPPDATA%\AiLocalVoiceServer\settings.json`.
 
 **Aggiungere una lingua** (es. spagnolo):
 
@@ -605,5 +607,5 @@ La suite copre: health, modelli, chat non-streaming e streaming SSE, STT WAV, TT
 - ✅ TTS reale: Supertonic, Kokoro, Qwen3-TTS (ONNX, voci clonate) e LFM3-Audio/Omni (GGUF).
 - ✅ Modalità **omni**: un solo modello per chat + STT + TTS; `/v1/voice/chat` con storico e anti-loop.
 - ✅ Impostazioni persistenti: `%LOCALAPPDATA%\AiLocalVoiceServer\settings.json` + `appsettings.json` come base.
-- ✅ Launcher WinForms/WebView2: dashboard senza console, log in `%LOCALAPPDATA%\AiLocalVoiceServer\server.log`.
+- ✅ Scoperta in rete mDNS/DNS-SD (`_ailocalvoiceserver._tcp`) con nome device, IP e porta; client ESP32 in `clients/esp32-discovery/`.
 - ✅ Degradazione controllata: modello mancante → 503 esplicito, gli altri endpoint restano operativi.

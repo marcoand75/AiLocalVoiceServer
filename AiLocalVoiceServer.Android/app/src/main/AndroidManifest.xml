@@ -18,6 +18,17 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- mDNS/DNS-SD announcement: the multicast lock lets the app receive and
+         answer mDNS queries on Wi-Fi so that clients (e.g. ESP32) can discover
+         the server without a fixed IP. -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+
+    <!-- Vulkan is optional: the GPU backend is a runtime plugin and the engine
+         falls back to the CPU when the device has no usable Vulkan driver. -->
+    <uses-feature android:name="android.hardware.vulkan" android:required="false" />
+
     <application
         android:allowBackup="true"
         android:largeHeap="true"

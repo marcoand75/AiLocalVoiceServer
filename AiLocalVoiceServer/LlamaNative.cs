@@ -18,12 +18,25 @@ internal static class LlamaNative
         if (Path.IsPathRooted(configured))
             return Directory.Exists(configured) ? configured : null;
 
+        // Every existing "llamacpp" from the executable folder upwards.
+        var candidates = new List<string>();
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         for (int i = 0; i < 6 && dir != null; i++, dir = dir.Parent)
         {
             var candidate = Path.Combine(dir.FullName, configured);
-            if (Directory.Exists(candidate)) return candidate;
+            if (Directory.Exists(candidate)) candidates.Add(candidate);
         }
-        return null;
+
+        // Prefer a folder that really contains a llama.cpp binary: a release
+        // package ships an empty "llamacpp" placeholder (only a README), and
+        // that must not shadow the real build found higher up the tree.
+        static bool HasBinaries(string d) =>
+            File.Exists(Path.Combine(d, "llama-server.exe"))
+            || File.Exists(Path.Combine(d, "llama.dll"))
+            || File.Exists(Path.Combine(d, "ggml.dll"))
+            || File.Exists(Path.Combine(d, "ggml-base.dll"))
+            || File.Exists(Path.Combine(d, "mtmd.dll"));
+
+        return candidates.FirstOrDefault(HasBinaries) ?? candidates.FirstOrDefault();
     }
 }
