@@ -29,21 +29,21 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # The static site lives inside the `site/` folder.
-      # Pages serves from repository root (`/`). Copy every top-level entry here
-      # before uploading the artifact so that relative links (assets/style.css,
-      # assets/img/android/S1-main.png, device.html …) resolve correctly after
-      # deployment.
+      # The site lives in site/; the GitHub Pages source is fixed at / (root).
+      # Copy every top-level entry into the workspace root BEFORE uploading
+      # the artifact so relative links (assets/*, device.html …) resolve
+      # correctly once the Pages CDN distributes it.
       - name: Prepare root
         run: |
           shopt -s dotglob
           cp -r site/* .
           rm -rf site
 
-      # IMPORTANT: do NOT call configure-pages here.
-      # That step triggers an automatic Pages rebuild from the repository source,
-      # which runs in parallel and overwrites the artifact we just uploaded.
-      # Leaving it out keeps Pages serving exactly what we deploy.
+      # Do NOT call configure-pages here.
+      # That step fires the automatic "pages-build-deployment" dynamic trigger
+      # which runs a source-based Pages build AFTER our artifact upload and
+      # overwrites it. With README.md gone from the root (now in docs/) the
+      # fallback view would show markdown anyway; skip it entirely.
 
       - name: Upload the static site
         uses: actions/upload-pages-artifact@v3
