@@ -25,7 +25,12 @@ namespace AiLocalVoiceServer.Services;
 public class ServiceDiscoveryAnnouncer : BackgroundService
 {
     /// <summary>The announced service type (browsed by clients).</summary>
-    public const string ServiceType = "_ailocalvoiceserver._tcp";
+    /// <remarks>
+    /// The label of a DNS-SD service type can be at most 15 bytes (RFC 6763): the
+    /// short name is the one that works, "ailocalvoiceserver" is 18 bytes and every
+    /// real publisher (NsdManager, JmDNS, zeroconf, Avahi) refuses it.
+    /// </remarks>
+    public const string ServiceType = "_ailocalvoice._tcp";
 
     private readonly IConfiguration _config;
     private readonly ILogger<ServiceDiscoveryAnnouncer> _log;
@@ -84,7 +89,7 @@ public class ServiceDiscoveryAnnouncer : BackgroundService
         _deviceName = announce["Name"] is { Length: > 0 } n ? n : Environment.MachineName;
         _instance = SanitizeInstanceName(_deviceName);
 
-        _advertisedIp = ResolveAdvertisedIp(_config["Server:Host"]);
+        _advertisedIp = ResolveAdvertisedIp(_config["Server:Host"], announce["Ip"]);
         if (_advertisedIp == null)
         {
             _log.LogWarning("mDNS: no LAN IPv4 address found; not announcing");
@@ -93,7 +98,7 @@ public class ServiceDiscoveryAnnouncer : BackgroundService
 
         try
         {
-            _socket = CreateMulticastSocket();
+            _socket = CreateMulticastSocket(_advertisedIp);
         }
         catch (Exception ex)
         {
@@ -101,10 +106,13 @@ public class ServiceDiscoveryAnnouncer : BackgroundService
             return;
         }
 
-        // Initial burst, then a keepalive roughly every 15 seconds (RFC 6762 TTL refresh).
+        // Initial burst, then a keepalive roughly every 4 seconds (RFC 6762 TTL
+        // refresh): the clients that browse for a few seconds always find the
+        // service, even when their query cannot be answered (a PC with another
+        // mDNS responder on port 5353 takes the multicast queries).
         _announceTimer = new Timer(_ => Announce(), null, Timeout.Infinite, Timeout.Infinite);
         Announce();
-        _announceTimer.Change(1000, 10_000);
+        _announceTimer.Change(1000, 4_000);
         _log.LogInformation(
             "mDNS: announcing {Instance}.{Type} on {Ip}:{Port} (multicast 224.0.0.251:{MdnsPort})",
             _instance, ServiceType, _advertisedIp, _port, MdnsPort);
@@ -115,6 +123,22 @@ public class ServiceDiscoveryAnnouncer : BackgroundService
         }
         finally
         {
+            if (!stoppingToken.IsCancellationRequested)
+            {
+                // The receive loop stopped (the socket is broken): the
+                // announcements go on, so the clients that listen still find
+                // the service, but the queries are not answered any more.
+                _log.LogWarning("mDNS: the queries are not answered any more; the announcement continues");
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, stoppingToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    // normal shutdown
+                }
+            }
+
             // Goodbye so that the client forgets the service.
             if (!_goodbyeSent)
             {
@@ -131,20 +155,49 @@ public class ServiceDiscoveryAnnouncer : BackgroundService
     }
 
     /// <summary>The loopback address does not mean anything to the client.</summary>
-    private static IPAddress? ResolveAdvertisedIp(string? host)
+    /// <remarks>
+    /// The order matters on a PC with more than one adapter (Wi-Fi, Ethernet, VPN,
+    /// virtual adapters): the first one is often the wrong network. The IP that is
+    /// announced is, in order: the explicit <c>Server:Announce:Ip</c>, a concrete
+    /// <c>Server:Host</c>, the IPv4 of the adapter that has the default gateway (the
+    /// one that reaches the other devices) and finally the first up, non-loopback IPv4.
+    /// </remarks>
+    internal static IPAddress? ResolveAdvertisedIp(string? host, string? announceIp)
     {
+        // An explicitly announced IP wins: it is the way out when the automatic
+        // choice picks the wrong adapter.
+        if (UsableIpv4(announceIp, out var forced) && forced != null)
+        {
+            return forced;
+        }
+
         // An explicitly bound, non-loopback, non-"any" IPv4 is advertised as-is.
         // (The `out var` is declared on its own so that the follow-up checks
         // live in a block where definite-assignment is clean.)
-        if (!string.IsNullOrWhiteSpace(host) && IPAddress.TryParse(host, out var candidate))
+        if (UsableIpv4(host, out var candidate) && candidate != null)
         {
-            if (candidate != null
-                && candidate.AddressFamily == AddressFamily.InterNetwork
-                && !IPAddress.IsLoopback(candidate)
-                && !candidate.Equals(IPAddress.Any))
+            return candidate;
+        }
+
+        // The adapter with the default gateway: that is the network the other
+        // devices of the LAN are on (the virtual adapters and the VPN ones have
+        // no gateway, or a network of their own).
+        foreach (var nic in NetworkInterface.GetAllNetworkInterfaces()
+                    .Where(n => n.OperationalStatus == OperationalStatus.Up
+                                && n.NetworkInterfaceType != NetworkInterfaceType.Loopback))
+        {
+            if (!nic.GetIPProperties().GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork
+                                                                 && !IPAddress.IsLoopback(g.Address)
+                                                                 && !g.Address.IsIPv6LinkLocal))
             {
-                return candidate;
+                continue;
             }
+            var ip = nic.GetIPProperties().UnicastAddresses
+                .Where(u => u.Address.AddressFamily == AddressFamily.InterNetwork
+                             && !IPAddress.IsLoopback(u.Address))
+                .Select(u => u.Address)
+                .FirstOrDefault();
+            if (ip != null) return ip;
         }
 
         // Pick the outbound LAN IPv4 (the first up, non-loopback interface).
@@ -162,39 +215,80 @@ public class ServiceDiscoveryAnnouncer : BackgroundService
         return null;
     }
 
-    private static Socket CreateMulticastSocket()
+    /// <summary>An IPv4 that can be announced: not loopback, not "any".</summary>
+    private static bool UsableIpv4(string? text, out IPAddress? ip)
+    {
+        ip = null;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        if (!IPAddress.TryParse(text.Trim(), out var parsed) || parsed == null) return false;
+        if (parsed.AddressFamily != AddressFamily.InterNetwork) return false;
+        if (IPAddress.IsLoopback(parsed) || parsed.Equals(IPAddress.Any)) return false;
+        ip = parsed;
+        return true;
+    }
+
+    private static Socket CreateMulticastSocket(IPAddress localAddress)
     {
         var sock = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
         sock.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+        // The datagrams of the other mDNS responders of the LAN can be big: a
+        // buffer that is too small makes the socket fail with WSAEMSGSIZE and
+        // the packet is lost.
+        sock.ReceiveBufferSize = 64 * 1024;
 
         sock.Bind(new IPEndPoint(IPAddress.Any, MdnsPort));
 
-        // Join the mDNS group on the default interface and let announcements
-        // hop two routers so that the ESP32 sees them.
+        // Join the mDNS group on the adapter of the announced IP (not on the
+        // default one: on a PC with several adapters that would be another
+        // network) and let announcements hop two routers so that the ESP32 sees
+        // them.
         sock.SetSocketOption(
             SocketOptionLevel.IP, SocketOptionName.AddMembership,
-            new MulticastOption(MulticastGroup, 0));
+            new MulticastOption(MulticastGroup, localAddress));
+        sock.SetSocketOption(
+            SocketOptionLevel.IP, SocketOptionName.MulticastInterface,
+            localAddress.GetAddressBytes());
         sock.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastTimeToLive, 255);
         return sock;
     }
 
     private async Task ReceiveLoop(CancellationToken ct)
     {
-        var buffer = new byte[512];
+        // A buffer of 9000 bytes (the biggest UDP datagram): a smaller one makes
+        // the socket fail with WSAEMSGSIZE when a bigger datagram of the LAN
+        // arrives, and that failure used to stop the loop for good.
+        var buffer = new byte[9000];
         while (!ct.IsCancellationRequested && _socket != null)
         {
             int read;
+            IPEndPoint from;
             try
             {
-                read = await _socket.ReceiveAsync(
-                    new Memory<byte>(buffer), SocketFlags.None, ct).ConfigureAwait(false);
+                // A fresh endpoint for every receive: the socket writes the
+                // sender in it, and a leftover endpoint would filter the
+                // packets of the other senders out.
+                var received = await _socket.ReceiveFromAsync(
+                    new Memory<byte>(buffer), SocketFlags.None,
+                    new IPEndPoint(IPAddress.Any, 0), ct).ConfigureAwait(false);
+                read = received.ReceivedBytes;
+                from = (IPEndPoint)received.RemoteEndPoint;
             }
             catch (OperationCanceledException)
             {
                 break;
             }
-            catch (SocketException)
+            catch (SocketException ex)
             {
+                // A datagram bigger than the buffer (or a reset) only loses that
+                // packet: the socket is still good, so the loop goes on. The
+                // other errors mean that the socket is closed for good.
+                if (ex.SocketErrorCode is SocketError.MessageSize or SocketError.ConnectionReset
+                    or SocketError.Interrupted or SocketError.WouldBlock)
+                {
+                    _log.LogDebug(ex, "mDNS: a packet was lost ({Error})", ex.SocketErrorCode);
+                    continue;
+                }
+                _log.LogWarning(ex, "mDNS: the receive loop stops (the announcement continues)");
                 break; // socket closed
             }
             catch (ObjectDisposedException)
@@ -207,11 +301,37 @@ public class ServiceDiscoveryAnnouncer : BackgroundService
             // mDNS queries are small and sparse: a single pass over the questions
             // is enough. Reply with a full announcement when the query names the
             // announced service.
-            var question = ParseQuestion(buffer, read);
-            if (Relevant(question))
+            var query = ParseQuery(buffer, read, from);
+            if (query is { } q && Relevant(q.Name))
             {
-                Announce();
+                _log.LogDebug("mDNS: answered the query for {Question} (type {Type})", q.Name, q.Type);
+                Answer(q);
             }
+        }
+    }
+
+    /// <summary>Answers a query: the same records of the announcement, but with the
+    /// id and the question of the query.</summary>
+    /// <remarks>
+    /// The QU bit of the question (the top bit of the class) asks for a UNICAST
+    /// answer: the ESP-IDF sets it on every query and ignores a multicast answer
+    /// to a unicast query, so the answer goes straight to the querier (RFC 6762).
+    /// </remarks>
+    private void Answer(Query query)
+    {
+        if (_socket == null || _advertisedIp == null) return;
+        var packet = BuildResponse(query, goodbye: false);
+        var unicast = (query.Class & 0x8000) != 0;
+        var destination = unicast
+            ? query.From
+            : new IPEndPoint(MulticastGroup, MdnsPort);
+        try
+        {
+            _socket.SendTo(packet, destination);
+        }
+        catch (Exception ex)
+        {
+            _log.LogDebug(ex, "mDNS: failed to send the answer");
         }
     }
 
@@ -220,14 +340,14 @@ public class ServiceDiscoveryAnnouncer : BackgroundService
     private void Announce(bool goodbye = false)
     {
         if (_socket == null || _advertisedIp == null) return;
-        var packet = BuildResponse(goodbye ? 0u : ServiceTtlSeconds, goodbye ? 0u : HostTtlSeconds);
+        var packet = BuildResponse(null, goodbye, goodbye ? 0u : ServiceTtlSeconds, goodbye ? 0u : HostTtlSeconds);
         try
         {
             _socket.SendTo(packet, new IPEndPoint(MulticastGroup, MdnsPort));
         }
         catch (Exception ex)
         {
-            _log.LogDebug(ex, "mDNS: failed to send announcement");
+            _log.LogWarning(ex, "mDNS: failed to send announcement");
         }
     }
 
@@ -243,19 +363,26 @@ public class ServiceDiscoveryAnnouncer : BackgroundService
     /// <c>Answers</c> section. The domain names are encoded with the
     /// length-prefixed labels of RFC 1035.
     /// </summary>
-    private byte[] BuildResponse(uint serviceTtl, uint hostTtl)
+    /// <param name="query">The query being answered (null for the announcement).</param>
+    /// <param name="goodbye">The records with TTL 0 (the service is going away).</param>
+    private byte[] BuildResponse(Query? query, bool goodbye, uint? serviceTtl = null, uint? hostTtl = null)
     {
+        var q = query.GetValueOrDefault();
+        var hasQuestion = query.HasValue;
+        var serviceTtlValue = serviceTtl ?? ServiceTtlSeconds;
+        var hostTtlValue = hostTtl ?? HostTtlSeconds;
+
         var serviceFqdn = ServiceType + ".local";
         var instanceFqdn = $"{_instance}.{ServiceType}.local";
         var hostFqdn = $"{_instance}.local";
 
-        var ptr = BuildRecord(EncodeName(serviceFqdn), 12, 1, serviceTtl, EncodeName(instanceFqdn));
+        var ptr = BuildRecord(EncodeName(serviceFqdn), 12, 1, serviceTtlValue, EncodeName(instanceFqdn));
         var srvData = new List<byte>();
         srvData.AddRange(U16(0));            // priority
         srvData.AddRange(U16(0));            // weight
         srvData.AddRange(U16((ushort)_port));
         srvData.AddRange(EncodeName(hostFqdn));
-        var srv = BuildRecord(EncodeName(instanceFqdn), 33, 1, serviceTtl, srvData.ToArray());
+        var srv = BuildRecord(EncodeName(instanceFqdn), 33, 1, serviceTtlValue, srvData.ToArray());
 
         var txtStrings = new List<string>
         {
@@ -275,19 +402,28 @@ public class ServiceDiscoveryAnnouncer : BackgroundService
             txtData.Add((byte)b.Length);
             txtData.AddRange(b);
         }
-        var txt = BuildRecord(EncodeName(instanceFqdn), 16, 1, serviceTtl, txtData.ToArray());
+        var txt = BuildRecord(EncodeName(instanceFqdn), 16, 1, serviceTtlValue, txtData.ToArray());
 
         var aData = _advertisedIp!.GetAddressBytes().Take(4).ToArray();
-        var a = BuildRecord(EncodeName(hostFqdn), 1, 1, hostTtl, aData);
+        var a = BuildRecord(EncodeName(hostFqdn), 1, 1, hostTtlValue, aData);
 
         using var ms = new MemoryStream();
         // 12-byte DNS header: ID, FLAGS (QR|AA), QDCOUNT, ANCOUNT, NSCOUNT, ARCOUNT.
-        ms.Write(U16(0));     // ID = 0
-        ms.Write(U16(0x84));  // FLAGS: QR=1 (response), AA=1 (authoritative)
-        ms.Write(U16(0));     // QDCOUNT = 0 (pure response / announcement)
+        ms.Write(U16(hasQuestion ? q.Id : 0));  // ID = the id of the query (0 for the announcement)
+        // FLAGS: QR=1 (response, 0x8000) + AA=1 (authoritative, 0x0400).
+        // Without the QR bit the packet is a query and the clients ignore it.
+        ms.Write(U16(0x8400));
+        ms.Write(U16(hasQuestion ? 1 : 0));  // QDCOUNT: the question is echoed
         ms.Write(U16(4));     // ANCOUNT
         ms.Write(U16(0));     // NSCOUNT
         ms.Write(U16(0));     // ARCOUNT
+        if (hasQuestion)
+        {
+            // The question of the query, as it was received.
+            ms.Write(EncodeName(q.Name));
+            ms.Write(U16(q.Type));
+            ms.Write(U16(q.Class));
+        }
         foreach (var r in new[] { ptr, srv, txt, a }) ms.Write(r, 0, r.Length);
         return ms.ToArray();
     }
@@ -304,24 +440,33 @@ public class ServiceDiscoveryAnnouncer : BackgroundService
         return ms.ToArray();
     }
 
-    /// <summary>Decodes only the <c>QNAME</c> of the first question of the packet
-    /// (the case that interests the announcer).</summary>
-    private static string ParseQuestion(byte[] buf, int len)
+    /// <summary>The first question of an mDNS query.</summary>
+    private readonly record struct Query(ushort Id, string Name, ushort Type, ushort Class, IPEndPoint From);
+
+    /// <summary>Decodes the first question of the packet (the case that interests
+    /// the announcer).</summary>
+    private static Query? ParseQuery(byte[] buf, int len, IPEndPoint from)
     {
-        if (len < 12) return "";
+        if (len < 12) return null;
         var qdcount = (buf[4] << 8) | buf[5];
-        if (qdcount == 0 || len < 12) return "";
+        if (qdcount == 0 || len < 12) return null;
+        var id = (ushort)((buf[0] << 8) | buf[1]);
         var off = 12;
         var sb = new StringBuilder();
         while (off < len && buf[off] != 0)
         {
             var labelLen = buf[off++];
-            if (off + labelLen > len) break;
+            if (off + labelLen > len) return null;
             sb.Append(Encoding.ASCII.GetString(buf, off, labelLen));
             sb.Append('.');
             off += labelLen;
         }
-        return sb.ToString().TrimEnd('.').ToLowerInvariant();
+        if (off + 4 > len) return null;
+        var type = (ushort)((buf[off] << 8) | buf[off + 1]);
+        var cls = (ushort)((buf[off + 2] << 8) | buf[off + 3]);
+        var name = sb.ToString().TrimEnd('.').ToLowerInvariant();
+        if (name.Length == 0) return null;
+        return new Query(id, name, type, cls, from);
     }
 
     /// <summary>Whether this query concerns the service being announced.</summary>

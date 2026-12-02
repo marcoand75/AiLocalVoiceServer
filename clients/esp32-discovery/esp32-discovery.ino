@@ -10,8 +10,11 @@
  * one as a proof of reachability.
  *
  * Service announced by the servers:
- *   type : _ailocalvoiceserver._tcp
+ *   type : _ailocalvoice._tcp
  *   TXT  : name=.., port=.., ip=.., version=.., platform=windows|android, api=http://ip:port
+ *
+ * The type label is at most 15 bytes (RFC 6763): "ailocalvoice" is 13, the longer
+ * "ailocalvoiceserver" is 18 and every publisher refuses it.
  *
  * Tested with Arduino-ESP32 core 2.x. On core 3.x the mDNS API was reworked
  * (MDNS.queryService / address / port still exist, but verify signatures).
@@ -27,8 +30,8 @@ static const char * WIFI_PASS = "YOUR_PASSWORD";
 // ---------------------------------------------------------------------------
 
 // DNS-SD service parameters: name and proto WITHOUT the leading underscore
-// (_ailocalvoiceserver._tcp  ->  "ailocalvoiceserver", "tcp")
-static const char * SERVICE = "ailocalvoiceserver";
+// (_ailocalvoice._tcp  ->  "ailocalvoice", "tcp")
+static const char * SERVICE = "ailocalvoice";
 static const char * PROTO   = "tcp";
 
 struct Server {

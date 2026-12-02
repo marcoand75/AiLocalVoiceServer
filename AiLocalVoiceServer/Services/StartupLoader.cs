@@ -93,6 +93,6 @@ public class StartupLoader : BackgroundService
         // Colourful banner with the access/control links, printed once loading is
         // done (also when degraded, so the URLs are always available).
         var port = int.TryParse(_config["Server:Port"], out var p) ? p : 17500;
-        StartupBanner.Print(port, _config["Server:Host"]);
+        StartupBanner.Print(port, _config["Server:Host"], _config["Server:Announce:Ip"]);
     }
 }

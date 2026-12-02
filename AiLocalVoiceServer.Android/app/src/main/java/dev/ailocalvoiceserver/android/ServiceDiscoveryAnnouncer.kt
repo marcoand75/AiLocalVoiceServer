@@ -22,7 +22,13 @@ import javax.jmdns.ServiceInfo
  */
 object ServiceDiscoveryAnnouncer {
     private const val TAG = "AilvsMdns"
-    const val SERVICE_TYPE = "_ailocalvoiceserver._tcp.local."
+
+    /**
+     * The DNS-SD service type. The label of a service type can be at most 15 bytes
+     * (RFC 6763): "ailocalvoice" is 13, "ailocalvoiceserver" is 18 and every real
+     * publisher (NsdManager, JmDNS, zeroconf) refuses a longer one.
+     */
+    const val SERVICE_TYPE = "_ailocalvoice._tcp.local."
 
     private var jmDns: JmDNS? = null
     private var info: ServiceInfo? = null

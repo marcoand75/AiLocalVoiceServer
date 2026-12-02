@@ -87,11 +87,16 @@ OpenAI API `/v1`, `health`, `info`), the mDNS note and a LAN reminder.
 
 ### LAN discovery (mDNS/DNS-SD)
 
-While the API is running, the server announces the `_ailocalvoiceserver._tcp` service
+While the API is running, the server announces the `_ailocalvoice._tcp` service
 with the **device name, IP and port** in use (plus a TXT record `name`, `port`, `ip`,
-`version`, `platform`, `api`). Clients on the same network (ESP32, apps) find it without
+`version`, `platform`, `api`). The name is short on purpose: a DNS-SD type label can be
+at most 15 bytes (`ailocalvoice` is 13, `ailocalvoiceserver` would be 18 and every
+publisher refuses it). Clients on the same network (ESP32, apps) find it without
 a fixed IP: see [`clients/esp32-discovery/`](clients/esp32-discovery/). For LAN access
-set `Server:Host = "0.0.0.0"` in `appsettings.json`.
+set `Server:Host = "0.0.0.0"` in `appsettings.json`. If the PC has several network
+adapters (Wi-Fi, Ethernet, VPN) and the automatic choice is the wrong one, force the
+announced address with `Server:Announce:Ip` (for example `"192.168.1.20"`): without it
+the server picks the IPv4 of the adapter that has the default gateway.
 
 ### Android
 

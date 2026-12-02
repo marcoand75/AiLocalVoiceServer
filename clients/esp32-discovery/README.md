@@ -11,7 +11,7 @@ service while their HTTP API is running:
 
 | Field | Value |
 |---|---|
-| Service type | `_ailocalvoiceserver._tcp` |
+| Service type | `_ailocalvoice._tcp` |
 | Instance name | **device name in operation** (Windows machine name / Android model, or `Server:Announce:Name`) |
 | Port | the **HTTP port in use** (e.g. `17500`) |
 | Host / IP | the **LAN IPv4 in use** (A record of `<instance>.local`) |
@@ -23,7 +23,7 @@ name** — from one browse.
 ## How the sketch works
 
 ```cpp
-int n = MDNS.queryService("ailocalvoiceserver", "tcp");  // leading '_' omitted
+int n = MDNS.queryService("ailocalvoice", "tcp");  // leading '_' omitted
 for (int i = 0; i < n; i++) {
   String    name = MDNS.serviceName(i);   // device name
   IPAddress ip   = MDNS.address(i);       // LAN IP
@@ -54,9 +54,9 @@ Any mDNS browser sees the same service:
 
 ```bash
 # Linux (avahi)
-avahi-browse -rt _ailocalvoiceserver._tcp
+avahi-browse -rt _ailocalvoice._tcp
 # macOS
-dns-sd -B _ailocalvoiceserver._tcp
+dns-sd -B _ailocalvoice._tcp
 # Windows 10/11 (with Bonjour/dns-sd installed)
-dns-sd -B _ailocalvoiceserver._tcp
+dns-sd -B _ailocalvoice._tcp
 ```

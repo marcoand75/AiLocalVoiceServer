@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.NetworkInformation;
 using System.Net.Sockets;
 
 namespace AiLocalVoiceServer.Services;
@@ -13,12 +12,15 @@ namespace AiLocalVoiceServer.Services;
 /// </summary>
 internal static class StartupBanner
 {
-    public static void Print(int port, string? bindHost)
+    public static void Print(int port, string? bindHost, string? announceIp = null)
     {
         try
         {
             var loopback = $"http://127.0.0.1:{port}/";
-            var lanIp = LanIpv4();
+            // The same address that the mDNS announces: on a PC with more than one
+            // adapter the banner must not point to a network the other devices are
+            // not on.
+            var lanIp = ServiceDiscoveryAnnouncer.ResolveAdvertisedIp(bindHost, announceIp);
             var lanBase = lanIp != null ? $"http://{lanIp}:{port}/" : null;
             var lanReachable = IsLanReachable(bindHost);
 
@@ -41,7 +43,7 @@ internal static class StartupBanner
 
             var notes = new List<string>
             {
-                $"mDNS: _ailocalvoiceserver._tcp   (device: {Sanitize(Environment.MachineName)})",
+                $"mDNS: _ailocalvoice._tcp   (device: {Sanitize(Environment.MachineName)})",
                 "Arresta il server con Ctrl+C",
             };
             if (!lanReachable)
@@ -144,30 +146,6 @@ internal static class StartupBanner
         return true;
     }
 
-    private static string? LanIpv4()
-    {
-        try
-        {
-            foreach (var nif in NetworkInterface.GetAllNetworkInterfaces())
-            {
-                if (nif.OperationalStatus != OperationalStatus.Up
-                    || nif.NetworkInterfaceType == NetworkInterfaceType.Loopback)
-                    continue;
-                foreach (var ua in nif.GetIPProperties().UnicastAddresses)
-                {
-                    if (ua.Address.AddressFamily == AddressFamily.InterNetwork
-                        && !IPAddress.IsLoopback(ua.Address))
-                        return ua.Address.ToString();
-                }
-            }
-        }
-        catch
-        {
-            // no usable interface
-        }
-        return null;
-    }
-
-    private static string Sanitize(string raw) =>
+    private static string? Sanitize(string raw) =>
         raw.Trim().ToLowerInvariant().Replace(" ", "-").Replace(".", "-");
 }

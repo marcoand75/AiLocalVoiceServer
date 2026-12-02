@@ -482,11 +482,16 @@ per la LAN.
 
 ### Scoperta in rete (mDNS/DNS-SD)
 
-Mentre l'API è attiva, il server annuncia il servizio `_ailocalvoiceserver._tcp` con
+Mentre l'API è attiva, il server annuncia il servizio `_ailocalvoice._tcp` con
 **nome device, IP e porta** in uso (più un record TXT `name`, `port`, `ip`, `version`,
-`platform`, `api`). I client sulla stessa rete (ESP32, app) lo trovano senza IP fisso:
-esempio completo in [`clients/esp32-discovery/`](clients/esp32-discovery/). Per l'accesso
-dalla LAN imposta `Server:Host = "0.0.0.0"` in `appsettings.json`.
+`platform`, `api`). Il nome è corto per una regola di DNS-SD: l'etichetta del tipo può
+essere lunga al massimo 15 byte (`ailocalvoice` è 13, `ailocalvoiceserver` sarebbe 18 e
+ogni publisher lo rifiuterebbe). I client sulla stessa rete (ESP32, app) lo trovano senza
+IP fisso: esempio completo in [`clients/esp32-discovery/`](clients/esp32-discovery/). Per
+l'accesso dalla LAN imposta `Server:Host = "0.0.0.0"` in `appsettings.json`. Se il PC ha
+più schede di rete (Wi-Fi, Ethernet, VPN) e quella scelta automatica è sbagliata, forza
+l'indirizzo annunciato con `Server:Announce:Ip` (per esempio `"192.168.1.20"`): senza
+questo valore il server sceglie l'IPv4 della scheda con il gateway predefinito.
 
 ## Esempi curl
 
@@ -607,5 +612,5 @@ La suite copre: health, modelli, chat non-streaming e streaming SSE, STT WAV, TT
 - ✅ TTS reale: Supertonic, Kokoro, Qwen3-TTS (ONNX, voci clonate) e LFM3-Audio/Omni (GGUF).
 - ✅ Modalità **omni**: un solo modello per chat + STT + TTS; `/v1/voice/chat` con storico e anti-loop.
 - ✅ Impostazioni persistenti: `%LOCALAPPDATA%\AiLocalVoiceServer\settings.json` + `appsettings.json` come base.
-- ✅ Scoperta in rete mDNS/DNS-SD (`_ailocalvoiceserver._tcp`) con nome device, IP e porta; client ESP32 in `clients/esp32-discovery/`.
+- ✅ Scoperta in rete mDNS/DNS-SD (`_ailocalvoice._tcp`) con nome device, IP e porta; client ESP32 in `clients/esp32-discovery/`.
 - ✅ Degradazione controllata: modello mancante → 503 esplicito, gli altri endpoint restano operativi.
