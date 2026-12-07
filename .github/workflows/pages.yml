@@ -32,7 +32,7 @@ jobs:
       # GitHub Pages must use "GitHub Actions" as its publishing source.
       # The artifact root is site/, so index.html and assets/ are served directly.
       - name: Setup Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: Upload the static site
         uses: actions/upload-pages-artifact@v3
