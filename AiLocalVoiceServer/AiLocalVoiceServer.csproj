@@ -35,7 +35,7 @@
          package is self-contained and falls back to the processor when the GPU is not
          there. -->
     <PackageReference Include="LLamaSharp.Backend.Cuda12" Version="0.30.0" />
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <!-- 10.x pulls SQLitePCLRaw 2.1.13: the 9.x line shipped SQLitePCLRaw 2.1.10,
          affected by GHSA-2m69-gcr7-jv3q (high severity). -->
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
