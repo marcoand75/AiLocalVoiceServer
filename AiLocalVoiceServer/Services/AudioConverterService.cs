@@ -50,8 +50,8 @@ public class AudioConverterService : IAudioConverterService
                 return ReadAllBytes(reader);
             }
 
-            var resampler = new MediaFoundationResampler(reader, targetFormat) { ResamplerQuality = 48 };
-            var ms = new MemoryStream();
+            using var resampler = new MediaFoundationResampler(reader, targetFormat) { ResamplerQuality = 48 };
+            using var ms = new MemoryStream();
             WaveFileWriter.WriteWavFileToStream(ms, resampler);
             return ms.ToArray();
         }
@@ -87,10 +87,10 @@ public class AudioConverterService : IAudioConverterService
         return await Task.Run(() =>
         {
             var outFormat = new WaveFormat(toRate, 16, channels);
-            var msIn = new MemoryStream(input);
-            var reader = new WaveFileReader(msIn);
-            var resampler = new MediaFoundationResampler(reader, outFormat) { ResamplerQuality = 48 };
-            var msOut = new MemoryStream();
+            using var msIn = new MemoryStream(input);
+            using var reader = new WaveFileReader(msIn);
+            using var resampler = new MediaFoundationResampler(reader, outFormat) { ResamplerQuality = 48 };
+            using var msOut = new MemoryStream();
             WaveFileWriter.WriteWavFileToStream(msOut, resampler);
             return msOut.ToArray();
         });
@@ -113,13 +113,14 @@ public class AudioConverterService : IAudioConverterService
 
             for (int i = 0; i + frameSize <= pcm16kMono.Length; i += frameSize)
             {
-                int rms = 0;
+                long sumAbs = 0;
+                int sampleCount = frameSize / 2;
                 for (int j = 0; j < frameSize; j += 2)
                 {
                     short sample = BitConverter.ToInt16(pcm16kMono, i + j);
-                    rms += Math.Abs(sample) / (frameSize / 2);
+                    sumAbs += sample == short.MinValue ? 32768 : Math.Abs(sample);
                 }
-                rms = rms / (frameSize / 2);
+                int rms = sampleCount > 0 ? (int)(sumAbs / sampleCount) : 0;
 
                 if (rms < 128)
                 {

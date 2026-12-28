@@ -122,6 +122,10 @@ object ApiServer {
     @Volatile
     internal var logProvider: (() -> String)? = null
 
+    /** Version reported by /health; set by MainActivity from PackageInfo. */
+    @Volatile
+    var appVersion: String = "1.1.0"
+
     private var server: io.ktor.server.engine.EmbeddedServer<*, *>? = null
 
     /** When this process started, for the `uptime` field of /health. */
@@ -168,18 +172,24 @@ object ApiServer {
         get("/index.html") {
             call.respondText(text = DashboardPage.HTML, contentType = ContentType.Text.Html)
         }
+        get("/favicon.ico") {
+            call.respond(HttpStatusCode.NoContent)
+        }
 
         get("/health") {
             call.respond(
                 buildJsonObject {
                     put("status", "ok")
-                    put("version", "1.0.0-android")
+                    put("version", "${ApiServer.appVersion}-android")
                     put("uptime", java.time.Instant.ofEpochMilli(startedAt).toString())
                     put("omni", LlamaEngine.loaded)
                     put("error", LlamaEngine.lastError ?: "")
                     putJsonObject("hardware") {
                         put("device", "android")
-                        put("gpuAvailable", true)
+                        put("backend", LlamaEngine.backendLabel())
+                        put("backendNote", LlamaEngine.backendNote)
+                        put("gpuLayers", LlamaEngine.gpuLayers)
+                        put("gpuAvailable", LlamaEngine.gpuLayers > 0)
                         put("cpuThreads", Runtime.getRuntime().availableProcessors())
                     }
                     putJsonArray("models") {
@@ -256,11 +266,13 @@ object ApiServer {
             val messages = ArrayList<Pair<String, String>>(request.messages.size + 1)
             // Same rule as the desktop: if the client sends no system message, the configured
             // one is prepended (otherwise the model has no character and no language).
-            if (systemPrompt.isNotBlank() && request.messages.none { it.role == "system" }) {
-                messages.add(Pair("system", systemPrompt))
+            val effectivePrompt = ApiServer.settings.llm.systemPrompt.ifBlank { systemPrompt }
+            if (effectivePrompt.isNotBlank() && request.messages.none { it.role == "system" }) {
+                messages.add(Pair("system", effectivePrompt))
             }
             for (message in request.messages) messages.add(Pair(message.role, message.content))
-            val answer = LlamaEngine.chat(messages, request.max_tokens ?: 256, request.temperature ?: 0.7f)
+            val temp = request.temperature ?: ApiServer.settings.llm.temperature
+            val answer = LlamaEngine.chat(messages, request.max_tokens ?: 256, temp)
             call.respond(
                 buildJsonObject {
                     put("id", "chatcmpl-" + UUID.randomUUID().toString().take(8))
@@ -353,16 +365,19 @@ object ApiServer {
                 call.respond(HttpStatusCode.ServiceUnavailable, buildJsonObject { put("error", "Il modello omni non è caricato") })
                 return@post
             }
-            val start = System.nanoTime()
-            val wav = LlamaEngine.speak(request.text, "female", request.language ?: "it")
-            val ms = (System.nanoTime() - start) / 1_000_000.0
+            val voice = request.profileId?.takeIf { it.isNotBlank() && it != "default" }
+                ?: ApiServer.settings.tts.voice.ifBlank { "female" }
+            val language = request.language?.takeIf { it.isNotBlank() && it != "auto" }
+                ?: ApiServer.settings.tts.language.ifBlank { "it" }
+            val wav = LlamaEngine.speak(request.text, voice, language)
+            val durationMs = ((wav.size - 44L).coerceAtLeast(0L) * 1000L) / (24000L * 2L)
             call.respond(
                 buildJsonObject {
                     put("success", true)
                     put("audioBase64", android.util.Base64.encodeToString(wav, android.util.Base64.NO_WRAP))
                     put("mimeType", "audio/wav")
                     put("sampleRate", 24000)
-                    put("durationMs", ms)
+                    put("durationMs", durationMs)
                     put("transcript", request.text)
                 },
             )
@@ -403,7 +418,11 @@ object ApiServer {
                 )
                 return@post
             }
-            val wav = LlamaEngine.speak(request.input, request.voice ?: "female", request.language ?: "it")
+            val voice = request.voice?.takeIf { it.isNotBlank() && it != "default" }
+                ?: ApiServer.settings.tts.voice.ifBlank { "female" }
+            val language = request.language?.takeIf { it.isNotBlank() && it != "auto" }
+                ?: ApiServer.settings.tts.language.ifBlank { "it" }
+            val wav = LlamaEngine.speak(request.input, voice, language)
             call.respondBytes(wav, ContentType("audio", "wav"))
         }
 
@@ -433,15 +452,20 @@ object ApiServer {
 
             // The system prompt is part of the request, exactly as in the classic chain.
             val turns = ArrayList<Pair<String, String>>(history.size + 1)
-            if (systemPrompt.isNotBlank() && history.none { it.role == "system" }) {
-                turns.add(Pair("system", systemPrompt))
+            val effectivePrompt = ApiServer.settings.llm.systemPrompt.ifBlank { systemPrompt }
+            if (effectivePrompt.isNotBlank() && history.none { it.role == "system" }) {
+                turns.add(Pair("system", effectivePrompt))
             }
             for (message in history) turns.add(Pair(message.role, message.content))
-            val answer = LlamaEngine.chat(turns, 256, 0.7f)
+            val answer = LlamaEngine.chat(turns, 256, ApiServer.settings.llm.temperature)
             if (answer.isNotBlank()) history.add(ChatMessage("assistant", answer))
 
-            val wav = LlamaEngine.speak(answer, form.voice ?: "female", form.language ?: "it")
-            val durationMs = (wav.size - 44L) / (24000L * 2) * 1000L
+            val voice = form.voice?.takeIf { it.isNotBlank() && it != "default" }
+                ?: ApiServer.settings.tts.voice.ifBlank { "female" }
+            val language = form.language?.takeIf { it.isNotBlank() && it != "auto" }
+                ?: ApiServer.settings.tts.language.ifBlank { "it" }
+            val wav = LlamaEngine.speak(answer, voice, language)
+            val durationMs = ((wav.size - 44L).coerceAtLeast(0L) * 1000L) / (24000L * 2L)
             call.respond(
                 buildJsonObject {
                     put("success", true)

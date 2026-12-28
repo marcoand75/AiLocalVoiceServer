@@ -17,7 +17,7 @@ endif()
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-add_library(ailocal_llama SHARED llama_jni.cpp)
+add_library(ailocal_llama SHARED llama_jni.cpp gguf_probe.cpp)
 
 target_include_directories(ailocal_llama PRIVATE
     ${LLAMA_CPP_DIR}/include

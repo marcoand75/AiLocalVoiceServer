@@ -56,7 +56,7 @@ object ServiceDiscoveryAnnouncer {
 
             val version = runCatching {
                 context.packageManager.getPackageInfo(context.packageName, 0).versionName
-            }.getOrNull() ?: "1.0"
+            }.getOrNull() ?: "1.1.0"
 
             val props = mapOf(
                 "name" to rawName,

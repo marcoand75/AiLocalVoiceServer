@@ -184,6 +184,28 @@ Details in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 pwsh tools/release.ps1
 ```
 
+## Quick local launch & guided setup
+
+On Windows, launch locally with:
+
+```bat
+start-local.bat
+```
+
+Or via PowerShell:
+
+```pwsh
+.\start-local.ps1                              # localhost only
+.\start-local.ps1 -ModelsPath "D:\AiModels" -OpenBrowser
+.\start-local.ps1 -Lan                         # expose on LAN (0.0.0.0)
+```
+
+From the dashboard (`http://127.0.0.1:17500/`):
+- **Setup → Environment check**: validates models folder (`llm/stt/tts`), disk space, `llama-server.exe` / `llama-tts.exe`, CUDA GPU, cuDNN 9, `ffmpeg`, settings file, and network binding. Includes **Create llm/stt/tts** for initializing any empty folder.
+- **Setup → Download models**: downloads supported models directly into `Models:BasePath` with progress bars and cancellation (`GET /api/models/catalog`, `POST /api/models/download/{id}`).
+- **Settings → System prompts (API profiles)**: create multiple system prompts, pick a default (`GET/POST/PUT/DELETE /api/prompts`, `PUT /api/prompts/{id}/default`), and select one per request via `"system_prompt_id": "<id>"` on `/v1/chat/completions` or the `system_prompt_id` / `prompt_id` form field on `/v1/voice/chat`.
+- **Console**: dual tabs (**API activity** with *Hide polling* filter and **Server logs** with level filter, backed by `GET /api/logs`).
+
 Produces a single package in `dist/`:
 
 - `AiLocalVoiceServer-<version>.zip`: server (console start, stable alias `AiLocalVoiceServer-win-x64.zip`).

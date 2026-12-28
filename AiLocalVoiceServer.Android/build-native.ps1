@@ -40,6 +40,7 @@
 [CmdletBinding()]
 param(
     [switch]$Vulkan,
+    [switch]$OpenCL,
     [string]$NdkVersion = "29.0.13846066",
     [string]$VulkanSdk = "",
     [string]$LlamaCppDir = "native/llama.cpp",
@@ -88,7 +89,10 @@ if ($ninja) {
 if ($Jobs -le 0) { $Jobs = [int]$env:NUMBER_OF_PROCESSORS }
 
 $llama = (Resolve-Path -LiteralPath $LlamaCppDir).Path
-$build = if ($Vulkan) { "build-android-vulkan" } else { "build-android" }
+$build = if ($Vulkan -and $OpenCL) { "build-android-vulkan-opencl" }
+    elseif ($Vulkan) { "build-android-vulkan" }
+    elseif ($OpenCL) { "build-android-opencl" }
+    else { "build-android" }
 $buildDir = Join-Path $llama $build
 $stripped = Join-Path $buildDir "stripped"
 $jniLibs = Join-Path $root "app\src\main\jniLibs\arm64-v8a"
@@ -128,6 +132,10 @@ if (Test-Path -LiteralPath $patchesDir) {
 
 # ---------------------------------------------------------------- configure
 
+$backendDlFlag = if ($StaticBackends) { "OFF" } else { "ON" }
+$cpuRepackFlag = if ($NoCpuRepack) { "OFF" } else { "ON" }
+$openclFlag = if ($OpenCL) { "ON" } else { "OFF" }
+
 $args = @(
     "-S", $llama, "-B", $buildDir, "-G", $generator,
     "-DCMAKE_TOOLCHAIN_FILE=$toolchain",
@@ -135,12 +143,12 @@ $args = @(
     "-DANDROID_PLATFORM=android-26",
     "-DCMAKE_BUILD_TYPE=Release",
     "-DBUILD_SHARED_LIBS=ON",
-    # I backend CPU e Vulkan possono essere plugin dinamici (dlopen) oppure
-    # statici dentro libggml.so: con -StaticBackends si linka tutto in un
-    # solo libreria (meno parti mobili sul device).
-    "-DGGML_BACKEND_DL=$([bool](-not $StaticBackends))",
+    # I backend CPU e GPU possono essere plugin dinamici (dlopen) oppure
+    # statici dentro libggml.so: con -StaticBackends si linka tutto in una
+    # sola libreria (meno parti mobili sul device).
+    "-DGGML_BACKEND_DL=$backendDlFlag",
     "-DGGML_NATIVE=OFF",
-    "-DGGML_OPENCL=OFF",
+    "-DGGML_OPENCL=$openclFlag",
     # OpenMP va disattivato: con GGML_OPENMP=ON ggml-base linka libomp.so,
     # che non esiste su Android (bionic non la fornisce) e il dlopen di
     # libailocal_llama.so fallisce con "library libomp.so not found".
@@ -151,7 +159,7 @@ $args = @(
     # Il repack del backend CPU (varianti ARM ottimizzate per i quanti) e'
     # opzionale: con -NoCpuRepack si usa il percorso di dequantizzazione
     # generico, piu' lento ma senza i kernel repack.
-    "-DGGML_CPU_REPACK=$([bool](-not $NoCpuRepack))",
+    "-DGGML_CPU_REPACK=$cpuRepackFlag",
     "-DLLAMA_BUILD_COMMON=ON",
     "-DLLAMA_BUILD_MTMD=ON",
     "-DLLAMA_BUILD_EXAMPLES=OFF",
@@ -160,6 +168,22 @@ $args = @(
     "-DLLAMA_BUILD_TOOLS=OFF"
 )
 if ($ninja) { $args += "-DCMAKE_MAKE_PROGRAM=$ninja" }
+
+if ($OpenCL) {
+    $openclHeaders = Join-Path $root "native\opencl\headers"
+    $openclLib = Join-Path $root "native\opencl\build-loader\libOpenCL.so"
+    if (-not (Test-Path -LiteralPath $openclHeaders)) { throw "OpenCL headers non trovati: $openclHeaders" }
+    if (-not (Test-Path -LiteralPath $openclLib)) { throw "libOpenCL.so non trovata: $openclLib" }
+    $pythonExe = (Get-Command python -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source)
+    if ($pythonExe) { $args += "-DPython3_EXECUTABLE=$pythonExe" }
+    $args += @(
+        "-DOpenCL_INCLUDE_DIR=$openclHeaders",
+        "-DOpenCL_LIBRARY=$openclLib",
+        "-DGGML_OPENCL_USE_ADRENO_KERNELS=ON",
+        "-DGGML_OPENCL_USE_ADRENO_BIN_KERNELS=OFF",
+        "-DGGML_OPENCL_ADRENO_BIN_KERNELS_FETCH=OFF"
+    )
+}
 
 if ($Vulkan) {
     if (-not $VulkanSdk) { $VulkanSdk = if ($env:VULKAN_SDK) { $env:VULKAN_SDK } else { "C:\VulkanSDK\1.4.363.0" } }
@@ -185,6 +209,7 @@ if ($LASTEXITCODE -ne 0) { throw "cmake configure fallito ($LASTEXITCODE)" }
 
 $targets = @("llama", "llama-common", "mtmd")
 if ($Vulkan) { $targets += "ggml-vulkan" }
+if ($OpenCL) { $targets += "ggml-opencl" }
 Say "build ($($targets -join ', ')) -j $Jobs"
 & $cmake --build $buildDir --target $targets -j $Jobs
 if ($LASTEXITCODE -ne 0) { throw "cmake build fallito ($LASTEXITCODE)" }
@@ -203,12 +228,14 @@ Get-ChildItem (Join-Path $buildDir "bin") -Filter "*.so" | ForEach-Object {
 if (-not $SkipJni) {
     Say "bridge JNI..."
     $out = Join-Path $stripped "libailocal_llama.so"
+    $jniLibsLink = @("-lllama", "-lllama-common", "-lmtmd", "-lggml", "-lggml-base")
+    if (-not $StaticBackends) { $jniLibsLink += "-lggml-cpu" }
     & $clang --target=aarch64-linux-android26 -std=c++17 -shared -fPIC -O2 `
         -I $llama -I (Join-Path $llama "include") `
         -I (Join-Path $llama "ggml\include") -I (Join-Path $llama "tools\mtmd") `
         (Join-Path $root "app\src\main\cpp\llama_jni.cpp") `
         (Join-Path $root "app\src\main\cpp\gguf_probe.cpp") `
-        "-L$stripped" -lllama -lllama-common -lmtmd -lggml -lggml-base -lggml-cpu `
+        "-L$stripped" @jniLibsLink `
         -llog -landroid -static-libstdc++ `
         -o $out
     if ($LASTEXITCODE -ne 0) { throw "compilazione JNI fallita ($LASTEXITCODE)" }
@@ -218,6 +245,7 @@ if (-not $SkipJni) {
 # ---------------------------------------------------------------- deploy
 
 New-Item -ItemType Directory -Force -Path $jniLibs | Out-Null
+Remove-Item (Join-Path $jniLibs "*.so") -Force -ErrorAction SilentlyContinue
 Copy-Item (Join-Path $stripped "*.so") $jniLibs -Force
 Say "copiate in app/src/main/jniLibs/arm64-v8a:"
 Get-ChildItem $jniLibs | ForEach-Object { "  {0,12:N0} {1}" -f $_.Length, $_.Name }

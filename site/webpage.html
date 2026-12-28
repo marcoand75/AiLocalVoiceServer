@@ -3,14 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title data-i18n="web.title">Interfaccia — AiLocalVoiceServer</title>
-<meta name="description" data-i18n="web.meta" content="Dashboard web servita dal server: motori, parametri, voci e attività.">
+<title data-i18n-title="web.title">Interfaccia — AiLocalVoiceServer</title>
+<meta name="description" data-i18n-description="web.meta" content="Dashboard web servita dal server: motori, parametri, voci e attività.">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
-
-<a class="skip-link" href="#main-content" data-i18n="nav.skip">Vai al contenuto</a>
 
 <header class="top" id="site-header">
     <!-- Menu statico di riserva: resta navigabile anche se gli script non vengono
@@ -150,6 +148,20 @@
           </p>
         </article>
         <article class="card">
+          <h3><span class="it">Setup guidato</span><span class="en">Guided setup</span></h3>
+          <p class="small muted">
+            <span class="it">Diagnostica ambiente (modelli, disco, GPU, cuDNN, ffmpeg) e download guidato dei modelli nella cartella scelta.</span>
+            <span class="en">Environment diagnostics (models, disk, GPU, cuDNN, ffmpeg) and guided model downloads into your chosen folder.</span>
+          </p>
+        </article>
+        <article class="card">
+          <h3><span class="it">Prompt di sistema multipli</span><span class="en">Multiple system prompts</span></h3>
+          <p class="small muted">
+            <span class="it">Crea più profili di prompt, imposta quello predefinito e selezionali per singola chiamata via <code>system_prompt_id</code>.</span>
+            <span class="en">Create multiple prompt profiles, pick a default and select one per API call via <code>system_prompt_id</code>.</span>
+          </p>
+        </article>
+        <article class="card">
           <h3><span class="it">Dove finiscono</span><span class="en">Where they end up</span></h3>
           <p class="small muted">
             <span class="it"><code>%LOCALAPPDATA%\AiLocalVoiceServer\settings.json</code>, oppure <code>AILOCALVOICESERVER_SETTINGS_PATH</code> se la variabile è impostata.</span>
@@ -190,8 +202,8 @@
         <p class="section-lead" data-i18n="web.log.lead">Le richieste recenti con metodo, percorso, stato e durata.</p>
       </div>
       <div class="note reveal">
-        <span class="it"><b>Console:</b> la dashboard mostra in tempo reale gli eventi del server (motore, messaggio, durata) e l’elenco delle ultime operazioni da <code>/api/activity?take=80</code>.</span>
-        <span class="en"><b>Console:</b> the dashboard shows the server events live (engine, message, duration) and the recent operations from <code>/api/activity?take=80</code>.</span>
+        <span class="it"><b>Console:</b> due schede in tempo reale — <b>Attività API</b> (da <code>/api/activity</code> con filtro <em>Nascondi polling</em>) e <b>Log server</b> (da <code>/api/logs</code> con filtro livello Info/Warn/Error).</span>
+        <span class="en"><b>Console:</b> two live tabs — <b>API activity</b> (from <code>/api/activity</code> with <em>Hide polling</em> filter) and <b>Server logs</b> (from <code>/api/logs</code> with Info/Warn/Error filter).</span>
       </div>
       <div class="gallery g2 reveal-stagger" style="margin-top:22px">
         <figure class="shot">

@@ -13,7 +13,8 @@ public static class VoiceChatEndpoints
         app.MapPost("/v1/voice/chat", async (HttpRequest request,
             IChatSessionStore sessions, IAudioConverterService audio, ISpeechToTextService stt,
             ChatCompletionService chat, ITextToSpeechService tts, IDefaultsService defaults,
-            IChatInferenceService llm, OmniRealtimeService omni,
+            IPromptStore prompts,
+            IChatInferenceService llm, OmniRealtimeService omni, IConfiguration config,
             ILogger<Program> logger, CancellationToken ct) =>
         {
             var file = request.Form.Files.FirstOrDefault();
@@ -24,6 +25,9 @@ public static class VoiceChatEndpoints
             var voice = request.Form["voice"].FirstOrDefault();
             var speedText = request.Form["speed"].FirstOrDefault();
             var mode = request.Form["mode"].FirstOrDefault();
+            var promptId = request.Form["system_prompt_id"].FirstOrDefault()
+                ?? request.Form["prompt_id"].FirstOrDefault();
+            var resolvedPrompt = prompts.ResolvePromptText(promptId);
 
             // The defaults of the server (the web page writes them) are used when the
             // device does not ask for a specific voice, language or speed.
@@ -35,7 +39,7 @@ public static class VoiceChatEndpoints
             var sttLanguage = langReq == null || langReq == "auto" ? null : langReq;
             var ttsLanguage = langReq == null || langReq == "auto" ? d.TtsLanguage : langReq;
             var speed = d.TtsSpeed;
-            if (!string.IsNullOrWhiteSpace(speedText) && float.TryParse(speedText, out var sp) && sp > 0)
+            if (!string.IsNullOrWhiteSpace(speedText) && float.TryParse(speedText, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var sp) && sp > 0)
                 speed = Math.Clamp(sp, 0.1f, 5.0f);
 
             var session = sessions.GetOrCreate(chatId);
@@ -54,7 +58,7 @@ public static class VoiceChatEndpoints
             // dialogue reliably: the classic chain below is the default and the safer one.
             if (string.Equals(mode, "omni", StringComparison.OrdinalIgnoreCase) && llm.IsOmni)
             {
-                var turn = await omni.SpeakAsync(session.Id, pcm, voiceReq, d.SystemPrompt, ct);
+                var turn = await omni.SpeakAsync(session.Id, pcm, voiceReq, resolvedPrompt, ct);
                 if (turn.Success && turn.AudioPcm16Mono.Length > 0)
                 {
                     // In a realtime session the text channel carries the transcript of the user,
@@ -122,12 +126,16 @@ public static class VoiceChatEndpoints
 
             // 2. LLM chat (with history)
             var swLlm = Stopwatch.StartNew();
+            var voiceTemp = llm.IsOmni
+                ? (float.TryParse(config["Models:Omni:Temperature"], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var ot) ? ot : 0f)
+                : 0.7f;
             var chatReq = new ChatCompletionRequest
             {
                 Model = "local-llm",
                 Messages = new List<ChatMessage>(session.Messages),
                 MaxTokens = d.ChatMaxTokens,
-                Temperature = 0.7f,
+                Temperature = voiceTemp,
+                SystemPromptId = promptId,
             };
             ChatCompletionResponse chatResp;
             try
@@ -136,6 +144,8 @@ public static class VoiceChatEndpoints
             }
             catch (ModelNotLoadedException ex)
             {
+                // Keep session history clean when the LLM could not answer this turn.
+                if (session.Messages.Count > 0) session.Messages.RemoveAt(session.Messages.Count - 1);
                 return Results.Problem(ex.Message, statusCode: StatusCodes.Status503ServiceUnavailable);
             }
             var assistantText = chatResp.Choices?.FirstOrDefault()?.Message?.Content ?? string.Empty;
@@ -154,7 +164,8 @@ public static class VoiceChatEndpoints
                         new() { Role = "user", Content = userText },
                     },
                     MaxTokens = d.ChatMaxTokens,
-                    Temperature = 0.7f,
+                    Temperature = voiceTemp,
+                    SystemPromptId = promptId,
                 };
                 var retryResp = await chat.CompleteAsync(retry, ct);
                 var retryText = retryResp.Choices?.FirstOrDefault()?.Message?.Content ?? string.Empty;
@@ -182,7 +193,8 @@ public static class VoiceChatEndpoints
             }
             swTts.Stop();
 
-            var durationMs = WavDurationMs(wav, 24000);
+            var sampleRate = ReadWavSampleRate(wav, 24000);
+            var durationMs = WavDurationMs(wav, sampleRate);
             var audioB64 = Convert.ToBase64String(wav);
             logger.LogInformation(
                 "Voice chat: STT {Stt} s, LLM {Llm} s, TTS {Tts} s (total {Total} s, voice {Voice}, language {Language}, {Chars} chars) | chat={ChatId} | audio={Bytes} B ({Duration} s, base64 {B64} B) | user=\"{User}\" | assistant=\"{Assistant}\"",
@@ -207,7 +219,7 @@ public static class VoiceChatEndpoints
                 AssistantText = assistantText,
                 AudioBase64 = audioB64,
                 MimeType = "audio/wav",
-                SampleRate = 24000,
+                SampleRate = sampleRate,
                 DurationMs = durationMs,
             };
             return Results.Ok(result);
@@ -254,6 +266,11 @@ public static class VoiceChatEndpoints
         return flat.Length <= max ? flat : flat[..max] + "…";
     }
 
+    private static int ReadWavSampleRate(byte[] wav, int fallbackRate)
+        => wav.Length >= 28 && wav[0] == 'R' && wav[1] == 'I' && wav[2] == 'F' && wav[3] == 'F'
+            ? BitConverter.ToInt32(wav, 24)
+            : fallbackRate;
+
     /// <summary>
     /// The length of the audio in milliseconds, read from the data chunk of the WAV:
     /// the client (the device) uses it to time the balloon of the answer.
@@ -262,13 +279,15 @@ public static class VoiceChatEndpoints
     {
         try
         {
-            // Walks the chunks: "RIFF" + size + "WAVE", then the sub-chunks.
+            var rate = ReadWavSampleRate(wav, fallbackRate);
+            if (rate <= 0) rate = fallbackRate;
             var pos = 12;
             while (pos + 8 <= wav.Length)
             {
                 var id = System.Text.Encoding.ASCII.GetString(wav, pos, 4);
                 var size = BitConverter.ToInt32(wav, pos + 4);
-                if (id == "data") return size * 1000.0 / (fallbackRate * 2d);
+                if (id == "data") return size * 1000.0 / (rate * 2d);
+                if (size < 0) break;
                 pos += 8 + size + (size % 2);
             }
         }

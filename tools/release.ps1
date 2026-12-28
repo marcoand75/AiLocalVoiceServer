@@ -82,12 +82,21 @@ function Add-CommonFiles {
   New-Item -ItemType Directory -Path (Join-Path $PackageRoot 'llamacpp') -Force | Out-Null
   Set-Content -Path (Join-Path $PackageRoot 'models/README.txt') -Value "Put GGUF/ONNX models here. See README.md." -Encoding UTF8
   Set-Content -Path (Join-Path $PackageRoot 'llamacpp/README.txt') -Value "Put llama-server.exe (llama.cpp build) here." -Encoding UTF8
+  Set-Content -Path (Join-Path $PackageRoot 'START.bat') -Value @"
+@echo off
+cd /d "%~dp0"
+echo Avvio AiLocalVoiceServer $Version ...
+echo Dashboard: http://127.0.0.1:17500/
+AiLocalVoiceServer.exe
+pause
+"@ -Encoding ASCII
   Set-Content -Path (Join-Path $PackageRoot 'START.txt') -Value @"
 AiLocalVoiceServer $Version (Windows x64)
 
-1. Metti i modelli in .\models e il build CUDA di llama.cpp (llama-server.exe) in .\llamacpp.
-2. Avvia AiLocalVoiceServer.exe da questa cartella (doppio clic o da terminale).
-3. Alla fine del caricamento compare un riquadro con i link:
+1. Metti i modelli in .\models (oppure configurali / scaricali dal tab Setup della dashboard).
+2. Metti la build CUDA di llama.cpp (llama-server.exe) in .\llamacpp.
+3. Avvia START.bat (o AiLocalVoiceServer.exe).
+4. Alla fine del caricamento compare un riquadro con i link:
    - Dashboard / controllo:  http://127.0.0.1:17500/
    - In LAN (se Server:Host = 0.0.0.0): http://<ip-lan>:17500/
 "@ -Encoding UTF8

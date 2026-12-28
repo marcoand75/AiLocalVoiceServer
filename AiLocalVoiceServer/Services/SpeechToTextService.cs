@@ -53,7 +53,7 @@ public partial class SpeechToTextService : ISpeechToTextService
 
     public Task LoadAsync(CancellationToken ct = default)
     {
-        if (_recognizer != null) return Task.CompletedTask;
+        if (_recognizer != null || _isLfm3 || _isOmni) return Task.CompletedTask;
 
         var stt = _config.GetSection("Models:Stt");
 
@@ -93,7 +93,10 @@ public partial class SpeechToTextService : ISpeechToTextService
         try
         {
             var threads = parakeet["NumThreads"] is { } nt && int.TryParse(nt, out var n) ? n : 2;
-            _provider = parakeet["Provider"] ?? (_hw.UseGpu && _hw.CudaAvailable ? "cuda" : "cpu");
+            var requestedProvider = parakeet["Provider"]?.Trim().ToLowerInvariant();
+            _provider = (_hw.UseGpu && _hw.CudaAvailable)
+                ? (string.IsNullOrWhiteSpace(requestedProvider) ? "cuda" : requestedProvider)
+                : "cpu";
 
             var config = new OfflineRecognizerConfig();
             config.ModelConfig.Transducer.Encoder = encoder;
@@ -124,8 +127,11 @@ public partial class SpeechToTextService : ISpeechToTextService
         {
             _recognizer?.Dispose();
             _recognizer = null;
+            _isLfm3 = false;
+            _isOmni = false;   // the mode is decided again by LoadAsync
+            _provider = "cpu";
+            StopLfm3Process();
         }
-        _isOmni = false;   // the mode is decided again by LoadAsync
         return LoadAsync(ct);
     }
 
@@ -135,8 +141,11 @@ public partial class SpeechToTextService : ISpeechToTextService
         {
             _recognizer?.Dispose();
             _recognizer = null;
+            _isLfm3 = false;
+            _isOmni = false;
+            _provider = "cpu";
+            StopLfm3Process();
         }
-        _isOmni = false;
         return Task.CompletedTask;
     }
 

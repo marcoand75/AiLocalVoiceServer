@@ -382,6 +382,8 @@ public sealed class AppSettingsStore : IAppSettingsStore
                     NGpuLayers = ReadInt(_config["Models:Tts:Lfm3:NGpuLayers"], 99),
                     Threads = ReadInt(_config["Models:Tts:Lfm3:Threads"], 4),
                     LlamaDir = _config["Models:Tts:Lfm3:LlamaDir"] ?? string.Empty,
+                    MaxChars = ReadInt(_config["Models:Tts:Lfm3:MaxChars"], 200),
+                    GapMs = ReadInt(_config["Models:Tts:Lfm3:GapMs"], 120),
                 },
                 SttLfm3 = new Lfm3SttSettings
                 {
@@ -614,21 +616,21 @@ public sealed class AppSettingsStore : IAppSettingsStore
                     Variant = Pick(requestEngines?.Qwen?.Variant, currentEngines.Qwen?.Variant),
                     Device = Pick(requestEngines?.Qwen?.Device, currentEngines.Qwen?.Device),
                     Speaker = Pick(requestEngines?.Qwen?.Speaker, currentEngines.Qwen?.Speaker),
-                    ModelDir = Pick(requestEngines?.Qwen?.ModelDir, currentEngines.Qwen?.ModelDir) ?? string.Empty,
+                    ModelDir = PickAllowEmpty(requestEngines?.Qwen?.ModelDir, currentEngines.Qwen?.ModelDir) ?? string.Empty,
                     Effects = Pick(requestEngines?.Qwen?.Effects, currentEngines.Qwen?.Effects) ?? "auto",
-                    ReferencesDir = Pick(requestEngines?.Qwen?.ReferencesDir, currentEngines.Qwen?.ReferencesDir) ?? string.Empty,
-                    VoiceBoxDir = Pick(requestEngines?.Qwen?.VoiceBoxDir, currentEngines.Qwen?.VoiceBoxDir) ?? string.Empty,
+                    ReferencesDir = PickAllowEmpty(requestEngines?.Qwen?.ReferencesDir, currentEngines.Qwen?.ReferencesDir) ?? string.Empty,
+                    VoiceBoxDir = PickAllowEmpty(requestEngines?.Qwen?.VoiceBoxDir, currentEngines.Qwen?.VoiceBoxDir) ?? string.Empty,
                 },
                 Lfm3 = new Lfm3TtsSettings
                 {
                     Voice = Pick(requestEngines?.Lfm3?.Voice, currentEngines.Lfm3?.Voice),
                     Model = Pick(requestEngines?.Lfm3?.Model, currentEngines.Lfm3?.Model) ?? string.Empty,
                     Mmproj = Pick(requestEngines?.Lfm3?.Mmproj, currentEngines.Lfm3?.Mmproj) ?? string.Empty,
-                    SpeakerFile = Pick(requestEngines?.Lfm3?.SpeakerFile, currentEngines.Lfm3?.SpeakerFile) ??
+                    SpeakerFile = PickAllowEmpty(requestEngines?.Lfm3?.SpeakerFile, currentEngines.Lfm3?.SpeakerFile) ??
                         string.Empty,
                     NGpuLayers = requestEngines?.Lfm3?.NGpuLayers ?? currentEngines.Lfm3?.NGpuLayers,
                     Threads = requestEngines?.Lfm3?.Threads ?? currentEngines.Lfm3?.Threads,
-                    LlamaDir = Pick(requestEngines?.Lfm3?.LlamaDir, currentEngines.Lfm3?.LlamaDir) ?? string.Empty,
+                    LlamaDir = PickAllowEmpty(requestEngines?.Lfm3?.LlamaDir, currentEngines.Lfm3?.LlamaDir) ?? string.Empty,
                     MaxChars = requestEngines?.Lfm3?.MaxChars ?? currentEngines.Lfm3?.MaxChars,
                     GapMs = requestEngines?.Lfm3?.GapMs ?? currentEngines.Lfm3?.GapMs,
                 },
@@ -639,7 +641,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
                     Port = requestEngines?.SttLfm3?.Port ?? currentEngines.SttLfm3?.Port,
                     NGpuLayers = requestEngines?.SttLfm3?.NGpuLayers ?? currentEngines.SttLfm3?.NGpuLayers,
                     Threads = requestEngines?.SttLfm3?.Threads ?? currentEngines.SttLfm3?.Threads,
-                    LlamaDir = Pick(requestEngines?.SttLfm3?.LlamaDir, currentEngines.SttLfm3?.LlamaDir) ?? string.Empty,
+                    LlamaDir = PickAllowEmpty(requestEngines?.SttLfm3?.LlamaDir, currentEngines.SttLfm3?.LlamaDir) ?? string.Empty,
                 },
                 Llm = new LlmEngineSettings
                 {
@@ -648,7 +650,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
                     BatchSize = requestLlm?.BatchSize ?? currentLlm.BatchSize,
                     GpuLayerCount = requestLlm?.GpuLayerCount ?? currentLlm.GpuLayerCount,
                     Threads = requestLlm?.Threads ?? currentLlm.Threads,
-                    NativeLibDir = Pick(requestLlm?.NativeLibDir, currentLlm.NativeLibDir),
+                    NativeLibDir = PickAllowEmpty(requestLlm?.NativeLibDir, currentLlm.NativeLibDir),
                     Provider = Pick(requestLlm?.Provider, currentLlm.Provider),
                 },
                 Omni = new OmniEngineSettings
@@ -665,8 +667,10 @@ public sealed class AppSettingsStore : IAppSettingsStore
                     Temperature = requestEngines?.Omni?.Temperature ?? currentEngines.Omni?.Temperature,
                     AudioTemperature = requestEngines?.Omni?.AudioTemperature ?? currentEngines.Omni?.AudioTemperature,
                     AudioRepeatPenalty = requestEngines?.Omni?.AudioRepeatPenalty ?? currentEngines.Omni?.AudioRepeatPenalty,
-                    SystemPrompt = Pick(requestEngines?.Omni?.SystemPrompt, currentEngines.Omni?.SystemPrompt) ?? string.Empty,
-                    LlamaDir = Pick(requestEngines?.Omni?.LlamaDir, currentEngines.Omni?.LlamaDir) ?? string.Empty,
+                    SystemPrompt = PickAllowEmpty(requestEngines?.Omni?.SystemPrompt, currentEngines.Omni?.SystemPrompt) ?? string.Empty,
+                    LlamaDir = PickAllowEmpty(requestEngines?.Omni?.LlamaDir, currentEngines.Omni?.LlamaDir) ?? string.Empty,
+                    TtsMaxChars = requestEngines?.Omni?.TtsMaxChars ?? currentEngines.Omni?.TtsMaxChars,
+                    TtsGapMs = requestEngines?.Omni?.TtsGapMs ?? currentEngines.Omni?.TtsGapMs,
                 },
             },
             Ui = new UiSettings
@@ -678,6 +682,9 @@ public sealed class AppSettingsStore : IAppSettingsStore
 
     private static string? Pick(string? requested, string? current) =>
         string.IsNullOrWhiteSpace(requested) ? current : requested;
+
+    private static string? PickAllowEmpty(string? requested, string? current) =>
+        requested is null ? current : requested;
 
     /// <summary>
     /// Merges the defaults field by field: an empty string, a zero or a null means
@@ -730,6 +737,8 @@ public sealed class AppSettingsStore : IAppSettingsStore
         if (qwenEffects is not ("auto" or "none" or "deep" or "radio" or "robotic" or "echo")) qwenEffects = "auto";
 
         var basePath = (engines.BasePath ?? "../models").Trim();
+        if (basePath.Length >= 2 && basePath[0] == '"' && basePath[^1] == '"')
+            basePath = basePath[1..^1].Trim();
         if (basePath.Length == 0) throw new ArgumentException("The models folder cannot be empty.");
 
         var llm = engines.Llm ?? new LlmEngineSettings();
@@ -863,9 +872,11 @@ public sealed class AppSettingsStore : IAppSettingsStore
             throw new ArgumentException("The LLM model must be a GGUF file.");
         if (fileName.StartsWith('/') || fileName.Contains("..", StringComparison.Ordinal))
             throw new ArgumentException("The LLM model path is not valid.");
+        // Allow subfolders under llm/ (e.g. llm/lfm3/model.gguf), while rejecting traversal.
         if (!fileName.StartsWith("llm/", StringComparison.OrdinalIgnoreCase)) fileName = "llm/" + fileName;
-        if (!string.Equals(Path.GetFileName(fileName), fileName[(fileName.IndexOf('/') + 1)..], StringComparison.Ordinal))
-            throw new ArgumentException("The LLM model must be inside the llm folder.");
+        var relative = fileName[(fileName.IndexOf('/') + 1)..];
+        if (relative.Length == 0 || relative.Contains("//", StringComparison.Ordinal) || relative.EndsWith('/'))
+            throw new ArgumentException("The LLM model path is not valid.");
         return fileName;
     }
 

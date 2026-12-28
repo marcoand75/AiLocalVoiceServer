@@ -20,6 +20,8 @@ object SettingsStore {
         prettyPrint = true
     }
 
+    fun exists(context: Context): Boolean = File(context.filesDir, FILE).isFile
+
     fun load(context: Context): EngineSettings {
         val file = File(context.filesDir, FILE)
         if (!file.isFile) return EngineSettings()

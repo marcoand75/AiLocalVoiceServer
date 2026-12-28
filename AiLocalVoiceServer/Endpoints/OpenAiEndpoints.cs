@@ -22,13 +22,11 @@ public static class OpenAiEndpoints
         })
         .Produces<ModelsListResponse>();
 
-        group.MapPost("/chat/completions", async (ChatCompletionRequest req, ChatCompletionService chat,
+        group.MapPost("/chat/completions", async (HttpContext httpContext, ChatCompletionRequest req, ChatCompletionService chat,
             CancellationToken ct) =>
         {
             if (req.Stream)
             {
-                var ms = new MemoryStream();
-                var writer = new StreamWriter(ms, Encoding.UTF8);
                 var id = $"chatcmpl-{Guid.NewGuid():N}";
                 var created = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
                 var model = req.Model;
@@ -43,9 +41,13 @@ public static class OpenAiEndpoints
                     return Results.Problem(ex.Message, statusCode: StatusCodes.Status503ServiceUnavailable);
                 }
 
+                httpContext.Response.ContentType = "text/event-stream; charset=utf-8";
+                httpContext.Response.Headers.CacheControl = "no-cache";
+                httpContext.Response.Headers.Connection = "keep-alive";
+
                 try
                 {
-                    await foreach (var token in stream)
+                    await foreach (var token in stream.WithCancellation(ct))
                     {
                         var chunk = new ChatCompletionChunk
                         {
@@ -57,8 +59,8 @@ public static class OpenAiEndpoints
                                 new() { Index = 0, Delta = new ChatMessage { Role = "assistant", Content = token } }
                             }
                         };
-                        await writer.WriteAsync("data: " + JsonSerializer.Serialize(chunk) + "\n");
-                        await writer.FlushAsync();
+                        await httpContext.Response.WriteAsync("data: " + JsonSerializer.Serialize(chunk) + "\n\n", ct);
+                        await httpContext.Response.Body.FlushAsync(ct);
                     }
 
                     var finalChunk = new ChatCompletionChunk
@@ -71,19 +73,18 @@ public static class OpenAiEndpoints
                             new() { Index = 0, Delta = new ChatMessage(), FinishReason = "stop" }
                         }
                     };
-                    await writer.WriteAsync("data: " + JsonSerializer.Serialize(finalChunk) + "\n");
-                    await writer.WriteAsync("data: [DONE]\n");
-                    await writer.FlushAsync();
+                    await httpContext.Response.WriteAsync("data: " + JsonSerializer.Serialize(finalChunk) + "\n\n", ct);
+                    await httpContext.Response.WriteAsync("data: [DONE]\n\n", ct);
+                    await httpContext.Response.Body.FlushAsync(ct);
                 }
                 catch (ModelNotLoadedException ex)
                 {
-                    await writer.WriteAsync("data: " + JsonSerializer.Serialize(new { error = ex.Message }) + "\n");
-                    await writer.WriteAsync("data: [DONE]\n");
-                    await writer.FlushAsync();
+                    await httpContext.Response.WriteAsync("data: " + JsonSerializer.Serialize(new { error = ex.Message }) + "\n\n", ct);
+                    await httpContext.Response.WriteAsync("data: [DONE]\n\n", ct);
+                    await httpContext.Response.Body.FlushAsync(ct);
                 }
 
-                ms.Position = 0;
-                return Results.Stream(ms, "text/event-stream");
+                return Results.Empty;
             }
 
             try
@@ -199,7 +200,7 @@ public static class OpenAiEndpoints
             _ => Results.Json(new TranscriptionResponse
             {
                 Success = true,
-                Text = result.Text,
+                Text = result.Text ?? string.Empty,
                 Language = result.Language,
                 DurationMs = result.DurationMs
             })

@@ -28,8 +28,10 @@ public partial class SpeechToTextService
             return;
         }
 
-        var ngl = int.TryParse(section["NGpuLayers"] ?? section["GpuLayers"], out var g) ? g : 0;
-        var threads = int.TryParse(section["Threads"], out var t) ? t : 4;
+        var ngl = (!_hw.UseGpu || !_hw.CudaAvailable)
+            ? 0
+            : (int.TryParse(section["NGpuLayers"] ?? section["GpuLayers"], out var g) && g >= 0 ? g : 0);
+        var threads = int.TryParse(section["Threads"], out var t) && t > 0 ? t : 4;
 
         var psi = new ProcessStartInfo(exe)
         {
@@ -47,20 +49,39 @@ public partial class SpeechToTextService
 
         _lfm3Process = Process.Start(psi);
         if (_lfm3Process == null) { _logger.LogError("LFM3-Audio STT: llama-server did not start"); return; }
+        ProcessGuard.Assign(_lfm3Process);
 
         for (var attempt = 0; attempt < 90; attempt++)
         {
-            if (IsPortOpen(_lfm3Port)) { _isLfm3 = true; _provider = "CPU"; _logger.LogInformation("LFM3-Audio STT ready on {Url}", _lfm3BaseUrl); return; }
-            if (_lfm3Process.HasExited) { _logger.LogError("LFM3-Audio STT: llama-server exited with {Code}", _lfm3Process.ExitCode); return; }
+            if (ct.IsCancellationRequested)
+            {
+                StopLfm3Process();
+                return;
+            }
+            if (IsPortOpen(_lfm3Port))
+            {
+                _isLfm3 = true;
+                _provider = ngl > 0 ? "cuda" : "cpu";
+                _logger.LogInformation("LFM3-Audio STT ready on {Url} (ngl={Ngl})", _lfm3BaseUrl, ngl);
+                return;
+            }
+            if (_lfm3Process.HasExited)
+            {
+                _logger.LogError("LFM3-Audio STT: llama-server exited with {Code}", _lfm3Process.ExitCode);
+                StopLfm3Process();
+                return;
+            }
             await Task.Delay(1000, ct);
         }
 
         _logger.LogError("LFM3-Audio STT: llama-server did not open port {Port}", _lfm3Port);
+        StopLfm3Process();
     }
 
     private void StopLfm3Process()
     {
         try { if (_lfm3Process != null && !_lfm3Process.HasExited) _lfm3Process.Kill(entireProcessTree: true); } catch { }
+        try { _lfm3Process?.Dispose(); } catch { }
         _lfm3Process = null;
     }
 

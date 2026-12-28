@@ -128,7 +128,7 @@ const DICT = {
 
     'tech.title': 'Tecnologia — AiLocalVoiceServer',
     'tech.meta': 'Architettura, motori, backend GPU e gestione della memoria.',
-    'tech.hero.title': 'Come<span class="accent">è</span> fatto',
+    'tech.hero.title': 'Come <span class="accent">è</span> fatto',
     'tech.hero.text': 'Tre runtime, due formati di modello, un contratto API.',
     'tech.arch.title': 'Architettura',
     'tech.arch.lead': 'Componenti e flussi.',

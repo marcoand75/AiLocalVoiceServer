@@ -41,12 +41,17 @@ public static class ManagementEndpoints
             var beforeLlm = beforeEngines.Llm ?? new LlmEngineSettings();
             var afterLlm = afterEngines.Llm ?? new LlmEngineSettings();
 
-            var deviceChanged = !string.Equals(beforeHardware.Device, afterHardware.Device, StringComparison.OrdinalIgnoreCase);
+            var hardwareChanged = !string.Equals(beforeHardware.Device, afterHardware.Device, StringComparison.OrdinalIgnoreCase)
+                || beforeHardware.CudaDeviceId != afterHardware.CudaDeviceId
+                || beforeHardware.VramHeadroomMb != afterHardware.VramHeadroomMb
+                || beforeHardware.ProbeCuda != afterHardware.ProbeCuda;
+            var basePathChanged = !string.Equals(beforeEngines.BasePath, afterEngines.BasePath, StringComparison.OrdinalIgnoreCase);
             // Switching between text and omni restarts every engine: the recognition and the
             // synthesis are served by the chat server, so they must reload with it.
             var providerChanged = !string.Equals(beforeLlm.Provider, afterLlm.Provider, StringComparison.OrdinalIgnoreCase);
             var omniChanged = !EngineSettingsComparer.SameOmni(beforeEngines.Omni, afterEngines.Omni);
-            var llmChanged = deviceChanged
+            var llmChanged = hardwareChanged
+                || basePathChanged
                 || providerChanged
                 || omniChanged
                 || beforeLlm.FileName != afterLlm.FileName
@@ -55,12 +60,14 @@ public static class ManagementEndpoints
                 || beforeLlm.GpuLayerCount != afterLlm.GpuLayerCount
                 || beforeLlm.Threads != afterLlm.Threads
                 || beforeLlm.NativeLibDir != afterLlm.NativeLibDir;
-            var sttChanged = deviceChanged
+            var sttChanged = hardwareChanged
+                || basePathChanged
                 || providerChanged
                 || beforeEngines.SttProvider != afterEngines.SttProvider
                 || beforeEngines.SttThreads != afterEngines.SttThreads
-                || EngineSettingsComparer.Same(beforeEngines.SttLfm3, afterEngines.SttLfm3) == false;
-            var ttsChanged = deviceChanged
+                || EngineSettingsComparer.SameSttLfm3(beforeEngines.SttLfm3, afterEngines.SttLfm3) == false;
+            var ttsChanged = hardwareChanged
+                || basePathChanged
                 || providerChanged
                 || beforeEngines.TtsProvider != afterEngines.TtsProvider
                 || beforeEngines.TtsThreads != afterEngines.TtsThreads
@@ -72,28 +79,25 @@ public static class ManagementEndpoints
                 || beforeEngines.Qwen?.Effects != afterEngines.Qwen?.Effects
                 || beforeEngines.Qwen?.ReferencesDir != afterEngines.Qwen?.ReferencesDir
                 || beforeEngines.Qwen?.VoiceBoxDir != afterEngines.Qwen?.VoiceBoxDir
-                || EngineSettingsComparer.Same(beforeEngines.Lfm3, afterEngines.Lfm3) == false;
+                || EngineSettingsComparer.SameTtsLfm3(beforeEngines.Lfm3, afterEngines.Lfm3) == false;
 
             var reloaded = new List<string>();
             try
             {
                 if (llmChanged || beforeServices.Llm != afterServices.Llm)
                 {
-                    if (afterServices.Llm == "auto") await llm.ReloadAsync(ct);
-                    else await llm.StopAsync(ct);
-                    reloaded.Add("llm");
+                    if (afterServices.Llm == "disabled") { await llm.StopAsync(ct); reloaded.Add("llm"); }
+                    else if (afterServices.Llm == "auto" || (afterServices.Llm == "manual" && await llm.IsLoaded)) { await llm.ReloadAsync(ct); reloaded.Add("llm"); }
                 }
                 if (sttChanged || beforeServices.Stt != afterServices.Stt)
                 {
-                    if (afterServices.Stt == "auto") await stt.ReloadAsync(ct);
-                    else await stt.StopAsync(ct);
-                    reloaded.Add("stt");
+                    if (afterServices.Stt == "disabled") { await stt.StopAsync(ct); reloaded.Add("stt"); }
+                    else if (afterServices.Stt == "auto" || (afterServices.Stt == "manual" && await stt.IsLoaded)) { await stt.ReloadAsync(ct); reloaded.Add("stt"); }
                 }
                 if (ttsChanged || beforeServices.Tts != afterServices.Tts)
                 {
-                    if (afterServices.Tts == "auto") await tts.ReloadAsync(ct);
-                    else await tts.StopAsync(ct);
-                    reloaded.Add("tts");
+                    if (afterServices.Tts == "disabled") { await tts.StopAsync(ct); reloaded.Add("tts"); }
+                    else if (afterServices.Tts == "auto" || (afterServices.Tts == "manual" && await tts.IsLoaded)) { await tts.ReloadAsync(ct); reloaded.Add("tts"); }
                 }
             }
             catch (Exception ex)
@@ -140,7 +144,7 @@ public static class ManagementEndpoints
                     loaded = await llm.IsLoaded,
                     provider = llmIsOmni ? "Omni" : (llmSettings.FileName ?? "").Contains("qwen", StringComparison.OrdinalIgnoreCase) ? "Qwen" : "GGUF",
                     runtime = h.LlmMode.ToUpperInvariant(),
-                    threads = llmIsOmni ? (engines.Omni?.Threads ?? 4) : llmSettings.Threads ?? 4,
+                    threads = (int?)(llmIsOmni ? (engines.Omni?.Threads ?? 4) : llmSettings.Threads ?? 4),
                     startup = services.Llm ?? "auto",
                     disabled = services.Llm == "disabled",
                 },
@@ -154,7 +158,7 @@ public static class ManagementEndpoints
                     provider = llmIsOmni ? "OMNI" : (engines.SttProvider ?? "cpu").ToUpperInvariant(),
                     runtime = llmIsOmni ? "llama-server"
                         : sttIsLfm3 ? "llama-server" : h.SttMode.ToUpperInvariant(),
-                    threads = llmIsOmni ? (engines.Omni?.Threads ?? 4) : sttIsLfm3 ? (engines.SttLfm3?.Threads ?? 4) : (engines.SttThreads ?? 2),
+                    threads = (int?)(llmIsOmni ? (engines.Omni?.Threads ?? 4) : sttIsLfm3 ? (engines.SttLfm3?.Threads ?? 4) : (engines.SttThreads ?? 2)),
                     startup = services.Stt ?? "auto",
                     disabled = services.Stt == "disabled",
                 },
@@ -168,7 +172,7 @@ public static class ManagementEndpoints
                     loaded = await tts.IsLoaded,
                     provider = llmIsOmni ? "OMNI" : (engines.TtsProvider ?? "cpu").ToUpperInvariant(),
                     runtime = !ttsInfo.Loaded ? "non caricato" : ttsBackend,
-                    threads = llmIsOmni ? (engines.Omni?.Threads ?? 4) : engines.TtsThreads ?? 6,
+                    threads = llmIsOmni ? (engines.Omni?.Threads ?? 4) : ttsIsLfm3 ? (engines.Lfm3?.Threads ?? 4) : ttsIsQwen ? (int?)null : (engines.TtsThreads ?? 6),
                     startup = services.Tts ?? "auto",
                     disabled = services.Tts == "disabled",
                 },
@@ -244,16 +248,49 @@ public static class ManagementEndpoints
             return Results.Ok(new { name = key, startup = type, filePath = settings.FilePath });
         });
 
-        // ---- the LLM models ----------------------------------------------------------
+        // ---- the LLM models & folder status ------------------------------------------
         group.MapGet("/llm/models", (IConfiguration cfg, IWebHostEnvironment env) =>
         {
-            var basePath = ModelPaths.ResolveBasePath(cfg, env);
-            var dir = Path.Combine(basePath, "llm");
-            var files = Directory.Exists(dir)
-                ? Directory.GetFiles(dir, "*.gguf").Select(Path.GetFileName).Where(f => f != null).Select(f => f!).ToList()
+            var status = ModelPaths.InspectBasePath(cfg, env);
+            var files = status.HasLlmDir
+                ? ModelPaths.ListLlmModelFiles(status.ResolvedPath)
                 : new List<string>();
             var current = cfg["Models:Llm:FileName"];
-            return Results.Ok(new { current, models = files, basePath });
+            return Results.Ok(new
+            {
+                current,
+                models = files,
+                basePath = status.ResolvedPath,
+                configuredBasePath = status.ConfiguredPath,
+                exists = status.Exists,
+                autoNestedModels = status.AutoNestedModels,
+            });
+        });
+
+        group.MapGet("/models/status", (IConfiguration cfg, IWebHostEnvironment env) =>
+        {
+            var status = ModelPaths.InspectBasePath(cfg, env);
+            var nativeCfg = cfg["Models:Llm:NativeLibDir"] ?? "llamacpp";
+            var nativeDir = LlamaNative.FindNativeDir(nativeCfg);
+            var nativeExists = !string.IsNullOrEmpty(nativeDir) && Directory.Exists(nativeDir);
+            var hasLlamaServer = nativeExists && File.Exists(Path.Combine(nativeDir!, "llama-server.exe"));
+            var hasLlamaTts = nativeExists && File.Exists(Path.Combine(nativeDir!, "llama-tts.exe"));
+            return Results.Ok(new
+            {
+                configuredPath = status.ConfiguredPath,
+                resolvedPath = status.ResolvedPath,
+                exists = status.Exists,
+                autoNestedModels = status.AutoNestedModels,
+                hasLlmDir = status.HasLlmDir,
+                hasSttDir = status.HasSttDir,
+                hasTtsDir = status.HasTtsDir,
+                llmModelCount = status.LlmModelCount,
+                nativeConfigured = nativeCfg,
+                nativeDir = nativeDir ?? string.Empty,
+                nativeExists,
+                hasLlamaServer,
+                hasLlamaTts,
+            });
         });
 
         group.MapPost("/llm/select", async (LlmSelectRequest req, IChatInferenceService llm,
@@ -277,6 +314,122 @@ public static class ManagementEndpoints
         {
             return Results.Ok(tracker.Recent(take ?? 50));
         });
+
+        group.MapGet("/logs", (IServerLogStore logs, int? take, string? level) =>
+        {
+            return Results.Ok(logs.Recent(take ?? 150, level));
+        });
+
+        group.MapDelete("/logs", (IServerLogStore logs) =>
+        {
+            logs.Clear();
+            return Results.Ok(new { cleared = true });
+        });
+
+        // ---- system prompt profiles (selectable by API via system_prompt_id) ---------
+        group.MapGet("/prompts", (IPromptStore prompts) =>
+            Results.Ok(prompts.GetState()));
+
+        group.MapPost("/prompts", (PromptUpsertRequest req, IPromptStore prompts) =>
+        {
+            try
+            {
+                var created = prompts.Create(new SystemPromptProfile
+                {
+                    Id = req.Id ?? string.Empty,
+                    Name = req.Name ?? string.Empty,
+                    Description = req.Description ?? string.Empty,
+                    Prompt = req.Prompt ?? string.Empty,
+                }, req.SetAsDefault == true);
+                return Results.Ok(new { prompt = created, state = prompts.GetState() });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        group.MapPut("/prompts/{id}", (string id, PromptUpsertRequest req, IPromptStore prompts) =>
+        {
+            try
+            {
+                var updated = prompts.Update(id, new SystemPromptProfile
+                {
+                    Id = id,
+                    Name = req.Name ?? string.Empty,
+                    Description = req.Description ?? string.Empty,
+                    Prompt = req.Prompt ?? string.Empty,
+                });
+                return Results.Ok(new { prompt = updated, state = prompts.GetState() });
+            }
+            catch (KeyNotFoundException ex) { return Results.NotFound(new { error = ex.Message }); }
+            catch (ArgumentException ex) { return Results.BadRequest(new { error = ex.Message }); }
+        });
+
+        group.MapPut("/prompts/{id}/default", (string id, IPromptStore prompts) =>
+        {
+            try
+            {
+                var def = prompts.SetDefault(id);
+                return Results.Ok(new { prompt = def, state = prompts.GetState() });
+            }
+            catch (KeyNotFoundException ex) { return Results.NotFound(new { error = ex.Message }); }
+            catch (ArgumentException ex) { return Results.BadRequest(new { error = ex.Message }); }
+        });
+
+        group.MapDelete("/prompts/{id}", (string id, IPromptStore prompts) =>
+        {
+            try
+            {
+                var ok = prompts.Delete(id);
+                return ok ? Results.Ok(new { deleted = true, state = prompts.GetState() })
+                          : Results.NotFound(new { error = $"Prompt '{id}' not found." });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        // ---- setup wizards: environment check & model downloads ----------------------
+        group.MapGet("/environment/check", async (EnvironmentCheckService checker, CancellationToken ct) =>
+            Results.Ok(await checker.RunAsync(ct)));
+
+        group.MapPost("/models/folder/init", (ModelCatalogService catalog) =>
+        {
+            try
+            {
+                var basePath = catalog.InitializeFolders();
+                return Results.Ok(new { initialized = true, basePath });
+            }
+            catch (Exception ex)
+            {
+                return Results.Problem(ex.Message, statusCode: 500);
+            }
+        });
+
+        group.MapGet("/models/catalog", (ModelCatalogService catalog) =>
+        {
+            var (basePath, items) = catalog.GetCatalog();
+            return Results.Ok(new { basePath, items });
+        });
+
+        group.MapGet("/models/downloads", (ModelCatalogService catalog) =>
+            Results.Ok(catalog.GetDownloads()));
+
+        group.MapPost("/models/download/{id}", (string id, ModelCatalogService catalog) =>
+        {
+            try
+            {
+                var started = catalog.StartDownload(id);
+                return Results.Accepted("/api/models/downloads", started);
+            }
+            catch (KeyNotFoundException ex) { return Results.NotFound(new { error = ex.Message }); }
+            catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+        });
+
+        group.MapPost("/models/download/{id}/cancel", (string id, ModelCatalogService catalog) =>
+            Results.Ok(new { cancelled = catalog.CancelDownload(id) }));
 
         // ---- the defaults (the web page writes them, the API uses them) --------------
         group.MapGet("/defaults", (IDefaultsService defaults) => Results.Ok(defaults.Current));
@@ -302,15 +455,14 @@ public static class ManagementEndpoints
 
         // Downloads the Qwen3-TTS Base model (voice cloning, ~5.5 GB) in the background:
         // the answer is immediate, the progress is in the server console.
-        group.MapPost("/tts/qwen/download-base", (ITextToSpeechService tts) =>
+        group.MapPost("/tts/qwen/download-base", (ITextToSpeechService tts, ILogger<Program> logger) =>
         {
             _ = Task.Run(async () =>
             {
                 try { await tts.DownloadQwenBaseAsync(CancellationToken.None); }
                 catch (Exception ex)
                 {
-                    // DownloadQwenBaseAsync logs the reason; nothing else to do here.
-                    _ = ex;
+                    logger.LogError(ex, "Qwen3-TTS Base background download failed");
                 }
             });
 
@@ -365,6 +517,7 @@ public static class ManagementEndpoints
 
 public record StartupTypeRequest(string? Type);
 public record LlmSelectRequest(string? FileName);
+public record PromptUpsertRequest(string? Id, string? Name, string? Description, string? Prompt, bool? SetAsDefault);
 
 /// <summary>Compares the settings that make an engine reload (they are value objects).</summary>
 internal static class EngineSettingsComparer
@@ -375,6 +528,17 @@ internal static class EngineSettingsComparer
         && string.Equals(a?.LlamaDir, b?.LlamaDir, StringComparison.OrdinalIgnoreCase)
         && a?.NGpuLayers == b?.NGpuLayers
         && a?.Threads == b?.Threads;
+
+    public static bool SameTtsLfm3(Lfm3TtsSettings? a, Lfm3TtsSettings? b) =>
+        Same(a, b)
+        && string.Equals(a?.Voice, b?.Voice, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(a?.SpeakerFile, b?.SpeakerFile, StringComparison.OrdinalIgnoreCase)
+        && a?.MaxChars == b?.MaxChars
+        && a?.GapMs == b?.GapMs;
+
+    public static bool SameSttLfm3(Lfm3SttSettings? a, Lfm3SttSettings? b) =>
+        Same(a, b)
+        && a?.Port == b?.Port;
 
     public static bool SameOmni(OmniEngineSettings? a, OmniEngineSettings? b) =>
         string.Equals(a?.Model, b?.Model, StringComparison.OrdinalIgnoreCase)
@@ -388,5 +552,9 @@ internal static class EngineSettingsComparer
         && a?.ContextSize == b?.ContextSize
         && a?.NGpuLayers == b?.NGpuLayers
         && a?.Threads == b?.Threads
-        && a?.Temperature == b?.Temperature;
+        && a?.Temperature == b?.Temperature
+        && a?.AudioTemperature == b?.AudioTemperature
+        && a?.AudioRepeatPenalty == b?.AudioRepeatPenalty
+        && a?.TtsMaxChars == b?.TtsMaxChars
+        && a?.TtsGapMs == b?.TtsGapMs;
 }

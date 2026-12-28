@@ -1,4 +1,4 @@
-# Genera site/assets/stats.js a partire dal repository.
+﻿# Genera site/assets/stats.js a partire dal repository.
 # Uso:  pwsh site/tools/site_update.ps1
 #       (oppure da PowerShell:  & .\site\tools\site_update.ps1)
 #
@@ -28,14 +28,14 @@ try { $commits = [int](git rev-list --count HEAD 2>$null) } catch { $commits = 0
 # Il confronto e' case-sensitive ('Models' e' il codice C#, 'models' sono i pesi).
 $excludeDirs = @(
   '.git', '.github', '.gradle', '.kotlin', '.idea', '.vs', '.vscode', '.playwright-mcp',
-  'bin', 'obj', 'build', 'out', 'dist', 'llamacpp', 'models', 'native', 'node_modules',
-  'TestResults', 'artifacts'
+  'bin', 'obj', 'build', 'build-pc', 'build-pc-noomp', 'out', 'dist', 'llamacpp', 'models', 'native', 'node_modules',
+  'TestResults', 'artifacts', 'logs'
 )
 
 $repoFiles = @(Get-ChildItem -LiteralPath $repoRoot -Recurse -File -Force | Where-Object {
   $relative = $_.FullName.Substring($repoRoot.Length + 1) -replace '\\', '/'
   $segments = $relative -split '/'
-  -not ($segments | Where-Object { $excludeDirs -ccontains $_ })
+  -not ($segments | Where-Object { $excludeDirs -ccontains $_ -or $_ -like 'build-pc-*' })
 })
 
 $files = $repoFiles.Count

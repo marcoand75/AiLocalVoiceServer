@@ -23,7 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Refresh
@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -57,7 +58,12 @@ class MainActivity : ComponentActivity() {
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
+
+        ApiServer.appVersion = runCatching {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "1.1.0"
+        }.getOrDefault("1.1.0")
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED
@@ -94,12 +100,21 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onDestroy() {
+        if (isFinishing) {
+            ServiceDiscoveryAnnouncer.stop()
+            ApiServer.stop()
+            LlamaEngine.free()
+        }
+        super.onDestroy()
+    }
 }
 
-private enum class Section(val label: String) {
-    MOTORE("Motore"),
-    CHAT("Chat"),
-    LOG("Log"),
+private enum class Section(val key: String, val fallback: String) {
+    MOTORE("android.tabMotore", "Motore"),
+    CHAT("android.tabChat", "Chat"),
+    LOG("android.tabLog", "Log"),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -122,10 +137,20 @@ private fun Dashboard() {
     var mmprojPath by remember { mutableStateOf(initialPaths.second) }
 
     // Engine selection, persisted (mirrors the desktop settings.json).
+    val hasSettingsFile = remember { SettingsStore.exists(context) }
     val initialSettings = remember { SettingsStore.load(context) }
-    // CPU by default: on this Adreno 825 OpenCL is correct but slower in decode
-    // (~7 tok/s vs ~15-19 on CPU) and aborts on long prompts. Raise it to offload.
-    var gpuLayers by remember { mutableFloatStateOf(initialSettings.gpuLayers.toFloat()) }
+    val initialGpuSupported = remember {
+        val info = GpuInfo.detect(context)
+        val libDir = context.applicationInfo.nativeLibraryDir
+        val hasVk = File(libDir, "libggml-vulkan.so").exists()
+        val hasCl = File(libDir, "libggml-opencl.so").exists()
+        (hasVk && info.vulkanSupported) || (hasCl && (info.gpu.contains("Adreno", true) || info.soc.contains("Qualcomm", true)))
+    }
+    var gpuLayers by remember {
+        mutableFloatStateOf(
+            (if (!hasSettingsFile && initialSettings.gpuLayers == 0 && initialGpuSupported) 99 else initialSettings.gpuLayers).toFloat(),
+        )
+    }
     var port by remember { mutableFloatStateOf(initialSettings.port.toFloat()) }
     var language by remember { mutableStateOf(initialSettings.stt.language) }
     var voice by remember { mutableStateOf(initialSettings.tts.voice) }
@@ -139,11 +164,12 @@ private fun Dashboard() {
     var speed by remember { mutableFloatStateOf(initialSettings.tts.speed) }
     var steps by remember { mutableFloatStateOf(initialSettings.tts.steps.toFloat()) }
     var translate by remember { mutableStateOf(initialSettings.stt.translate) }
+    val customSystemPrompt = remember { initialSettings.llm.systemPrompt }
 
     var loaded by remember { mutableStateOf(false) }
     var serverUp by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Pronto") }
+    var status by remember { mutableStateOf(Lang.s("android.ready", "Pronto")) }
     var bindAddress by remember { mutableStateOf(initialSettings.bindAddress) }
 
     var draft by remember { mutableStateOf("") }
@@ -184,6 +210,7 @@ private fun Dashboard() {
             provider = llmProvider,
             model = modelPath,
             temperature = temperature,
+            systemPrompt = customSystemPrompt,
         ),
         stt = SttEngineSettings(
             provider = sttProvider,
@@ -242,7 +269,11 @@ private fun Dashboard() {
                 if (paths.first != null) modelPath = paths.first!!
                 if (paths.second != null) mmprojPath = paths.second!!
                 busy = false
-                status = if (files.isEmpty()) "Nessun file .gguf nella cartella" else "File copiati nella cartella dell'app"
+                status = if (files.isEmpty()) {
+                    Lang.s("android.noGgufFound", "Nessun file .gguf nella cartella")
+                } else {
+                    Lang.s("android.filesCopied", "File copiati nella cartella dell'app")
+                }
             }
         }
     }
@@ -254,7 +285,7 @@ private fun Dashboard() {
     fun startEngine(port: Int, bind: String) {
         if (busy) return
         busy = true
-        status = "Caricamento del modello…"
+        status = Lang.s("android.loading", "Caricamento del modello…")
         // Apply the env overrides before contextSize is read.
         LlamaEngine.prepare()
         LlamaEngine.gpuLayers = gpuLayers.toInt()
@@ -262,21 +293,27 @@ private fun Dashboard() {
         LlamaEngine.sttProvider = sttProvider
         LlamaEngine.ttsProvider = ttsProvider
         scope.launch {
-            val ok = withContext(Dispatchers.Default) {
-                LlamaEngine.load(modelPath.trim(), mmprojPath.trim(), gpuLayers.toInt(), 4, LlamaEngine.contextSize)
+            try {
+                val ok = withContext(Dispatchers.Default) {
+                    LlamaEngine.load(modelPath.trim(), mmprojPath.trim(), gpuLayers.toInt(), 4, LlamaEngine.contextSize)
+                }
+                loaded = ok
+                if (ok) {
+                    ApiServer.settings = currentSettings()
+                    ApiServer.settingsSaver = { SettingsStore.save(context, it) }
+                    ApiServer.start(port, bindAddress = bind)
+                    serverUp = true
+                    ServiceDiscoveryAnnouncer.start(context, port, android.os.Build.MODEL ?: "android")
+                    status = Lang.s("android.engineActive", "Motore attivo · API :{port}").replace("{port}", port.toString())
+                } else {
+                    status = LlamaEngine.lastError ?: Lang.s("android.loadError", "errore di caricamento")
+                }
+            } catch (t: Throwable) {
+                LogFile.append("engine", "startEngine error: ${t.message}")
+                status = t.message ?: Lang.s("android.loadError", "errore di caricamento")
+            } finally {
+                busy = false
             }
-            loaded = ok
-            if (ok) {
-                ApiServer.settings = currentSettings()
-                ApiServer.settingsSaver = { SettingsStore.save(context, it) }
-                ApiServer.start(port, bindAddress = bind)
-                serverUp = true
-                ServiceDiscoveryAnnouncer.start(context, port, android.os.Build.MODEL ?: "android")
-                status = "Motore attivo · API :$port"
-            } else {
-                status = LlamaEngine.lastError ?: "errore di caricamento"
-            }
-            busy = false
         }
     }
 
@@ -286,7 +323,7 @@ private fun Dashboard() {
         LlamaEngine.free()
         serverUp = false
         loaded = false
-        status = "Motore fermo"
+        status = Lang.s("android.engineStopped", "motore fermo")
     }
 
     // Auto start, once per process.
@@ -335,7 +372,8 @@ private fun Dashboard() {
                     Column {
                         Text("AiLocalVoiceServer", fontWeight = FontWeight.SemiBold)
                         Text(
-                            if (loaded) "LFM3-Omni · ${LlamaEngine.backendLabel()}" else "motore fermo",
+                            if (loaded) "LFM3-Omni · ${LlamaEngine.backendLabel()}"
+                            else Lang.s("android.engineStopped", "motore fermo"),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -353,7 +391,7 @@ private fun Dashboard() {
                     )
                     AssistChip(
                         onClick = { },
-                        label = { Text(if (serverUp) "API" else "off") },
+                        label = { Text(if (serverUp) "API" else Lang.s("android.apiOff", "off")) },
                         colors = AssistChipDefaults.assistChipColors(
                             containerColor = if (serverUp) MaterialTheme.colorScheme.primaryContainer
                             else MaterialTheme.colorScheme.surfaceVariant,
@@ -365,6 +403,7 @@ private fun Dashboard() {
         bottomBar = {
             NavigationBar {
                 Section.entries.forEach { item ->
+                    val itemLabel = Lang.s(item.key, item.fallback)
                     NavigationBarItem(
                         selected = section == item,
                         onClick = { section = item },
@@ -372,13 +411,13 @@ private fun Dashboard() {
                             Icon(
                                 imageVector = when (item) {
                                     Section.MOTORE -> Icons.Default.Memory
-                                    Section.CHAT -> Icons.Default.Chat
+                                    Section.CHAT -> Icons.AutoMirrored.Filled.Chat
                                     Section.LOG -> Icons.Default.Terminal
                                 },
-                                contentDescription = item.label,
+                                contentDescription = itemLabel,
                             )
                         },
-                        label = { Text(item.label) },
+                        label = { Text(itemLabel) },
                     )
                 }
             }
@@ -436,11 +475,21 @@ private fun Dashboard() {
                     chat = chat + ("user" to text)
                     busy = true
                     scope.launch {
-                        val answer = withContext(Dispatchers.Default) {
-                            LlamaEngine.chat(chat.map { it.first to it.second }, 256, 0.7f)
+                        try {
+                            val turns = buildList {
+                                add("system" to ApiServer.DEFAULT_SYSTEM_PROMPT)
+                                chat.forEach { add(it.first to it.second) }
+                            }
+                            val answer = withContext(Dispatchers.Default) {
+                                LlamaEngine.chat(turns, 256, temperature)
+                            }
+                            chat = chat + ("assistant" to answer)
+                        } catch (t: Throwable) {
+                            LogFile.append("chat", "chat error: ${t.message}")
+                            snackbar.showSnackbar(t.message ?: Lang.s("android.loadError", "errore"))
+                        } finally {
+                            busy = false
                         }
-                        chat = chat + ("assistant" to answer)
-                        busy = false
                     }
                 },
                 onClearChats = {
@@ -448,18 +497,44 @@ private fun Dashboard() {
                     chat = emptyList()
                 },
                 onVoice = {
+                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
+                        != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        scope.launch {
+                            snackbar.showSnackbar(
+                                Lang.s("android.micPermissionRequired", "Concedi il permesso microfono nelle impostazioni dell'app."),
+                            )
+                        }
+                        return@ChatScreen
+                    }
                     busy = true
                     scope.launch {
-                        val wav = withContext(Dispatchers.Default) { Recorder.record(4000) }
-                        val pcm = Pcm.wavToPcm16(wav)
-                        val text = withContext(Dispatchers.Default) { LlamaEngine.transcribe(pcm, language) }
-                        val answer = withContext(Dispatchers.Default) {
-                            LlamaEngine.chat(listOf("user" to text), 256, 0.7f)
+                        try {
+                            val wav = withContext(Dispatchers.Default) { Recorder.record(4000) }
+                            if (wav.size <= 44) {
+                                snackbar.showSnackbar(
+                                    Lang.s("android.micUnavailable", "Microfono non disponibile."),
+                                )
+                                return@launch
+                            }
+                            val pcm = Pcm.wavToPcm16(wav)
+                            val text = withContext(Dispatchers.Default) { LlamaEngine.transcribe(pcm, language) }
+                            val answer = withContext(Dispatchers.Default) {
+                                LlamaEngine.chat(
+                                    listOf("system" to ApiServer.DEFAULT_SYSTEM_PROMPT, "user" to text),
+                                    256,
+                                    temperature,
+                                )
+                            }
+                            val speech = withContext(Dispatchers.Default) { LlamaEngine.speak(answer, voice, language) }
+                            chat = chat + ("user" to text) + ("assistant" to answer)
+                            Player.play(context, speech)
+                        } catch (t: Throwable) {
+                            LogFile.append("voice", "voice error: ${t.message}")
+                            snackbar.showSnackbar(t.message ?: Lang.s("android.micUnavailable", "Microfono non disponibile."))
+                        } finally {
+                            busy = false
                         }
-                        val speech = withContext(Dispatchers.Default) { LlamaEngine.speak(answer, voice, language) }
-                        chat = chat + ("user" to text) + ("assistant" to answer)
-                        Player.play(speech)
-                        busy = false
                     }
                 },
             )
@@ -523,12 +598,12 @@ private fun EngineScreen(
         if (!storageGranted) {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Accesso ai file non consentito", fontWeight = FontWeight.SemiBold)
+                    Text(Lang.s("android.storageTitle", "Accesso ai file non consentito"), fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Il modello nella cartella Download non è leggibile. Concedi l'accesso per avviare il motore.",
+                        Lang.s("android.storageDesc", "Il modello nella cartella Download non è leggibile. Concedi l'accesso per avviare il motore."),
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    Button(onClick = onGrantStorage) { Text("Consenti accesso ai file") }
+                    Button(onClick = onGrantStorage) { Text(Lang.s("android.storageGrant", "Consenti accesso ai file")) }
                 }
             }
         }
@@ -536,7 +611,7 @@ private fun EngineScreen(
         // Engine routing, mirroring the desktop settings (Models:Llm/Stt/Tts:Provider).
         Card {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Motori", fontWeight = FontWeight.SemiBold)
+                Text(Lang.s("android.engines", "Motori"), fontWeight = FontWeight.SemiBold)
                 Text("LLM", style = MaterialTheme.typography.labelMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
@@ -547,7 +622,7 @@ private fun EngineScreen(
                     FilterChip(
                         selected = llmProvider == EngineSettings.PROVIDER_TEXT,
                         onClick = { onLlmProvider(EngineSettings.PROVIDER_TEXT) },
-                        label = { Text("Solo testo") },
+                        label = { Text(Lang.s("android.textOnly", "Solo testo")) },
                     )
                 }
                 Text("STT", style = MaterialTheme.typography.labelMedium)
@@ -585,7 +660,7 @@ private fun EngineScreen(
                     )
                 }
                 if (voices.isNotEmpty()) {
-                    Text("Voce", style = MaterialTheme.typography.labelMedium)
+                    Text(Lang.s("android.voice", "Voce"), style = MaterialTheme.typography.labelMedium)
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -606,24 +681,24 @@ private fun EngineScreen(
         // (same idea as the desktop Models:Llm / Models:Stt / Models:Tts sections).
         Card {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Parametri", fontWeight = FontWeight.SemiBold)
+                Text(Lang.s("android.parameters", "Parametri"), fontWeight = FontWeight.SemiBold)
                 Text(
-                    "LLM · temperatura %.2f".format(temperature),
+                    "${Lang.s("android.llmTemp", "LLM · temperatura")} %.2f".format(temperature),
                     style = MaterialTheme.typography.labelMedium,
                 )
                 Slider(value = temperature, onValueChange = onTemperature, valueRange = 0f..2f)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("STT · traduci in inglese", modifier = Modifier.weight(1f))
+                    Text(Lang.s("android.sttTranslate", "STT · traduci in inglese"), modifier = Modifier.weight(1f))
                     Switch(checked = translate, onCheckedChange = onTranslate)
                 }
                 Text(
-                    "TTS · velocità %.2f".format(speed),
+                    "${Lang.s("android.ttsSpeed", "TTS · velocità")} %.2f".format(speed),
                     style = MaterialTheme.typography.labelMedium,
                 )
                 Slider(value = speed, onValueChange = onSpeed, valueRange = 0.5f..2f)
                 if (ttsProvider == EngineSettings.TTS_SUPERTONIC) {
                     Text(
-                        "Supertonic · step %d".format(steps.toInt()),
+                        "${Lang.s("android.supertonicSteps", "Supertonic · step")} %d".format(steps.toInt()),
                         style = MaterialTheme.typography.labelMedium,
                     )
                     Slider(value = steps, onValueChange = onSteps, valueRange = 4f..32f)
@@ -639,19 +714,27 @@ private fun EngineScreen(
                         Text(status, style = MaterialTheme.typography.bodySmall)
                     }
                     FilledTonalButton(onClick = { if (loaded) onStop() else onStart(port.toInt(), bindAddress) }, enabled = !busy) {
-                        Text(if (loaded) "Ferma" else "Avvia")
+                        Text(if (loaded) Lang.s("action.stop", "Ferma") else Lang.s("action.start", "Avvia"))
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AssistChip(onClick = { }, label = { Text(backend) })
                     Spacer(Modifier.width(8.dp))
-                    AssistChip(onClick = { }, label = { Text(if (serverUp) "API :${port.toInt()}" else "API ferma") })
+                    AssistChip(
+                        onClick = { },
+                        label = {
+                            Text(
+                                if (serverUp) "API :${port.toInt()}"
+                                else Lang.s("android.apiStopped", "API ferma")
+                            )
+                        },
+                    )
                 }
                 HorizontalDivider()
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Avvio automatico", style = MaterialTheme.typography.bodyMedium)
-                        Text("All'apertura dell'app", style = MaterialTheme.typography.labelSmall)
+                        Text(Lang.s("android.autoStart", "Avvio automatico"), style = MaterialTheme.typography.bodyMedium)
+                        Text(Lang.s("android.autoStartDesc", "All'apertura dell'app"), style = MaterialTheme.typography.labelSmall)
                     }
                     Switch(checked = autoStart, onCheckedChange = onAutoStart)
                 }
@@ -660,10 +743,10 @@ private fun EngineScreen(
 
         Card {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Modello", fontWeight = FontWeight.SemiBold)
+                Text(Lang.s("android.model", "Modello"), fontWeight = FontWeight.SemiBold)
                 // The path is shown as a folder plus a chip with the file name (no extension).
                 Text(
-                    "Cartella: ${modelPath.substringBeforeLast('/', "/sdcard")}",
+                    "${Lang.s("android.folder", "Cartella")}: ${modelPath.substringBeforeLast('/', "/sdcard")}",
                     style = MaterialTheme.typography.labelSmall,
                 )
                 AssistChip(
@@ -678,10 +761,10 @@ private fun EngineScreen(
                     OutlinedButton(
                         onClick = onBrowse,
                         modifier = Modifier.weight(1f),
-                    ) { Text("Sfoglia cartella") }
+                    ) { Text(Lang.s("android.browseFolder", "Sfoglia cartella")) }
                 }
                 Text(
-                    "I file restano nella cartella scelta; il motore li apre direttamente.",
+                    Lang.s("android.folderHint", "I file restano nella cartella scelta; il motore li apre direttamente."),
                     style = MaterialTheme.typography.labelSmall,
                 )
             }
@@ -693,15 +776,24 @@ private fun EngineScreen(
                 val vulkanLib = remember {
                     File(context.applicationInfo.nativeLibraryDir, "libggml-vulkan.so").exists()
                 }
-                val gpuSelected = gpuLayers > 0f
+                val openclLib = remember {
+                    File(context.applicationInfo.nativeLibraryDir, "libggml-opencl.so").exists()
+                }
+                val isAdreno = remember(gpu) {
+                    gpu.gpu.contains("Adreno", ignoreCase = true) || gpu.soc.contains("Qualcomm", ignoreCase = true)
+                }
+                val hasGpuPlugin = vulkanLib || openclLib
+                val gpuRunnable = (vulkanLib && gpu.vulkanSupported) || (openclLib && isAdreno)
+                val gpuSelected = gpuLayers > 0f && gpuRunnable
 
-                Text("Motore", fontWeight = FontWeight.SemiBold)
+                Text(Lang.s("android.computeTitle", "Calcolo"), fontWeight = FontWeight.SemiBold)
                 Text(
                     when {
                         !gpuSelected -> "CPU"
                         LlamaEngine.loaded -> LlamaEngine.backendLabel()
-                        vulkanLib -> "GPU · Vulkan"
-                        else -> "GPU (build senza Vulkan)"
+                        openclLib && isAdreno -> "GPU · OpenCL"
+                        vulkanLib && gpu.vulkanSupported -> "GPU · Vulkan"
+                        else -> "CPU"
                     },
                     style = MaterialTheme.typography.labelSmall,
                 )
@@ -720,50 +812,59 @@ private fun EngineScreen(
                     )
                     FilterChip(
                         selected = gpuSelected,
-                        enabled = vulkanLib && gpu.vulkan,
+                        enabled = gpuRunnable,
                         onClick = { onGpu(99f) },
                         label = { Text("GPU") },
                     )
                 }
-                if (!vulkanLib) {
+                if (!hasGpuPlugin) {
                     Text(
-                        "Build senza Vulkan: ricompila con -DGGML_VULKAN=ON per usare la GPU.",
+                        Lang.s("android.noGpuBackend", "Build solo CPU: ricompila con -DGGML_VULKAN=ON per usare la GPU."),
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                } else if (!gpuRunnable && gpu.vulkan && !gpu.vulkanSupported) {
+                    Text(
+                        Lang.s(
+                            "android.vulkanRequires12",
+                            "Questo dispositivo espone Vulkan {ver}: ggml-vulkan richiede Vulkan 1.2+, uso la CPU.",
+                        ).replace("{ver}", gpu.vulkanVersionText),
                         style = MaterialTheme.typography.labelSmall,
                     )
                 }
 
                 HorizontalDivider()
-                Text("Rilevamento", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall)
+                Text(Lang.s("android.detection", "Rilevamento"), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall)
                 Text("GPU: ${gpu.gpu}", style = MaterialTheme.typography.bodySmall)
                 Text(
-                    "GLES ${gpu.gles} · Vulkan: ${if (gpu.vulkan) "sì" else "no"} · CPU ${gpu.cpuCores} core",
+                    "GLES ${gpu.gles} · Vulkan: ${gpu.vulkanLabel} · CPU ${gpu.cpuCores} core",
                     style = MaterialTheme.typography.bodySmall,
                 )
 
                 Slider(value = gpuLayers, onValueChange = onGpu, valueRange = 0f..99f)
-                Text("Livelli su GPU: ${gpuLayers.toInt()}", style = MaterialTheme.typography.labelSmall)
-                Slider(value = port, onValueChange = onPort, valueRange = 1024f..65535f)
-                Text("Porta API: ${port.toInt()}", style = MaterialTheme.typography.labelSmall)
+                Text("${Lang.s("android.gpu", "Livelli su GPU")}: ${gpuLayers.toInt()}", style = MaterialTheme.typography.labelSmall)
             }
         }
 
         Card {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(Lang.s("android.apiTitle", "API HTTP"), fontWeight = FontWeight.SemiBold)
-                Text("Binding: $bindAddress", style = MaterialTheme.typography.labelSmall)
+                Text("${Lang.s("android.binding", "Binding")}: $bindAddress", style = MaterialTheme.typography.labelSmall)
                 BindingPicker(
                     options = listOf("0.0.0.0") + ifaces.map { it.ip },
-                    labels = listOf("Tutte (0.0.0.0)") + ifaces.map { it.label },
+                    labels = listOf(Lang.s("android.allInterfaces", "Tutte (0.0.0.0)")) + ifaces.map { it.label },
                     selected = bindAddress,
                     onSelect = onBind,
                 )
                 Slider(value = port, onValueChange = onPort, valueRange = 1024f..65535f)
-                Text("Porta API: ${port.toInt()}", style = MaterialTheme.typography.labelSmall)
+                Text("${Lang.s("android.port", "Porta API")}: ${port.toInt()}", style = MaterialTheme.typography.labelSmall)
                 if (serverUp) {
                     val shown = ips.map { "http://$it:${port.toInt()}" }
                     shown.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
                     if (shown.isEmpty()) Text("http://0.0.0.0:${port.toInt()}", style = MaterialTheme.typography.bodyMedium)
-                    Text("Stessa API del desktop · /v1/chat/completions, /v1/audio/transcriptions, /v1/audio/speech, /v1/voice/chat", style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        Lang.s("android.sameApi", "Stessa API del desktop · /v1/chat/completions, /v1/audio/transcriptions, /v1/audio/speech, /v1/voice/chat"),
+                        style = MaterialTheme.typography.labelSmall,
+                    )
                 } else {
                     Text(Lang.s("android.serverStopped", "Server fermo"), style = MaterialTheme.typography.bodySmall)
                 }
@@ -779,11 +880,11 @@ private fun EngineScreen(
                 Text("SIM", fontWeight = FontWeight.SemiBold)
                 val sims = NetworkInfo.subscriptions(context)
                 if (sims.isEmpty()) {
-                    Text("Nessuna SIM rilevata (serve il permesso Telefono)", style = MaterialTheme.typography.bodySmall)
+                    Text(Lang.s("android.noSim", "Nessuna SIM rilevata (serve il permesso Telefono)"), style = MaterialTheme.typography.bodySmall)
                 } else {
                     sims.forEach { sim ->
                         Text(
-                            "Slot ${sim.slot + 1}: ${sim.carrier.ifBlank { "operatore sconosciuto" }}",
+                            "Slot ${sim.slot + 1}: ${sim.carrier.ifBlank { Lang.s("android.unknownCarrier", "operatore sconosciuto") }}",
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -794,7 +895,7 @@ private fun EngineScreen(
         Card {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(Lang.s("android.system", "Sistema"), fontWeight = FontWeight.SemiBold)
-                Text("Backend: ${LlamaEngine.backendLabel()}", style = MaterialTheme.typography.bodySmall)
+                Text("${Lang.s("android.sistemaBackend", "Backend")}: ${LlamaEngine.backendLabel()}", style = MaterialTheme.typography.bodySmall)
                 // The native core decides: the GPU may have been dropped after a failure.
                 if (LlamaEngine.backendNote.isNotBlank()) {
                     Text(
@@ -805,13 +906,13 @@ private fun EngineScreen(
                 }
                 val info = LlamaEngine.backendInfo
                 Text(
-                    "Thread: ${info.threads.takeIf { it > 0 } ?: 4} · Contesto: ${info.ctx.takeIf { it > 0 } ?: LlamaEngine.contextSize}",
+                    "${Lang.s("android.sistemaThread", "Thread")}: ${info.threads.takeIf { it > 0 } ?: 4} · ${Lang.s("android.sistemaContext", "Contesto")}: ${info.ctx.takeIf { it > 0 } ?: LlamaEngine.contextSize}",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 if (info.cfg.isNotBlank()) {
-                    Text("Configurazione: ${info.cfg} · Livelli GPU: ${info.ngl}", style = MaterialTheme.typography.bodySmall)
+                    Text("${info.cfg} · ${Lang.s("android.gpu", "Livelli su GPU")}: ${info.ngl}", style = MaterialTheme.typography.bodySmall)
                 }
-                Text("Modello: LFM3-Omni-2B", style = MaterialTheme.typography.bodySmall)
+                Text("${Lang.s("android.sistemaModel", "Modello")}: LFM3-Omni-2B", style = MaterialTheme.typography.bodySmall)
             }
         }
 
@@ -820,11 +921,11 @@ private fun EngineScreen(
                 Text(Lang.s("android.speech", "Sintesi e riconoscimento"), fontWeight = FontWeight.SemiBold)
                 OutlinedTextField(
                     value = language, onValueChange = onLanguage,
-                    label = { Text("Lingua") }, modifier = Modifier.fillMaxWidth(),
+                    label = { Text(Lang.s("android.languageName", "Lingua")) }, modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = voice, onValueChange = onVoice,
-                    label = { Text("Voce (female/male)") }, modifier = Modifier.fillMaxWidth(),
+                    label = { Text(Lang.s("android.voiceName", "Voce (female/male)")) }, modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
@@ -843,14 +944,18 @@ private fun ChatScreen(
     onClearChats: () -> Unit,
     onVoice: () -> Unit,
 ) {
+    val scrollState = rememberScrollState()
+    LaunchedEffect(chat.size) {
+        scrollState.animateScrollTo(scrollState.maxValue)
+    }
     Column(
         modifier = modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Card(Modifier.weight(1f)) {
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.fillMaxSize().verticalScroll(scrollState).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (busy) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -858,18 +963,35 @@ private fun ChatScreen(
                 if (chat.isEmpty()) {
                     Text(Lang.s("android.chatEmpty", "Nessun messaggio."), style = MaterialTheme.typography.bodySmall)
                 }
+                chat.forEach { (role, text) ->
+                    val isUser = role == "user"
+                    Surface(
+                        color = if (isUser) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                if (isUser) Lang.s("android.you", "Tu") else Lang.s("android.omni", "Omni"),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isUser) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.primary,
+                            )
+                            Text(text, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
                 if (LlamaEngine.lastTokens > 0) {
                     HorizontalDivider()
                     Text(
-                        "Ultima risposta: ${LlamaEngine.lastTokens} token · ${LlamaEngine.lastMs} ms · ${"%.1f".format(LlamaEngine.lastTps)} tok/s",
+                        Lang.s("android.lastReply", "Ultima risposta: {tokens} token · {ms} ms · {tps} tok/s")
+                            .replace("{tokens}", LlamaEngine.lastTokens.toString())
+                            .replace("{ms}", LlamaEngine.lastMs.toString())
+                            .replace("{tps}", "%.1f".format(LlamaEngine.lastTps)),
                         style = MaterialTheme.typography.labelSmall,
-                    )
-                }
-                chat.forEach { (role, text) ->
-                    Text(
-                        if (role == "user") "${Lang.s("android.you", "Tu")}: $text" else "${Lang.s("android.omni", "Omni")}: $text",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (role == "user") FontWeight.Normal else FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -882,7 +1004,9 @@ private fun ChatScreen(
             Button(onClick = onSend, enabled = loaded && !busy && draft.isNotBlank(), modifier = Modifier.weight(1f)) {
                 Text(Lang.s("android.send", "Invia"))
             }
-            OutlinedButton(onClick = onClearChats, enabled = chat.isNotEmpty()) { Text("Azzera chat") }
+            OutlinedButton(onClick = onClearChats, enabled = chat.isNotEmpty()) {
+                Text(Lang.s("android.clearChat", "Azzera chat"))
+            }
             FilledTonalButton(onClick = onVoice, enabled = loaded && !busy) { Text("🎤") }
         }
     }
@@ -914,7 +1038,7 @@ private fun LogScreen(
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
-                "Log",
+                Lang.s("android.log", "Log"),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
             )
@@ -926,7 +1050,7 @@ private fun LogScreen(
                 Icon(Icons.Default.Share, contentDescription = Lang.s("android.exportLog", "Condividi"))
             }
             IconButton(onClick = onClear) {
-                Icon(Icons.Default.Delete, contentDescription = "Svuota")
+                Icon(Icons.Default.Delete, contentDescription = Lang.s("android.clear", "Svuota"))
             }
         }
         Row(
@@ -934,7 +1058,7 @@ private fun LogScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                "Auto-aggiornamento",
+                Lang.s("android.autoUpdate", "Auto-aggiornamento"),
                 style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier.weight(1f),
             )
@@ -944,7 +1068,7 @@ private fun LogScreen(
             if (lines.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(16.dp)) {
                     Text(
-                        "Nessun log: il file viene creato al primo avvio del motore.",
+                        Lang.s("android.noLog", "Nessun log: il file viene creato al primo avvio del motore."),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -958,7 +1082,7 @@ private fun LogScreen(
             }
         }
         Text(
-            "${LogFile.path(context)} · ${lines.size} righe",
+            "${LogFile.path(context)} · ${Lang.s("android.linesCount", "{count} righe").replace("{count}", lines.size.toString())}",
             style = MaterialTheme.typography.labelSmall,
         )
     }
@@ -1111,6 +1235,7 @@ internal object LogFile {
 
 /** A 16 kHz mono PCM16 recorder. */
 private object Recorder {
+    @Suppress("MissingPermission")
     fun record(milliseconds: Int): ByteArray {
         val rate = 16000
         val min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
@@ -1119,6 +1244,10 @@ private object Recorder {
             MediaRecorder.AudioSource.MIC, rate,
             AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bufferSize,
         )
+        if (record.state != AudioRecord.STATE_INITIALIZED) {
+            record.release()
+            return ByteArray(0)
+        }
         val out = java.io.ByteArrayOutputStream()
         val buffer = ShortArray(bufferSize / 2)
         record.startRecording()
@@ -1136,7 +1265,7 @@ private object Recorder {
                 }
             }
         } finally {
-            record.stop()
+            runCatching { record.stop() }
             record.release()
         }
         return Wav.wrap(out.toByteArray(), rate, 1, 16)
@@ -1144,12 +1273,15 @@ private object Recorder {
 }
 
 private object Player {
-    fun play(wav: ByteArray) {
+    fun play(context: Context, wav: ByteArray) {
         try {
-            val file = File.createTempFile("answer", ".wav")
+            val file = File.createTempFile("answer", ".wav", context.cacheDir)
             file.writeBytes(wav)
-            val player = android.media.MediaPlayer.create(null, android.net.Uri.fromFile(file))
-            player?.setOnCompletionListener { it.release() }
+            val player = android.media.MediaPlayer.create(context, android.net.Uri.fromFile(file))
+            player?.setOnCompletionListener {
+                it.release()
+                file.delete()
+            }
             player?.start()
         } catch (_: Throwable) { }
     }
@@ -1228,21 +1360,35 @@ private val AppShapes = Shapes(
 )
 private val LightColors = lightColorScheme(
     primary = Color(0xFF0067C0), onPrimary = Color.White,
-    primaryContainer = Color(0x1A0067C0), onPrimaryContainer = Color(0xFF0067C0),
-    secondary = Color(0xFF5D5D5D),
-    background = Color(0xFFF3F3F3), onBackground = Color(0xFF1B1B1B),
+    primaryContainer = Color(0xFFE0EEFF), onPrimaryContainer = Color(0xFF004585),
+    secondary = Color(0xFF475569), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE2E8F0), onSecondaryContainer = Color(0xFF1E293B),
+    tertiary = Color(0xFF0D9488), onTertiary = Color.White,
+    background = Color(0xFFF3F5F8), onBackground = Color(0xFF1B1B1B),
     surface = Color(0xFFFFFFFF), onSurface = Color(0xFF1B1B1B),
-    surfaceVariant = Color(0xFFF2F2F2), onSurfaceVariant = Color(0xFF5D5D5D),
-    outline = Color(0x14000000), error = Color(0xFFC42B1C), onError = Color.White,
+    surfaceVariant = Color(0xFFF1F4F9), onSurfaceVariant = Color(0xFF475569),
+    surfaceContainerLow = Color(0xFFFAFBFD),
+    surfaceContainer = Color(0xFFFFFFFF),
+    surfaceContainerHigh = Color(0xFFF0F4FA),
+    surfaceContainerHighest = Color(0xFFE6ECF5),
+    outline = Color(0x1F000000), outlineVariant = Color(0x14000000),
+    error = Color(0xFFC42B1C), onError = Color.White,
 )
 
 /** The dark variant of the desktop dashboard. */
 private val DarkColors = darkColorScheme(
     primary = Color(0xFF4F8CFF), onPrimary = Color.White,
-    primaryContainer = Color(0x244F8CFF), onPrimaryContainer = Color(0xFFB7CDFF),
-    secondary = Color(0xFFA0A0A0),
-    background = Color(0xFF1F1F1F), onBackground = Color(0xFFF3F3F3),
-    surface = Color(0xFF2A2A2A), onSurface = Color(0xFFF3F3F3),
-    surfaceVariant = Color(0xFF333333), onSurfaceVariant = Color(0xFFA0A0A0),
-    outline = Color(0x24FFFFFF), error = Color(0xFFFF6B5B), onError = Color.White,
+    primaryContainer = Color(0xFF1E3254), onPrimaryContainer = Color(0xFFC4DAFF),
+    secondary = Color(0xFF94A3B8), onSecondary = Color(0xFF0F172A),
+    secondaryContainer = Color(0xFF283548), onSecondaryContainer = Color(0xFFE2E8F0),
+    tertiary = Color(0xFF37D4A0), onTertiary = Color(0xFF032318),
+    background = Color(0xFF14181F), onBackground = Color(0xFFF1F5F9),
+    surface = Color(0xFF1B212B), onSurface = Color(0xFFF1F5F9),
+    surfaceVariant = Color(0xFF232B38), onSurfaceVariant = Color(0xFF94A3B8),
+    surfaceContainerLow = Color(0xFF181D26),
+    surfaceContainer = Color(0xFF1F2632),
+    surfaceContainerHigh = Color(0xFF252D3B),
+    surfaceContainerHighest = Color(0xFF2C3545),
+    outline = Color(0x2EFFFFFF), outlineVariant = Color(0x1AFFFFFF),
+    error = Color(0xFFFF6B5B), onError = Color.White,
 )

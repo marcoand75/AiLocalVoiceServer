@@ -43,7 +43,7 @@
         </div>
       </div>
       <div class="reveal" style="transition-delay:.15s">
-        <figure class="shot" style="max-width:340px;margin:0 auto"><img src="assets/img/android/S1-main.png" alt="Schermata principale dell'app Android — stato API e backend attivo"><figcaption>Dashboard principale — backend attivo, porta API e stato servizi</figcaption></figure>
+        <figure class="shot" style="max-width:340px;margin:0 auto"><img src="assets/img/android/S1-main.png" alt="Schermata principale dell'app Android — stato API e backend attivo"><figcaption><span class="it">Dashboard principale — backend attivo, porta API e stato servizi</span><span class="en">Main dashboard — active backend, API port and service status</span></figcaption></figure>
       </div>
     </section>
 
@@ -75,10 +75,11 @@
           </p>
         </article>
       </div>
-      <div class="gallery g3 reveal" style="margin-top:18px">
-        <figure class="shot"><img src="assets/img/android/S2-engines.png" alt="Schermata Motori dell'app Android"><figcaption>Motori — backend, modello e binding</figcaption></figure>
-        <figure class="shot"><img src="assets/img/android/S3-chat.png" alt="Schermata Chat dell'app Android"><figcaption>Chat — conversazione con l'omni</figcaption></figure>
-        <figure class="shot"><img src="assets/img/android/S4-settings.png" alt="Schermata Parametri dell'app Android"><figcaption>Parametri — contesto e sampling</figcaption></figure>
+      <div class="gallery g4 reveal" style="margin-top:18px">
+        <figure class="shot"><img src="assets/img/android/S2-engines.png" alt="Schermata Motori dell'app Android"><figcaption><span class="it">Motori — backend, modello e binding</span><span class="en">Engines — backend, model and binding</span></figcaption></figure>
+        <figure class="shot"><img src="assets/img/android/S3-chat.png" alt="Schermata Chat dell'app Android"><figcaption><span class="it">Chat — conversazione con l'omni</span><span class="en">Chat — conversation with omni</span></figcaption></figure>
+        <figure class="shot"><img src="assets/img/android/S4-settings.png" alt="Schermata Parametri dell'app Android"><figcaption><span class="it">Parametri — contesto e sampling</span><span class="en">Parameters — context and sampling</span></figcaption></figure>
+        <figure class="shot"><img src="assets/img/android/S5-log.png" alt="Schermata Log dell'app Android"><figcaption><span class="it">Log — eventi del motore in tempo reale</span><span class="en">Log — live engine events</span></figcaption></figure>
       </div>
       <div class="note reveal" style="margin-top:16px">
         <span class="it"><b>Stato su Android:</b> il modello omni (chat, sintesi e riconoscimento) gira sul dispositivo tramite JNI. Il provider STT <code>sherpa-onnx</code> è già selezionabile nell'interfaccia, ma il suo backend ONNX su Android non è ancora collegato.</span>
@@ -124,13 +125,13 @@
       <div class="table-wrap reveal">
         <table>
           <thead>
-            <tr><th>Operazione</th><th>POCO F7</th><th>Redmi Note 9</th><th>Note</th><th>Origine</th></tr>
+            <tr><th><span class="it">Operazione</span><span class="en">Operation</span></th><th>POCO F7</th><th>Redmi Note 9</th><th><span class="it">Note</span><span class="en">Notes</span></th><th><span class="it">Origine</span><span class="en">Source</span></th></tr>
           </thead>
           <tbody>
-            <tr><td>Chat (decode)</td><td>~14,5 tok/s</td><td>~4,5 tok/s</td><td>4 thread, Q4_0</td><td><span class="chip">misurato</span> <span class="chip">stima</span></td></tr>
-            <tr><td>TTS (LFM3-Omni)</td><td>~5,0 s</td><td>~12 s</td><td>18 caratteri</td><td><span class="chip">misurato</span> <span class="chip">stima</span></td></tr>
-            <tr><td>ASR (LFM3-Omni)</td><td>~3,4 s</td><td>~8 s</td><td>33 caratteri</td><td><span class="chip">misurato</span> <span class="chip">stima</span></td></tr>
-            <tr><td>Voice chat completo</td><td>~29 s</td><td>n/d</td><td>ASR + chat + TTS</td><td><span class="chip">misurato</span></td></tr>
+            <tr><td>Chat (decode)</td><td>~14,5 tok/s</td><td>~4,5 tok/s</td><td>4 thread, Q4_0</td><td><span class="chip"><span class="it">misurato</span><span class="en">measured</span></span> <span class="chip"><span class="it">stima</span><span class="en">estimate</span></span></td></tr>
+            <tr><td>TTS (LFM3-Omni)</td><td>~5,0 s</td><td>~12 s</td><td><span class="it">18 caratteri</span><span class="en">18 characters</span></td><td><span class="chip"><span class="it">misurato</span><span class="en">measured</span></span> <span class="chip"><span class="it">stima</span><span class="en">estimate</span></span></td></tr>
+            <tr><td>ASR (LFM3-Omni)</td><td>~3,4 s</td><td>~8 s</td><td><span class="it">33 caratteri</span><span class="en">33 characters</span></td><td><span class="chip"><span class="it">misurato</span><span class="en">measured</span></span> <span class="chip"><span class="it">stima</span><span class="en">estimate</span></span></td></tr>
+            <tr><td>Voice chat</td><td>~29 s</td><td>n/a</td><td>ASR + chat + TTS</td><td><span class="chip"><span class="it">misurato</span><span class="en">measured</span></span></td></tr>
           </tbody>
         </table>
       </div>

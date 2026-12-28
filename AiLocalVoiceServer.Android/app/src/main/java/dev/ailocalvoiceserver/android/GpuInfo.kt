@@ -20,15 +20,33 @@ object GpuInfo {
         val gpu: String,
         val gles: String,
         val vulkan: Boolean,
+        val vulkanVersion: Int,
         val cpuCores: Int,
         val ramMb: Long,
-    )
+    ) {
+        /** ggml-vulkan requires Vulkan 1.2 (0x00402000). */
+        val vulkanSupported: Boolean get() = vulkan && vulkanVersion >= 0x00402000
+
+        val vulkanVersionText: String
+            get() = if (!vulkan || vulkanVersion <= 0) "no"
+            else "${vulkanVersion ushr 22}.${(vulkanVersion ushr 12) and 0x3FF}"
+
+        val vulkanLabel: String
+            get() = when {
+                !vulkan -> "no"
+                vulkanSupported -> vulkanVersionText
+                else -> "$vulkanVersionText (< 1.2)"
+            }
+    }
 
     fun detect(context: Context): Info {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         val gles = am?.deviceConfigurationInfo?.glEsVersion ?: "?"
-        val vulkan = context.packageManager
+        val vulkanFeature = context.packageManager.systemAvailableFeatures
+            ?.firstOrNull { it.name == PackageManager.FEATURE_VULKAN_HARDWARE_VERSION }
+        val vulkan = vulkanFeature != null || context.packageManager
             .hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION)
+        val vulkanVersion = vulkanFeature?.version ?: 0
         val soc = if (Build.VERSION.SDK_INT >= 31) {
             listOf(Build.SOC_MANUFACTURER, Build.SOC_MODEL).filter { it.isNotBlank() }.joinToString(" ")
                 .ifBlank { Build.HARDWARE }
@@ -40,12 +58,13 @@ object GpuInfo {
             gpu = gpuName() ?: soc,
             gles = gles,
             vulkan = vulkan,
+            vulkanVersion = vulkanVersion,
             cpuCores = Runtime.getRuntime().availableProcessors(),
             ramMb = (am?.memoryClass?.toLong() ?: 0L) * 1024,
         ).also {
             android.util.Log.i(
                 "GpuInfo",
-                "soc=${it.soc} gpu=${it.gpu} gles=${it.gles} vulkan=${it.vulkan} " +
+                "soc=${it.soc} gpu=${it.gpu} gles=${it.gles} vulkan=${it.vulkanLabel} " +
                     "cpu=${it.cpuCores} ram=${it.ramMb}MB",
             )
         }

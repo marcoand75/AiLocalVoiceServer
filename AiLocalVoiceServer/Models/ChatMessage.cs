@@ -27,6 +27,10 @@ public class ChatCompletionRequest
 
     [JsonPropertyName("stream")]
     public bool Stream { get; set; }
+
+    /// <summary>Optional system prompt profile ID (created via /api/prompts). Ignored when messages already include a system message.</summary>
+    [JsonPropertyName("system_prompt_id")]
+    public string? SystemPromptId { get; set; }
 }
 
 public class ChatCompletionResponse

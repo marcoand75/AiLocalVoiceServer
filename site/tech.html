@@ -30,7 +30,7 @@
 
     <section class="hero wrap reveal">
       <div>
-        <h1 data-i18n="tech.hero.title">Come<span class="accent">è</span> fatto</h1>
+        <h1 data-i18n="tech.hero.title">Come <span class="accent">è</span> fatto</h1>
         <p class="lead" data-i18n="tech.hero.text">Tre runtime, due formati di modello, un contratto API.</p>
         <div class="cta">
           <a class="btn primary" href="#arch" data-i18n="tech.arch.title">Architettura</a>
@@ -75,12 +75,12 @@ graph LR
     API[HTTP :17500]
     LLM[LLamaSharp / llama-server]
     STT[sherpa-onnx / LFM3]
-    TTS[Supertonic / Kokoro / Qwen]
+    TTS[Supertonic / Kokoro / Qwen / LFM3]
     OMNI[LFM3-Omni]
   end
   W -->|HTTP JSON| API
   A -->|HTTP JSON| API
-  L -->|avvia| API
+  L -->|HTTP| API
   API --> LLM
   API --> STT
   API --> TTS

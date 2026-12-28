@@ -9,6 +9,10 @@ using LLama.Native;
 
 var builder = WebApplication.CreateBuilder(args);
 
+var serverLogs = new ServerLogStore();
+builder.Services.AddSingleton<IServerLogStore>(serverLogs);
+builder.Logging.AddProvider(new ServerLogProvider(serverLogs));
+
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddOpenApi();
 builder.Services.AddMemoryCache();
@@ -58,6 +62,9 @@ builder.Services.AddSingleton<IOperationTracker, OperationTracker>();
 builder.Services.AddSingleton<IChatSessionStore, ChatSessionStore>();
 builder.Services.AddSingleton<IAppSettingsStore, AppSettingsStore>();
 builder.Services.AddSingleton<IDefaultsService, DefaultsService>();
+builder.Services.AddSingleton<IPromptStore, PromptStore>();
+builder.Services.AddSingleton<EnvironmentCheckService>();
+builder.Services.AddSingleton<ModelCatalogService>();
 builder.Services.AddHostedService<StartupLoader>();
 // Advertise the server on the LAN via mDNS/DNS-SD so that clients
 // (e.g. ESP32) can discover it without fixed IP configuration.
@@ -127,7 +134,7 @@ try
             Environment.SetEnvironmentVariable("PATH", llamacppDir + ";" + path);
 
         var mtmd = Path.Combine(llamacppDir!, "mtmd.dll");
-        NativeLibraryConfig.Instance.WithLibrary(llamacppDll, File.Exists(mtmd) ? mtmd : null);
+        NativeLibraryConfig.All.WithLibrary(llamacppDll, File.Exists(mtmd) ? mtmd : null);
         NativeApi.llama_empty_call();
         Console.WriteLine($"llama.cpp: native library from {llamacppDir}");
     }
@@ -203,6 +210,12 @@ app.Use(async (context, next) =>
 static bool IsPollingEndpoint(string path) =>
     path.StartsWith("/health", StringComparison.Ordinal)
     || path.StartsWith("/api/activity", StringComparison.Ordinal)
+    || path.StartsWith("/api/logs", StringComparison.Ordinal)
+    || path.StartsWith("/api/models/status", StringComparison.Ordinal)
+    || path.StartsWith("/api/models/downloads", StringComparison.Ordinal)
+    || path.StartsWith("/api/models/catalog", StringComparison.Ordinal)
+    || path.StartsWith("/api/environment/check", StringComparison.Ordinal)
+    || path.StartsWith("/api/prompts", StringComparison.Ordinal)
     || path.StartsWith("/api/settings", StringComparison.Ordinal)
     || path.StartsWith("/api/services", StringComparison.Ordinal)
     || path.StartsWith("/api/llm/models", StringComparison.Ordinal)
@@ -256,6 +269,7 @@ using (var s = asm.GetManifestResourceStream("dashboard.html"))
 }
 
 app.MapGet("/", () => Results.Content(dashboardHtml, "text/html"));
+app.MapGet("/favicon.ico", () => Results.NoContent());
 
 // One JSON file per language, embedded (wwwroot/i18n/*.json). The fallback below would
 // otherwise answer the dashboard HTML for any unknown path.

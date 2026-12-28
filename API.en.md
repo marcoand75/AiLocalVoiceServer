@@ -1,6 +1,6 @@
 # AiLocalVoiceServer — Technical API Reference
 
-**Version:** 1.0.0
+**Version:** 1.1.0
 **Base URL:** `http://localhost:17500`
 **Protocol:** HTTP/1.1
 **Content-Type (JSON):** `application/json`
@@ -228,7 +228,7 @@ Server status, hardware and loaded models.
 ```json
 {
   "status": "ok",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "uptime": "2026-11-16T21:59:01.3334346Z",
   "hardware": {
     "llmMode": "CUDA", "sttMode": "CUDA", "ttsMode": "CPU",
@@ -250,7 +250,7 @@ Returns the **web dashboard** (`text/html`), not JSON: the page with the engines
 
 ### 2.3 `GET /i18n/{lang}.json`
 
-The bilingual dashboard texts, embedded in the executable. `lang` is `it` or `en`; any other value returns the Italian file. Unknown language → `404 Not Found`.
+The bilingual dashboard texts, embedded in the executable. `lang` = `en` returns the English file; any other value returns the Italian file.
 
 ```bash
 curl http://localhost:17500/i18n/en.json
@@ -370,7 +370,7 @@ All the settings (engines, hardware, services, defaults, interface). `PUT` accep
       "omni": { "model": "llm/LFM3-Omni-2B-Q4_0.gguf", "mmproj": "llm/mmproj-LFM3-Omni-2B-Q4_0.gguf",
                 "contextSize": 16384, "nGpuLayers": 99, "threads": 4, "voice": "female",
                 "language": "it", "forceLanguage": false, "forceVoice": true, "temperature": 0,
-                "systemPrompt": "", "llamaDir": "" }
+                "systemPrompt": "", "llamaDir": "", "ttsMaxChars": 200, "ttsGapMs": 120 }
     },
     "defaults": { "ttsVoice": "default", "ttsLanguage": "it", "ttsSpeed": 1.0,
                   "sttLanguage": "auto", "chatMaxTokens": 256, "systemPrompt": "You are Vocat…" }
@@ -383,7 +383,9 @@ The file path is `%LOCALAPPDATA%\AiLocalVoiceServer\settings.json`, unless the `
 
 **Notes:**
 - `llm.provider` = `text` (default) or `omni`: in omni mode LFM3-Omni-2B serves chat, STT and TTS.
-- Changing `llm.provider`, or any field of `omni`, reloads the three engines.
+- Changing `llm.provider`, `omni`, `hardware`, or `basePath` reloads affected engines in `auto` mode (or only if already loaded when set to `manual`), while `disabled` stops them.
+- `hardware.device` = `cpu` enforces CPU execution across LLM, STT, and TTS engines.
+- Optional override fields (`systemPrompt`, `llamaDir`, `modelDir`, `referencesDir`, `voiceBoxDir`, `speakerFile`, `nativeLibDir`) can be cleared by sending `""`.
 
 ### 4.7 `GET /api/defaults` — `PUT /api/defaults`
 
@@ -500,7 +502,7 @@ Essential service information.
 
 **Response 200:**
 ```json
-{ "service": "AiLocalVoiceServer", "version": "1.0.0", "docs": "/openapi/v1.json", "health": "/health", "dashboard": "/" }
+{ "service": "AiLocalVoiceServer", "version": "1.1.0", "docs": "/openapi/v1.json", "health": "/health", "dashboard": "/" }
 ```
 
 ---
@@ -557,3 +559,28 @@ curl -X POST http://localhost:17500/api/tts/qwen/download-base
 curl -X POST http://localhost:17500/v1/voice/chat \
   -F "file=@speech.wav" -F "chat_id=robot-1" -F "mode=omni"
 ```
+
+---
+
+## Added endpoints (Setup, Logs, Prompt profiles)
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/models/status` | Checks configured/resolved models folder, `llm/stt/tts` subfolders, GGUF count and `llama.cpp` binaries |
+| `POST` | `/api/models/folder/init` | Creates `llm/`, `stt/`, `tts/` subfolders inside `Models:BasePath` |
+| `GET` | `/api/environment/check` | Full environment diagnostics (models, disk, GPU, cuDNN, ffmpeg, settings, engines, network) |
+| `GET` | `/api/models/catalog` | Model catalog with installation status and active download state |
+| `GET` | `/api/models/downloads` | Progress of running or completed model downloads |
+| `POST` | `/api/models/download/{id}` | Starts downloading a model into `Models:BasePath` (`202 Accepted`) |
+| `POST` | `/api/models/download/{id}/cancel` | Cancels an active download |
+| `GET` | `/api/logs?take=150&level=info` | Recent in-memory server log entries |
+| `DELETE` | `/api/logs` | Clears the in-memory server log buffer |
+| `GET` | `/api/prompts` | Lists saved system prompt profiles and `defaultId` |
+| `POST` | `/api/prompts` | Creates a new prompt profile (`id`, `name`, `description`, `prompt`, `setAsDefault`) |
+| `PUT` | `/api/prompts/{id}` | Updates an existing profile |
+| `PUT` | `/api/prompts/{id}/default` | Sets the default profile (synced with `Defaults:SystemPrompt`) |
+| `DELETE` | `/api/prompts/{id}` | Deletes a profile (the last remaining profile cannot be deleted) |
+
+Selecting a prompt profile per API call:
+- `POST /v1/chat/completions`: optional JSON field `"system_prompt_id": "<id>"`
+- `POST /v1/voice/chat`: optional form field `system_prompt_id` (alias `prompt_id`)

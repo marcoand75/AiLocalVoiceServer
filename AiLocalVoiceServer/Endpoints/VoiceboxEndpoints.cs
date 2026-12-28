@@ -40,14 +40,18 @@ public static class VoiceboxEndpoints
                 return Results.BadRequest(new { error = ex.Message });
             }
 
-            var durationMs = (int)(wav.Length * 1000.0 / (24000 * 2));
+            var sampleRate = wav.Length >= 28 && wav[0] == 'R' && wav[1] == 'I' && wav[2] == 'F' && wav[3] == 'F'
+                ? BitConverter.ToInt32(wav, 24)
+                : 24000;
+            if (sampleRate <= 0) sampleRate = 24000;
+            var durationMs = ComputeWavDurationMs(wav, sampleRate);
 
             var resp = new GenerateResponse
             {
                 Success = true,
                 AudioBase64 = Convert.ToBase64String(wav),
                 MimeType = "audio/wav",
-                SampleRate = 24000,
+                SampleRate = sampleRate,
                 DurationMs = durationMs,
                 Transcript = req.Text
             };
@@ -91,5 +95,23 @@ public static class VoiceboxEndpoints
         })
         .Accepts<IFormFile>("multipart/form-data")
         .Produces<TranscribeResponse>();
+    }
+
+    private static int ComputeWavDurationMs(byte[] wav, int sampleRate)
+    {
+        try
+        {
+            var pos = 12;
+            while (pos + 8 <= wav.Length)
+            {
+                var id = System.Text.Encoding.ASCII.GetString(wav, pos, 4);
+                var size = BitConverter.ToInt32(wav, pos + 4);
+                if (id == "data") return (int)(Math.Max(0, size) * 1000.0 / (sampleRate * 2.0));
+                if (size < 0) break;
+                pos += 8 + size + (size % 2);
+            }
+        }
+        catch { }
+        return (int)(Math.Max(0, wav.Length - 44) * 1000.0 / (sampleRate * 2.0));
     }
 }

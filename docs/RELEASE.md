@@ -21,8 +21,8 @@ pwsh tools/release.ps1
 Genera in `dist/`:
 
 ```
-AiLocalVoiceServer-1.0.0.zip            pacchetto con la versione
-AiLocalVoiceServer-1.0.0.zip.sha256.txt checksum SHA-256
+AiLocalVoiceServer-1.1.0.zip            pacchetto con la versione
+AiLocalVoiceServer-1.1.0.zip.sha256.txt checksum SHA-256
 AiLocalVoiceServer-win-x64.zip          copia con nome stabile (link "latest")
 AiLocalVoiceServer-win-x64.zip.sha256.txt
 SHA256SUMS.txt                          checksum di tutti gli ZIP in dist/
@@ -31,7 +31,7 @@ SHA256SUMS.txt                          checksum di tutti gli ZIP in dist/
 Contenuto del pacchetto:
 
 ```
-AiLocalVoiceServer-1.0.0/
+AiLocalVoiceServer-1.1.0/
   AiLocalVoiceServer.exe            server
   appsettings.json
   wwwroot/
@@ -55,8 +55,8 @@ La release si pubblica dal tag: la workflow `.github/workflows/release.yml` eseg
 build, test, `tools/release.ps1` e crea la release GitHub con ZIP e checksum.
 
 ```powershell
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.1.0
+git push origin v1.1.0
 ```
 
 La workflow verifica che `VERSION` coincida con il tag: se i due valori differiscono il
@@ -113,8 +113,8 @@ pwsh tools/release.ps1
 Produces in `dist/`:
 
 ```
-AiLocalVoiceServer-1.0.0.zip            versioned package
-AiLocalVoiceServer-1.0.0.zip.sha256.txt SHA-256 checksum
+AiLocalVoiceServer-1.1.0.zip            versioned package
+AiLocalVoiceServer-1.1.0.zip.sha256.txt SHA-256 checksum
 AiLocalVoiceServer-win-x64.zip          stable-name copy (the "latest" link)
 AiLocalVoiceServer-win-x64.zip.sha256.txt
 SHA256SUMS.txt                          checksums of every ZIP in dist/
@@ -123,7 +123,7 @@ SHA256SUMS.txt                          checksums of every ZIP in dist/
 Package content:
 
 ```
-AiLocalVoiceServer-1.0.0/
+AiLocalVoiceServer-1.1.0/
   AiLocalVoiceServer.exe            server
   appsettings.json
   wwwroot/
@@ -148,8 +148,8 @@ build, the tests and `tools/release.ps1`, then creates the GitHub release with t
 its checksums.
 
 ```powershell
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.1.0
+git push origin v1.1.0
 ```
 
 The workflow checks that `VERSION` matches the tag: if they differ, the release stops.

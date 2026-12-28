@@ -91,6 +91,15 @@ function applyLang(lang) {
   updateFooterNav();
   refreshLightboxLabels();
 
+  const themeBtn = document.getElementById('themeBtn');
+  if (themeBtn) {
+    const label = state.theme === 'dark'
+      ? t('theme.toLight', 'Light theme')
+      : t('theme.toDark', 'Dark theme');
+    themeBtn.setAttribute('aria-label', label);
+    themeBtn.title = label;
+  }
+
   try { localStorage.setItem(LANG_KEY, lang); } catch { /* storage off */ }
   document.dispatchEvent(new CustomEvent('ailocal:languagechange', { detail: { language: lang } }));
 }
@@ -153,16 +162,18 @@ function buildNav() {
            aria-label="${t('nav.label', 'Main navigation')}">
         ${navLinksMarkup(current)}
       </nav>
-      <button class="ctrl-btn lang-btn" id="langBtn" type="button" aria-label="Language">EN</button>
-      <button class="ctrl-btn theme-btn" id="themeBtn" type="button" aria-label="Theme">
-        <span class="theme-icon" aria-hidden="true"></span>
-      </button>
-      <button class="ctrl-btn menu-toggle" id="menuToggle" type="button"
-              data-i18n-attr="aria-label:nav.menu"
-              aria-label="${t('nav.menu', 'Menu')}"
-              aria-expanded="false" aria-controls="navLinks">
-        <span class="menu-icon" aria-hidden="true">&#9776;</span>
-      </button>
+      <div class="nav-actions">
+        <button class="ctrl-btn lang-btn" id="langBtn" type="button" aria-label="Language">EN</button>
+        <button class="ctrl-btn theme-btn" id="themeBtn" type="button" aria-label="Theme">
+          <span class="theme-icon" aria-hidden="true"></span>
+        </button>
+        <button class="ctrl-btn menu-toggle" id="menuToggle" type="button"
+                data-i18n-attr="aria-label:nav.menu"
+                aria-label="${t('nav.menu', 'Menu')}"
+                aria-expanded="false" aria-controls="navLinks">
+          <span class="menu-icon" aria-hidden="true">&#9776;</span>
+        </button>
+      </div>
     </div>`;
 
   document.getElementById('langBtn')?.addEventListener('click', toggleLang);
@@ -406,6 +417,9 @@ function initReveals() {
 let lightboxModal = null;
 
 function refreshLightboxLabels() {
+  document.querySelectorAll('main img.is-zoomable').forEach((img) => {
+    img.setAttribute('aria-label', t('zoom.open', 'Enlarge image'));
+  });
   if (!lightboxModal) return;
   lightboxModal.setAttribute('aria-label', t('zoom.dialog', 'Image gallery'));
   lightboxModal.querySelector('.lightbox-close')?.setAttribute('aria-label', t('zoom.close', 'Close'));

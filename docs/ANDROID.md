@@ -19,7 +19,7 @@ desktop Windows.
 
 L'app usa le stesse API OpenAI-compatible del server desktop (`localhost:17500`), ma il
 server HTTP è incorporato direttamente nell'app tramite Ktor — nessun servizio esterno
-viene contacted dopo l'avvio.
+viene contattato dopo l'avvio.
 
 ### Build nativa
 
@@ -28,7 +28,8 @@ copia in `app/src/main/jniLibs/arm64-v8a`) è in un solo script:
 
 ```powershell
 cd AiLocalVoiceServer.Android
-.\build-native.ps1 -Vulkan      # serve l'NDK 29 + il Vulkan SDK (glslc)
+.\build-native.ps1 -Vulkan           # serve l'NDK 29 + il Vulkan SDK (glslc)
+.\build-native.ps1 -Vulkan -OpenCL   # aggiunge anche libggml-opencl.so (Adreno)
 .\gradlew.bat :app:assembleDebug
 ```
 
@@ -71,9 +72,13 @@ $clang = "$env:ANDROID_HOME/ndk/29.0.13846066/toolchains/llvm/prebuilt/windows-x
 Richiede `useLegacyPackaging = true` in `build.gradle.kts`: senza estrazione le `.so`
 non sono file reali e `dlopen` fallisce (`omni devices: 0`).
 
-Anche `libggml-vulkan.so` (36 MB, 1651 shader SPIR-V compilati dentro la libreria) è un
+Anche `libggml-vulkan.so` (38 MB, 1651+ shader SPIR-V compilati dentro la libreria) è un
 plugin: viene aperto dalla cartella nativa dell'app con
-`ggml_backend_load_all_from_path(nativeLibraryDir)`.
+`ggml_backend_load_all_from_path(nativeLibraryDir)`. Se la build include `-OpenCL`, anche
+`libggml-opencl.so` (~5 MB, ottimizzato per GPU Qualcomm Adreno) viene caricato allo stesso modo.
+
+> `ggml-vulkan` richiede driver **Vulkan 1.2+** sul dispositivo; su GPU con solo Vulkan 1.1
+> (ad es. MediaTek Mali-G52) o OpenCL non Adreno, il motore esegue automaticamente il fallback su CPU.
 
 ### GPU Vulkan e fallback CPU
 
@@ -181,7 +186,8 @@ copy into `app/src/main/jniLibs/arm64-v8a`) is in a single script:
 
 ```powershell
 cd AiLocalVoiceServer.Android
-.\build-native.ps1 -Vulkan      # needs NDK 29 + the Vulkan SDK (glslc)
+.\build-native.ps1 -Vulkan           # needs NDK 29 + the Vulkan SDK (glslc)
+.\build-native.ps1 -Vulkan -OpenCL   # also compiles libggml-opencl.so (Adreno)
 .\gradlew.bat :app:assembleDebug
 ```
 
@@ -198,9 +204,13 @@ are in the PowerShell snippet above.
 It requires `useLegacyPackaging = true` in `build.gradle.kts`: without extraction the `.so`
 files are not real files and `dlopen` fails (`omni devices: 0`).
 
-`libggml-vulkan.so` (36 MB, 1651 SPIR-V shaders compiled into the library) is a plugin
+`libggml-vulkan.so` (38 MB, 1651+ SPIR-V shaders compiled into the library) is a plugin
 too: it is opened from the app native lib dir with
-`ggml_backend_load_all_from_path(nativeLibraryDir)`.
+`ggml_backend_load_all_from_path(nativeLibraryDir)`. When built with `-OpenCL`,
+`libggml-opencl.so` (~5 MB, optimized for Qualcomm Adreno GPUs) is loaded the same way.
+
+> `ggml-vulkan` requires **Vulkan 1.2+** drivers on the device; on GPUs exposing Vulkan 1.1
+> only (e.g. MediaTek Mali-G52) or non-Adreno OpenCL, the engine falls back automatically to CPU.
 
 ### GPU Vulkan and CPU fallback
 

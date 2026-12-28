@@ -1,6 +1,6 @@
 # AiLocalVoiceServer — Riferimento tecnico dell'API
 
-**Versione:** 1.0.0
+**Versione:** 1.1.0
 **Base URL:** `http://localhost:17500`
 **Protocollo:** HTTP/1.1
 **Content-Type (JSON):** `application/json`
@@ -228,7 +228,7 @@ Stato del server, hardware e modelli caricati.
 ```json
 {
   "status": "ok",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "uptime": "2026-11-16T21:59:01.3334346Z",
   "hardware": {
     "llmMode": "CUDA", "sttMode": "CUDA", "ttsMode": "CPU",
@@ -250,7 +250,7 @@ Restituisce la **dashboard web** (`text/html`), non un JSON: è la pagina con i 
 
 ### 2.3 `GET /i18n/{lang}.json`
 
-Testi bilingui della dashboard, incorporati nell'eseguibile. `lang` = `it` oppure `en`; qualunque altro valore restituisce il file italiano. Lingua sconosciuta → `404 Not Found`.
+Testi bilingui della dashboard, incorporati nell'eseguibile. `lang` = `en` restituisce il file inglese; qualunque altro valore restituisce il file italiano.
 
 ```bash
 curl http://localhost:17500/i18n/en.json
@@ -370,7 +370,7 @@ Tutte le impostazioni (motori, hardware, servizi, default, interfaccia). `PUT` a
       "omni": { "model": "llm/LFM3-Omni-2B-Q4_0.gguf", "mmproj": "llm/mmproj-LFM3-Omni-2B-Q4_0.gguf",
                 "contextSize": 16384, "nGpuLayers": 99, "threads": 4, "voice": "female",
                 "language": "it", "forceLanguage": false, "forceVoice": true, "temperature": 0,
-                "systemPrompt": "", "llamaDir": "" }
+                "systemPrompt": "", "llamaDir": "", "ttsMaxChars": 200, "ttsGapMs": 120 }
     },
     "defaults": { "ttsVoice": "default", "ttsLanguage": "it", "ttsSpeed": 1.0,
                   "sttLanguage": "auto", "chatMaxTokens": 256, "systemPrompt": "Sei Vocat…" }
@@ -383,7 +383,9 @@ Il percorso del file è `%LOCALAPPDATA%\AiLocalVoiceServer\settings.json`, salvo
 
 **Note:**
 - `llm.provider` = `text` (default) oppure `omni`: in modalità omni LFM3-Omni-2B serve chat, STT e TTS.
-- Cambiando `llm.provider`, oppure i campi `omni`, i tre motori vengono ricaricati.
+- Cambiando `llm.provider`, oppure i campi `omni`, `hardware` o `basePath`, i motori interessati vengono ricaricati (`auto`) oppure ricaricati solo se già attivi (`manual`), mentre `disabled` li ferma.
+- `hardware.device` = `cpu` forza la modalità CPU su tutti i motori (LLM, STT e TTS).
+- I campi opzionali di override (`systemPrompt`, `llamaDir`, `modelDir`, `referencesDir`, `voiceBoxDir`, `speakerFile`, `nativeLibDir`) possono essere azzerati inviando `""`.
 
 ### 4.7 `GET /api/defaults` — `PUT /api/defaults`
 
@@ -500,7 +502,7 @@ Info essenziali del servizio.
 
 **Response 200:**
 ```json
-{ "service": "AiLocalVoiceServer", "version": "1.0.0", "docs": "/openapi/v1.json", "health": "/health", "dashboard": "/" }
+{ "service": "AiLocalVoiceServer", "version": "1.1.0", "docs": "/openapi/v1.json", "health": "/health", "dashboard": "/" }
 ```
 
 ---
@@ -557,3 +559,28 @@ curl -X POST http://localhost:17500/api/tts/qwen/download-base
 curl -X POST http://localhost:17500/v1/voice/chat \
   -F "file=@speech.wav" -F "chat_id=robot-1" -F "mode=omni"
 ```
+
+---
+
+## Endpoint aggiunti (Setup, Log, Profili prompt)
+
+| Metodo | Endpoint | Descrizione |
+|---|---|---|
+| `GET` | `/api/models/status` | Verifica percorso modelli configurato/risolto, sottocartelle `llm/stt/tts`, conteggio GGUF e binari `llama.cpp` |
+| `POST` | `/api/models/folder/init` | Crea le sottocartelle `llm/`, `stt/`, `tts/` dentro `Models:BasePath` |
+| `GET` | `/api/environment/check` | Diagnostica ambiente completa (modelli, disco, GPU, cuDNN, ffmpeg, settings, motori, rete) |
+| `GET` | `/api/models/catalog` | Catalogo modelli con stato installazione e download attivo |
+| `GET` | `/api/models/downloads` | Avanzamento dei download modelli in corso o completati |
+| `POST` | `/api/models/download/{id}` | Avvia il download di un modello in `Models:BasePath` (`202 Accepted`) |
+| `POST` | `/api/models/download/{id}/cancel` | Annulla un download in corso |
+| `GET` | `/api/logs?take=150&level=info` | Ultime righe di log server in memoria |
+| `DELETE` | `/api/logs` | Svuota il buffer dei log server |
+| `GET` | `/api/prompts` | Elenco profili prompt di sistema e `defaultId` |
+| `POST` | `/api/prompts` | Crea un nuovo profilo prompt (`id`, `name`, `description`, `prompt`, `setAsDefault`) |
+| `PUT` | `/api/prompts/{id}` | Modifica un profilo esistente |
+| `PUT` | `/api/prompts/{id}/default` | Imposta il profilo predefinito (sincronizzato con `Defaults:SystemPrompt`) |
+| `DELETE` | `/api/prompts/{id}` | Elimina un profilo (non è possibile eliminare l'ultimo rimasto) |
+
+Selezione profilo in chiamata API:
+- `POST /v1/chat/completions`: campo JSON opzionale `"system_prompt_id": "<id>"`
+- `POST /v1/voice/chat`: campo form opzionale `system_prompt_id` (alias `prompt_id`)

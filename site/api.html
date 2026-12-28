@@ -3,14 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title data-i18n="api.title">API — AiLocalVoiceServer</title>
-<meta name="description" data-i18n="api.meta" content="Riferimento degli endpoint OpenAI-compatible, Voicebox-compatible e di gestione.">
+<title data-i18n-title="api.title">API — AiLocalVoiceServer</title>
+<meta name="description" data-i18n-description="api.meta" content="Riferimento degli endpoint OpenAI-compatible, Voicebox-compatible e di gestione.">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
-
-<a class="skip-link" href="#main-content" data-i18n="nav.skip">Vai al contenuto</a>
 
 <header class="top" id="site-header">
     <!-- Menu statico di riserva: resta navigabile anche se gli script non vengono
@@ -273,6 +271,13 @@ curl http://localhost:17500/v1/chat/completions \
             <tr><td><span class="method get">GET</span></td><td><code>/api/defaults</code></td><td><span class="it">Voce, lingua, velocità e prompt di sistema predefiniti.</span><span class="en">Default voice, language, speed and system prompt.</span></td></tr>
             <tr><td><span class="method put">PUT</span></td><td><code>/api/defaults</code></td><td><span class="it">Salva i valori predefiniti (anche in <code>appsettings.json</code>).</span><span class="en">Saves the defaults (also to <code>appsettings.json</code>).</span></td></tr>
             <tr><td><span class="method get">GET</span></td><td><code>/api/config</code></td><td><span class="it">Configurazione effettiva del server (percorsi, modelli, porte).</span><span class="en">Effective server configuration (paths, models, ports).</span></td></tr>
+            <tr><td><span class="method get">GET</span></td><td><code>/api/models/status</code></td><td><span class="it">Verifica percorsi modelli (<code>llm/stt/tts</code>) e binari <code>llama.cpp</code>.</span><span class="en">Checks model folders (<code>llm/stt/tts</code>) and <code>llama.cpp</code> binaries.</span></td></tr>
+            <tr><td><span class="method get">GET</span></td><td><code>/api/environment/check</code></td><td><span class="it">Diagnostica ambiente guidata (disco, GPU, cuDNN, ffmpeg, motori, rete).</span><span class="en">Guided environment check (disk, GPU, cuDNN, ffmpeg, engines, network).</span></td></tr>
+            <tr><td><span class="method get">GET</span></td><td><code>/api/models/catalog</code></td><td><span class="it">Catalogo modelli con stato installazione e download attivo.</span><span class="en">Model catalog with install status and active download state.</span></td></tr>
+            <tr><td><span class="method post">POST</span></td><td><code>/api/models/download/{id}</code></td><td><span class="it">Avvia il download del modello in <code>Models:BasePath</code>.</span><span class="en">Starts downloading a model into <code>Models:BasePath</code>.</span></td></tr>
+            <tr><td><span class="method post">POST</span></td><td><code>/api/models/folder/init</code></td><td><span class="it">Crea le sottocartelle <code>llm/</code>, <code>stt/</code>, <code>tts/</code>.</span><span class="en">Creates <code>llm/</code>, <code>stt/</code>, <code>tts/</code> subfolders.</span></td></tr>
+            <tr><td><span class="method get">GET</span></td><td><code>/api/logs?take=150&amp;level=info</code></td><td><span class="it">Log server in memoria con filtro livello (<code>DELETE /api/logs</code> per svuotare).</span><span class="en">In-memory server logs with level filter (<code>DELETE /api/logs</code> to clear).</span></td></tr>
+            <tr><td><span class="method get">GET</span></td><td><code>/api/prompts</code></td><td><span class="it">Elenco profili prompt di sistema (<code>POST</code>, <code>PUT /{id}</code>, <code>PUT /{id}/default</code>, <code>DELETE /{id}</code>).</span><span class="en">Lists system prompt profiles (<code>POST</code>, <code>PUT /{id}</code>, <code>PUT /{id}/default</code>, <code>DELETE /{id}</code>).</span></td></tr>
           </tbody>
         </table>
       </div>
@@ -289,7 +294,7 @@ curl http://localhost:17500/v1/chat/completions \
           </p>
 <pre class="ex"><code>{
   "status": "ok",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "uptime": "2026-11-26T15:04:21.123Z",
   "hardware": {
     "llmMode": "CUDA",
@@ -321,11 +326,10 @@ curl http://localhost:17500/v1/chat/completions \
 
 {
   "service": "AiLocalVoiceServer",
-  "version": "1.0.0",
-  "status": "ok",
-  "llm": { "loaded": true,  "model": "Qwen3-4B-Instruct-Q4_K_M.gguf", "provider": "CUDA" },
-  "stt": { "loaded": true,  "model": "parakeet-ultra",               "provider": "CUDA" },
-  "tts": { "loaded": true,  "engine": "kokoro",                      "provider": "cuda" }
+  "version": "1.2.0",
+  "docs": "/openapi/v1.json",
+  "health": "/health",
+  "dashboard": "/"
 }</code></pre>
         </div>
       </details>

@@ -466,12 +466,42 @@ Le stesse chiavi esistono per LFM3-Audio: `Models:Tts:Lfm3:MaxChars` e `Models:T
 
 ## Avvio rapido
 
+**Windows (doppio clic o terminale):**
+
+```bat
+start-local.bat
+```
+
+Oppure da PowerShell (con opzioni utili):
+
+```pwsh
+# avvio semplice
+.\start-local.ps1
+
+# con cartella modelli personalizzata e apertura browser
+.\start-local.ps1 -ModelsPath "D:\AiModels" -OpenBrowser
+
+# esposto in LAN (per ESP32 / smartphone)
+.\start-local.ps1 -Lan
+```
+
+In alternativa con `dotnet`:
+
 ```pwsh
 cd AiLocalVoiceServer
 dotnet build -c Release
 dotnet run -c Release
 # il server risponde su http://127.0.0.1:17500
 ```
+
+### Setup guidato, download modelli e profili prompt
+
+Dalla dashboard (`http://127.0.0.1:17500/`):
+
+- **Setup → Controllo ambiente**: verifica cartella modelli (`llm/stt/tts`), spazio disco, `llama-server.exe` / `llama-tts.exe`, GPU CUDA, cuDNN 9, `ffmpeg`, file impostazioni e binding di rete. Include il pulsante **Crea llm/stt/tts** per inizializzare qualsiasi cartella vuota.
+- **Setup → Download modelli**: scarica i modelli supportati direttamente nella cartella di lavoro configurata (`Models:BasePath`) con barra di avanzamento e annullamento (`GET /api/models/catalog`, `POST /api/models/download/{id}`).
+- **Impostazioni → Prompt di sistema (profili API)**: crea più prompt di sistema, sceglierne uno come predefinito (`GET/POST/PUT/DELETE /api/prompts`, `PUT /api/prompts/{id}/default`) e selezionarlo per singola chiamata API passando `"system_prompt_id": "<id>"` a `/v1/chat/completions` oppure il campo form `system_prompt_id` (o `prompt_id`) a `/v1/voice/chat`.
+- **Console**: due schede (**Attività API** con filtro *Nascondi polling* e **Log server** con filtro livello `Info+`/`Warn+`/`Error`, esposti su `GET /api/logs`).
 
 ### Avvio da console e banner
 

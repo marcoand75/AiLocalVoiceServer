@@ -11,6 +11,7 @@ public class HardwareCapabilityService : IHardwareCapabilityService
     private bool _cudaChecked;
     private string? _probedDeviceMode;
     private bool _probedForceCpuOnly;
+    private int _probedCudaDeviceId;
     private bool _cudaAvailable;
     private string _gpuName = "NVIDIA GPU";
     private long _vramTotalMb;
@@ -42,9 +43,10 @@ public class HardwareCapabilityService : IHardwareCapabilityService
     {
         var deviceMode = DeviceMode;
         var forceCpuOnly = ForceCpuOnly;
-        if (_cudaChecked && (_probedDeviceMode != deviceMode || _probedForceCpuOnly != forceCpuOnly))
+        var cudaDeviceId = int.TryParse(_config["Hardware:CudaDeviceId"], out var cid) ? cid : 0;
+        if (_cudaChecked && (_probedDeviceMode != deviceMode || _probedForceCpuOnly != forceCpuOnly || _probedCudaDeviceId != cudaDeviceId))
         {
-            _logger.LogInformation("The device mode changed to {Device}; hardware is probed again", deviceMode);
+            _logger.LogInformation("The device mode changed to {Device} (GPU #{Id}); hardware is probed again", deviceMode, cudaDeviceId);
             _cudaChecked = false;
             _cudaAvailable = false;
             _vramTotalMb = 0;
@@ -56,7 +58,7 @@ public class HardwareCapabilityService : IHardwareCapabilityService
             _cudaChecked = true;
             if (UseGpu && _config["Hardware:ProbeCuda"]?.ToLower() != "false")
             {
-                ProbeCuda();
+                ProbeCuda(cudaDeviceId);
             }
             else if (ForceCpuOnly)
             {
@@ -65,17 +67,54 @@ public class HardwareCapabilityService : IHardwareCapabilityService
             }
             _probedDeviceMode = deviceMode;
             _probedForceCpuOnly = forceCpuOnly;
+            _probedCudaDeviceId = cudaDeviceId;
+        }
+
+        var effectiveCuda = UseGpu && _cudaAvailable;
+        var isOmni = string.Equals(_config["Models:Llm:Provider"], "omni", StringComparison.OrdinalIgnoreCase);
+
+        string sttMode;
+        if (isOmni)
+        {
+            var omniNgl = int.TryParse(_config["Models:Omni:NGpuLayers"], out var ongl) ? ongl : 99;
+            sttMode = effectiveCuda && omniNgl > 0 ? "CUDA" : "CPU";
+        }
+        else if (string.Equals(_config["Models:Stt:Provider"], "lfm3", StringComparison.OrdinalIgnoreCase))
+        {
+            var lfmSttNgl = int.TryParse(_config["Models:Stt:Lfm3:NGpuLayers"] ?? _config["Models:Stt:Lfm3:GpuLayers"], out var sngl) ? sngl : 0;
+            sttMode = effectiveCuda && lfmSttNgl > 0 ? "CUDA" : "CPU";
+        }
+        else
+        {
+            var parakeetProvider = _config["Models:Stt:Parakeet:Provider"];
+            var sttProvider = _config["Models:Stt:Provider"];
+            var wantsCuda = string.Equals(parakeetProvider, "cuda", StringComparison.OrdinalIgnoreCase)
+                || (string.IsNullOrWhiteSpace(parakeetProvider) && string.Equals(sttProvider, "cuda", StringComparison.OrdinalIgnoreCase));
+            sttMode = effectiveCuda && wantsCuda ? "CUDA" : "CPU";
+        }
+
+        string ttsMode;
+        if (isOmni)
+        {
+            var omniNgl = int.TryParse(_config["Models:Omni:NGpuLayers"], out var ongl) ? ongl : 99;
+            ttsMode = effectiveCuda && omniNgl > 0 ? "CUDA" : "CPU";
+        }
+        else
+        {
+            var ttsProvider = _config["Models:Tts:Provider"];
+            if (string.Equals(ttsProvider, "qwen", StringComparison.OrdinalIgnoreCase))
+                ttsMode = effectiveCuda && !string.Equals(_config["Models:Tts:Qwen:Device"], "cpu", StringComparison.OrdinalIgnoreCase) ? "CUDA" : "CPU";
+            else if (string.Equals(ttsProvider, "lfm3", StringComparison.OrdinalIgnoreCase))
+                ttsMode = effectiveCuda && (!int.TryParse(_config["Models:Tts:Lfm3:NGpuLayers"], out var tngl) || tngl > 0) ? "CUDA" : "CPU";
+            else
+                ttsMode = effectiveCuda && !string.Equals(ttsProvider, "cpu", StringComparison.OrdinalIgnoreCase) ? "CUDA" : "CPU";
         }
 
         var telemetry = new HardwareTelemetry
         {
-        LlmMode = _cudaAvailable ? "CUDA" : "CPU",
-        // The STT is pinned to the processor in appsettings (Models:Stt:Provider = cpu):
-        // the telemetry must say what is really used, not what the GPU could do.
-        SttMode = (_config["Models:Stt:Provider"] ?? "").Equals("cpu", StringComparison.OrdinalIgnoreCase)
-                      ? "CPU"
-                      : (_cudaAvailable ? "CUDA" : "CPU"),
-        TtsMode = "CPU",
+            LlmMode = effectiveCuda ? "CUDA" : "CPU",
+            SttMode = sttMode,
+            TtsMode = ttsMode,
             GpuAvailable = _cudaAvailable,
             GpuName = _gpuName,
             VramTotalMb = _vramTotalMb,
@@ -85,7 +124,7 @@ public class HardwareCapabilityService : IHardwareCapabilityService
         return Task.FromResult(telemetry);
     }
 
-    private void ProbeCuda()
+    private void ProbeCuda(int cudaDeviceId)
     {
         try
         {
@@ -103,9 +142,7 @@ public class HardwareCapabilityService : IHardwareCapabilityService
 
             if (_cudaAvailable)
             {
-                _vramTotalMb = QueryVramTotal();
-                _vramFreeMb = QueryVramFree();
-                _gpuName = QueryGpuName();
+                QueryNvidiaSmi(cudaDeviceId);
                 _logger.LogInformation("CUDA GPU detected: {Name}, VRAM: {Total}MB total, {Free}MB free",
                     _gpuName, _vramTotalMb, _vramFreeMb);
             }
@@ -121,85 +158,35 @@ public class HardwareCapabilityService : IHardwareCapabilityService
         }
     }
 
-    private long QueryVramTotal()
+    private void QueryNvidiaSmi(int cudaDeviceId)
     {
         try
         {
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            var psi = new ProcessStartInfo
             {
-                var psi = new ProcessStartInfo
-                {
-                    FileName = "nvidia-smi",
-                    Arguments = "--query-gpu=memory.total --format=csv,noheader,nounits",
-                    UseShellExecute = false,
-                    RedirectStandardOutput = true,
-                    CreateNoWindow = true
-                };
-                using var p = Process.Start(psi);
-                if (p != null)
-                {
-                    var output = p.StandardOutput.ReadToEnd().Trim();
-                    p.WaitForExit();
-                    if (long.TryParse(output, out var mb)) return mb;
-                }
+                FileName = "nvidia-smi",
+                Arguments = $"-i {Math.Max(0, cudaDeviceId)} --query-gpu=name,memory.total,memory.free --format=csv,noheader,nounits",
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+            using var p = Process.Start(psi);
+            if (p == null) return;
+            var output = p.StandardOutput.ReadToEnd().Trim();
+            if (!p.WaitForExit(3000))
+            {
+                try { p.Kill(entireProcessTree: true); } catch { }
+                return;
             }
+            var firstLine = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(firstLine)) return;
+            var parts = firstLine.Split(',', StringSplitOptions.TrimEntries);
+            if (parts.Length >= 1 && !string.IsNullOrEmpty(parts[0])) _gpuName = parts[0];
+            if (parts.Length >= 2 && long.TryParse(parts[1], out var total)) _vramTotalMb = total;
+            if (parts.Length >= 3 && long.TryParse(parts[2], out var free)) _vramFreeMb = free;
         }
         catch { }
-        return 0;
-    }
-
-    private long QueryVramFree()
-    {
-        try
-        {
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-            {
-                var psi = new ProcessStartInfo
-                {
-                    FileName = "nvidia-smi",
-                    Arguments = "--query-gpu=memory.free --format=csv,noheader,nounits",
-                    UseShellExecute = false,
-                    RedirectStandardOutput = true,
-                    CreateNoWindow = true
-                };
-                using var p = Process.Start(psi);
-                if (p != null)
-                {
-                    var output = p.StandardOutput.ReadToEnd().Trim();
-                    p.WaitForExit();
-                    if (long.TryParse(output, out var mb)) return mb;
-                }
-            }
-        }
-        catch { }
-        return 0;
-    }
-
-    private string QueryGpuName()
-    {
-        try
-        {
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-            {
-                var psi = new ProcessStartInfo
-                {
-                    FileName = "nvidia-smi",
-                    Arguments = "--query-gpu=name --format=csv,noheader",
-                    UseShellExecute = false,
-                    RedirectStandardOutput = true,
-                    CreateNoWindow = true
-                };
-                using var p = Process.Start(psi);
-                if (p != null)
-                {
-                    var output = p.StandardOutput.ReadToEnd().Trim();
-                    p.WaitForExit();
-                    if (!string.IsNullOrEmpty(output)) return output;
-                }
-            }
-        }
-        catch { }
-        return "NVIDIA GPU";
     }
 
     public int RecommendedGpuLayers(long modelSizeMb, int headroomMb = 512)

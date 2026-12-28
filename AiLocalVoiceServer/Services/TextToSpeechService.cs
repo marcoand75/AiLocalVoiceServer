@@ -242,7 +242,7 @@ public class TextToSpeechService : ITextToSpeechService
 
     public Task LoadAsync(CancellationToken ct = default)
     {
-        if (_tts != null || _isQwen) return Task.CompletedTask;
+        if (_tts != null || _isQwen || _isLfm3 || _isOmni) return Task.CompletedTask;
 
         var basePath = ModelPaths.ResolveBasePath(_config, _env);
         var tts = _config.GetSection("Models:Tts");
@@ -295,9 +295,10 @@ public class TextToSpeechService : ITextToSpeechService
                     // "cuda" the synthesis runs on the GPU with ONNX Runtime. If the CUDA
                     // provider cannot be loaded (missing cudart/cudnn), sherpa-onnx falls
                     // back to the processor by itself.
-                    _provider = string.IsNullOrWhiteSpace(_config["Models:Tts:Provider"])
-                        ? (_hw.UseGpu && _hw.CudaAvailable ? "cuda" : "cpu")
-                        : _config["Models:Tts:Provider"]!.Trim().ToLowerInvariant();
+                    var configuredProvider = _config["Models:Tts:Provider"]?.Trim().ToLowerInvariant();
+                    _provider = (_hw.UseGpu && _hw.CudaAvailable)
+                        ? (string.IsNullOrWhiteSpace(configuredProvider) || configuredProvider == "auto" ? "cuda" : configuredProvider)
+                        : "cpu";
                     var config = new OfflineTtsConfig();
                     config.Model.Supertonic.DurationPredictor = dur;
                     config.Model.Supertonic.TextEncoder = te;
@@ -351,9 +352,10 @@ public class TextToSpeechService : ITextToSpeechService
             try
             {
                 var threads = kokoro["NumThreads"] is { } kt && int.TryParse(kt, out var kn) ? kn : 2;
-                _provider = string.IsNullOrWhiteSpace(_config["Models:Tts:Provider"])
-                    ? (_hw.UseGpu && _hw.CudaAvailable ? "cuda" : "cpu")
-                    : _config["Models:Tts:Provider"]!.Trim().ToLowerInvariant();
+                var configuredProvider = _config["Models:Tts:Provider"]?.Trim().ToLowerInvariant();
+                _provider = (_hw.UseGpu && _hw.CudaAvailable)
+                    ? (string.IsNullOrWhiteSpace(configuredProvider) || configuredProvider == "auto" ? "cuda" : configuredProvider)
+                    : "cpu";
                 var config = new OfflineTtsConfig();
                 config.Model.Kokoro.Model = model;
                 config.Model.Kokoro.Voices = voices;
@@ -411,11 +413,11 @@ public class TextToSpeechService : ITextToSpeechService
         _voiceBoxReferenceTexts = LoadVoiceBoxReferenceTexts(_voiceBoxDir);
         _qwenVariant = NormalizeVariant(section["Variant"]);
         var (variant, int4) = ResolveQwenModel(_qwenVariant);
-        _qwenDevice = string.Equals(section["Device"], "cpu", StringComparison.OrdinalIgnoreCase) ? "cpu" : "cuda";
+        _qwenDevice = (!_hw.UseGpu || !_hw.CudaAvailable || string.Equals(section["Device"], "cpu", StringComparison.OrdinalIgnoreCase)) ? "cpu" : "cuda";
         _qwenSpeaker = string.IsNullOrWhiteSpace(section["Speaker"]) ? "ryan" : section["Speaker"]!.Trim();
         _qwenCudaDeviceId = int.TryParse(_config["Hardware:CudaDeviceId"], out var cudaId) ? cudaId : 0;
         _qwenReferencesDir = ResolveQwenReferencesDir(section["ReferencesDir"]);
-        _qwenVocoderDevice = string.Equals(section["VocoderDevice"], "cuda", StringComparison.OrdinalIgnoreCase) ? "cuda" : "cpu";
+        _qwenVocoderDevice = (_hw.UseGpu && _hw.CudaAvailable && string.Equals(section["VocoderDevice"], "cuda", StringComparison.OrdinalIgnoreCase)) ? "cuda" : "cpu";
         _qwenEffects = (section["Effects"] ?? "auto").Trim().ToLowerInvariant();
         if (_qwenEffects is not ("auto" or "none" or "deep" or "radio" or "robotic" or "echo")) _qwenEffects = "auto";
 
@@ -534,7 +536,9 @@ public class TextToSpeechService : ITextToSpeechService
         _lfm3Mmproj = ResolveModelFile(section["Mmproj"], basePath, "llm/lfm3/mmproj-LFM3-Audio-2B-Q8_0.gguf");
         _lfm3Voice = string.Equals(section["Voice"], "male", StringComparison.OrdinalIgnoreCase) ? "male" : "female";
         _lfm3SpeakerFile = section["SpeakerFile"] ?? string.Empty;
-        _lfm3NGpu = int.TryParse(section["NGpuLayers"], out var ngpu) && ngpu >= 0 ? ngpu : 99;
+        _lfm3NGpu = (!_hw.UseGpu || !_hw.CudaAvailable)
+            ? 0
+            : (int.TryParse(section["NGpuLayers"], out var ngpu) && ngpu >= 0 ? ngpu : 99);
         _lfm3Threads = int.TryParse(section["Threads"], out var threads) && threads > 0 ? threads : 4;
 
         var nativeDir = LlamaNative.FindNativeDir(_config["Models:Llm:NativeLibDir"] ?? "llamacpp");
@@ -550,7 +554,7 @@ public class TextToSpeechService : ITextToSpeechService
         }
 
         _isLfm3 = true;
-        _provider = "cpu";
+        _provider = _lfm3NGpu > 0 ? "cuda" : "cpu";
         // llama-tts writes 22 kHz; the answer is resampled to OutputSampleRate.
         _sampleRate = 22050;
         _logger.LogInformation("LFM3-Audio TTS ready: {Model} (voice {Voice})", Path.GetFileName(_lfm3Model), _lfm3Voice);
@@ -955,23 +959,13 @@ public class TextToSpeechService : ITextToSpeechService
 
     private Microsoft.ML.OnnxRuntime.SessionOptions CreateQwenCudaOptions()
     {
-        try
-        {
-            var options = new Microsoft.ML.OnnxRuntime.SessionOptions();
-            options.AppendExecutionProvider_CUDA(_qwenCudaDeviceId);
-            // The Qwen3-TTS graphs contain Conv nodes with dynamic shapes: the default
-            // EXHAUSTIVE search re-plans cuDNN on every run and makes the synthesis up to
-            // 15x slower. Heuristic keeps it fast without a per-shape benchmark.
-            options.AddSessionConfigEntry("session.cudnn_conv_algo_search", "heuristic");
-            return options;
-        }
-        catch (Exception ex)
-        {
-            // Without the CUDA provider the caller falls back to the processor: the
-            // default session options are the CPU ones.
-            _logger.LogWarning(ex, "The CUDA provider for Qwen3-TTS is not available: {Message}", ex.Message);
-            return new Microsoft.ML.OnnxRuntime.SessionOptions();
-        }
+        var options = new Microsoft.ML.OnnxRuntime.SessionOptions();
+        options.AppendExecutionProvider_CUDA(_qwenCudaDeviceId);
+        // The Qwen3-TTS graphs contain Conv nodes with dynamic shapes: the default
+        // EXHAUSTIVE search re-plans cuDNN on every run and makes the synthesis up to
+        // 15x slower. Heuristic keeps it fast without a per-shape benchmark.
+        options.AddSessionConfigEntry("session.cudnn_conv_algo_search", "heuristic");
+        return options;
     }
 
     /// <summary>
@@ -1098,9 +1092,9 @@ public class TextToSpeechService : ITextToSpeechService
     /// </summary>
     private string ResolveQwenReferencesDir(string? configured)
     {
-        // Cached: the settings page asks for the voice list often, and the fallback
-        // (VoiceBox) must not log a line and rescan the disk on every request.
-        if (!string.IsNullOrWhiteSpace(_qwenReferencesDir)) return _qwenReferencesDir;
+        // Cached only while Qwen is active: otherwise settings changes (BasePath /
+        // ReferencesDir) must be reflected immediately when listing voices.
+        if (_isQwen && !string.IsNullOrWhiteSpace(_qwenReferencesDir)) return _qwenReferencesDir;
 
         var basePath = ModelPaths.ResolveBasePath(_config, _env);
         if (!string.IsNullOrWhiteSpace(configured))
@@ -1627,9 +1621,15 @@ public class TextToSpeechService : ITextToSpeechService
             _qwenTts?.Dispose(); _qwenTts = null;
             _qwenClone?.Dispose(); _qwenClone = null;
             _qwenVoices = new List<TtsVoiceInfo>();
+            _qwenReferencesDir = string.Empty;
+            _voiceBoxDir = string.Empty;
+            _voiceBoxReferenceTexts.Clear();
+            _isSupertonic = false;
             _isQwen = false;
+            _qwenSelected = false;
             _isLfm3 = false;
             _isOmni = false;
+            _provider = "cpu";
         }
         await Task.CompletedTask;
     }
@@ -1677,6 +1677,9 @@ public class TextToSpeechService : ITextToSpeechService
             return await Task.Run(() => SynthesizeSupertonic(text, voice, language, speed), ct);
         }
 
+        if (_tts == null)
+            throw new ModelNotLoadedException("Speech synthesis model is not loaded. Place Supertonic or Kokoro model files under the configured Models:BasePath.");
+
         // Kokoro is English-only: a language it cannot speak goes to Windows SAPI.
         var lang = (language ?? string.Empty).Trim().ToLowerInvariant();
         if (lang.Length >= 2 && !lang.StartsWith("en") && lang != "auto" && !_isSupertonic)
@@ -1684,9 +1687,6 @@ public class TextToSpeechService : ITextToSpeechService
             try { return await Task.Run(() => SynthesizeSapiToWav(text, lang, speed), ct); }
             catch (Exception ex) { _logger.LogWarning(ex, "Windows SAPI TTS failed for {Lang}", lang); }
         }
-
-        if (_tts == null)
-            throw new ModelNotLoadedException("Speech synthesis model is not loaded. Place Supertonic or Kokoro model files under the configured Models:BasePath.");
 
         return await Task.Run(() => SynthesizeKokoro(text, voice, speed), ct);
     }
@@ -1859,8 +1859,12 @@ public class TextToSpeechService : ITextToSpeechService
             _tts?.Dispose(); _tts = null;
             _qwenTts?.Dispose(); _qwenTts = null;
             _qwenClone?.Dispose(); _qwenClone = null;
+            _isSupertonic = false;
+            _isQwen = false;
+            _qwenSelected = false;
             _isLfm3 = false;
             _isOmni = false;
+            _provider = "cpu";
         }
         return ValueTask.CompletedTask;
     }

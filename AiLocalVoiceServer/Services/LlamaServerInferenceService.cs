@@ -33,7 +33,6 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
     private bool _loaded;
     private bool _isOmni;
     private bool _disposed;
-    private readonly StringBuilder _mark = new();  // a ChatML marker split between two chunks
 
     public Task<bool> IsLoaded => Task.FromResult(_loaded);
 
@@ -101,14 +100,16 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
                 modelPath = Path.Combine(basePath, modelFile);
                 mmprojPath = Path.Combine(basePath, mmprojFile);
 
-                ngl = omniSettings?.NGpuLayers
-                    ?? (omni["NGpuLayers"] is { } og && int.TryParse(og, out var ogl) ? ogl : (_hw.UseGpu && _hw.CudaAvailable ? 99 : 0));
+                ngl = (!_hw.UseGpu || !_hw.CudaAvailable)
+                    ? 0
+                    : (omniSettings?.NGpuLayers
+                        ?? (omni["NGpuLayers"] is { } og && int.TryParse(og, out var ogl) ? ogl : 99));
                 ctx = omniSettings?.ContextSize
                     ?? (omni["ContextSize"] is { } oc && int.TryParse(oc, out var ocv) ? ocv : 16384);
                 threads = omniSettings?.Threads
                     ?? (omni["Threads"] is { } ot && int.TryParse(ot, out var otv) ? otv : (_hw.CpuThreads > 0 ? _hw.CpuThreads : 4));
                 temperature = omniSettings?.Temperature
-                    ?? (omni["Temperature"] is { } ote && float.TryParse(ote, out var otev) ? otev : 0f);
+                    ?? (omni["Temperature"] is { } ote && float.TryParse(ote, NumberStyles.Float, CultureInfo.InvariantCulture, out var otev) ? otev : 0f);
 
                 if (!File.Exists(modelPath))
                 {
@@ -126,10 +127,11 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
             else
             {
                 modelPath = Path.Combine(basePath, ModelFileName);
-                ngl = (llm["GpuLayerCount"] is { } g && int.TryParse(g, out var gl)) ? gl
-                    : (_hw.UseGpu && _hw.CudaAvailable ? 99 : 0);
-                ctx = int.Parse(llm["ContextSize"] ?? "4096");
-                threads = int.Parse(llm["Threads"] ?? (_hw.CpuThreads > 0 ? _hw.CpuThreads.ToString() : "4"));
+                ngl = (!_hw.UseGpu || !_hw.CudaAvailable)
+                    ? 0
+                    : ((llm["GpuLayerCount"] is { } g && int.TryParse(g, out var gl)) ? gl : 99);
+                ctx = int.TryParse(llm["ContextSize"], out var c) && c > 0 ? c : 4096;
+                threads = int.TryParse(llm["Threads"], out var th) && th > 0 ? th : (_hw.CpuThreads > 0 ? _hw.CpuThreads : 4);
 
                 if (!File.Exists(modelPath))
                 {
@@ -232,8 +234,16 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
             using var resp = await _http.GetAsync($"{_baseUrl}/health", ct);
             if (!resp.IsSuccessStatusCode) return false;
             var json = await resp.Content.ReadAsStringAsync(ct);
-            return json.Contains("\"ok\"", StringComparison.OrdinalIgnoreCase)
-                   || json.Contains("ok", StringComparison.OrdinalIgnoreCase);
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                return doc.RootElement.TryGetProperty("status", out var status)
+                    && string.Equals(status.GetString(), "ok", StringComparison.OrdinalIgnoreCase);
+            }
+            catch (JsonException)
+            {
+                return false;
+            }
         }
         catch { return false; }
     }
@@ -378,6 +388,7 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
             await using var stream = await resp.Content.ReadAsStreamAsync(ct);
             using var reader = new StreamReader(stream, Encoding.UTF8);
             var think = new ThinkFilter();
+            var mark = new StringBuilder();
             int dropped = 0;
             bool ended = false;  // the end marker arrived: the answer is over
             while (!ct.IsCancellationRequested)
@@ -414,7 +425,7 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
                         delta = delta[..marker];
                         ended = true;
                     }
-                    var clean = think.Filter(CleanMarkers(delta));
+                    var clean = think.Filter(CleanMarkers(delta, mark));
                     if (clean.Length > 0)
                     {
                         if (think.WasFiltering) dropped++;
@@ -439,11 +450,11 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
     // (the stop sequence is the first defence, this is the second). A marker split between
     /// two chunks is held back until the next one, like the reasoning filter.
     /// </summary>
-    private string CleanMarkers(string text)
+    private static string CleanMarkers(string text, StringBuilder mark)
     {
         if (text.Length == 0) return string.Empty;
-        var s = _mark.Append(text).ToString();
-        _mark.Clear();
+        var s = mark.Append(text).ToString();
+        mark.Clear();
 
         var sb = new StringBuilder(s.Length);
         int i = 0;
@@ -461,7 +472,7 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
                 // The marker is not complete yet (it can be split in two chunks): what is
                 // before it is text, the rest waits for the next chunk.
                 sb.Append(s, i, start - i);
-                _mark.Append(s, start, s.Length - start);
+                mark.Append(s, start, s.Length - start);
                 break;
             }
             sb.Append(s, i, start - i);
@@ -469,12 +480,12 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
         }
 
         // A "<" at the very end can be the beginning of a marker: it waits too.
-        if (_mark.Length == 0)
+        if (mark.Length == 0)
         {
             var t = sb.ToString();
             if (t.EndsWith("<"))
             {
-                _mark.Append("<");
+                mark.Append("<");
                 sb.Length -= 1;
             }
         }

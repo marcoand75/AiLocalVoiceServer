@@ -505,7 +505,7 @@ for (int i = w.Length - 1; i >= 0; i--)
 char c = w[i];
 if (c is 'a' or 'e' or 'i' or 'o' or 'u')
 {
-char accent = c switch { 'a' => 'à', 'e' => 'è', 'i' => 'ì', 'o' => 'ò', 'u' => 'ù' };
+char accent = c switch { 'a' => 'à', 'e' => 'è', 'i' => 'ì', 'o' => 'ò', 'u' => 'ù', _ => c };
 sb[i] = accent;
 break;
 }

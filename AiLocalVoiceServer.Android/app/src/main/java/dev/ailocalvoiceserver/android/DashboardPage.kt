@@ -1,12 +1,9 @@
 package dev.ailocalvoiceserver.android
 
 /**
- * The page served at http://<ip-del-telefono>:17500/ : a small status dashboard with the
- * same look as the desktop one (Segoe UI, cards, light/dark), plus the engine selection
- * and tunables, so the phone can be configured from any browser.
- *
- * It mirrors the desktop /api/settings + /api/services: three providers (LLM / STT / TTS),
- * their own parameters, and the voice list that follows the active TTS engine.
+ * The page served at http://<ip-del-telefono>:17500/ : a status dashboard + interactive
+ * Playground matching the desktop dashboard (Chat, TTS, STT, Voice Chat, Log), with
+ * light/dark theme support and IT/EN language switching.
  */
 internal object DashboardPage {
 
@@ -19,8 +16,9 @@ internal object DashboardPage {
 <title>AiLocalVoiceServer · Android</title>
 <style>
   :root {
-    --bg: #f3f3f3; --surface: #ffffff; --surface-alt: rgba(0,0,0,.028);
-    --stroke: rgba(0,0,0,.075); --text: #1b1b1b; --muted: #5d5d5d;
+    color-scheme: light dark;
+    --bg: #f3f3f3; --surface: #ffffff; --surface-alt: rgba(0,0,0,.032);
+    --stroke: rgba(0,0,0,.085); --text: #1b1b1b; --muted: #5d5d5d;
     --accent: #0067c0; --accent-soft: rgba(0,103,192,.10);
     --ok: #0f7b0f; --ok-soft: rgba(15,123,15,.12);
     --warn: #9d5d00; --err: #c42b1c;
@@ -29,38 +27,52 @@ internal object DashboardPage {
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #1f1f1f; --surface: #2a2a2a; --surface-alt: rgba(255,255,255,.04);
-      --stroke: rgba(255,255,255,.09); --text: #f3f3f3; --muted: #a0a0a0;
-      --accent: #4f8cff; --accent-soft: rgba(79,140,255,.14);
+      --bg: #181a1f; --surface: #23262e; --surface-alt: rgba(255,255,255,.045);
+      --stroke: rgba(255,255,255,.10); --text: #f3f3f3; --muted: #a5adbb;
+      --accent: #4f8cff; --accent-soft: rgba(79,140,255,.15);
       --ok: #6ccb6c; --ok-soft: rgba(108,203,108,.16);
       --warn: #e0a64a; --err: #ff6b5b;
     }
   }
   * { box-sizing: border-box; }
   body {
-    margin: 0; padding: 22px 18px 40px; background: var(--bg); color: var(--text);
+    margin: 0; padding: 20px 18px 40px; background: var(--bg); color: var(--text);
     font-family: var(--font); font-size: 14px; line-height: 1.45;
     -webkit-font-smoothing: antialiased;
+    max-width: 1080px; margin-inline: auto;
   }
-  header { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+  header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
   .mark {
     width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center;
-    background: var(--accent-soft); color: var(--accent); font-size: 18px;
+    background: var(--accent-soft); color: var(--accent); font-size: 18px; flex: 0 0 auto;
   }
   h1 { font-size: 17px; margin: 0; font-weight: 600; letter-spacing: -.01em; }
   .sub { color: var(--muted); font-size: 12px; margin-top: 1px; }
   .spacer { flex: 1; }
+  .header-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); display: inline-block; }
   .dot.ok { background: var(--ok); box-shadow: 0 0 0 4px var(--ok-soft); }
   .dot.off { background: var(--err); }
-  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .tabs { display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
+  .tab-btn {
+    background: var(--surface); color: var(--muted); border: 1px solid var(--stroke);
+    padding: 7px 13px; border-radius: 9px; font-weight: 600; font-size: 13px; cursor: pointer;
+  }
+  .tab-btn.active {
+    background: var(--accent-soft); color: var(--accent); border-color: var(--accent);
+  }
+  .view { display: none; }
+  .view.active { display: block; }
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); }
+  .grid > *, .row > * { min-width: 0; }
   .card {
     background: var(--surface); border: 1px solid var(--stroke); border-radius: 12px;
-    padding: 14px 15px; box-shadow: 0 1px 2px rgba(0,0,0,.05);
+    padding: 15px 16px; box-shadow: 0 1px 2px rgba(0,0,0,.05);
   }
+  .card + .card { margin-top: 12px; }
   .card h2 {
     display: flex; align-items: center; gap: 8px; margin: 0 0 10px;
-    font-size: 13px; font-weight: 600;
+    font-size: 13.5px; font-weight: 600;
   }
   .kv { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; font-size: 12.5px; margin: 0; }
   .kv dt { color: var(--muted); }
@@ -73,24 +85,39 @@ internal object DashboardPage {
   .badge.off { background: var(--surface-alt); color: var(--muted); }
   .field { display: grid; gap: 4px; margin-bottom: 10px; }
   .field label { font-size: 12px; color: var(--muted); font-weight: 500; }
-  select, input[type=number] {
-    width: 100%; padding: 7px 9px; border-radius: 8px; font: inherit; font-size: 13px;
-    background: var(--surface-alt); color: var(--text); border: 1px solid var(--stroke);
+  select, input[type=number], input[type=text], input[type=file], textarea {
+    width: 100%; padding: 8px 10px; border-radius: 8px; font: inherit; font-size: 13px;
+    background: var(--surface); color: var(--text); border: 1px solid var(--stroke);
+    max-width: 100%;
   }
+  textarea { min-height: 76px; resize: vertical; }
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .actions { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
+  @media (max-width: 520px) {
+    body { padding: 14px 12px 30px; }
+    .row { grid-template-columns: 1fr; }
+  }
+  .actions { display: flex; gap: 8px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
   button {
     font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
     padding: 8px 14px; border-radius: 8px; border: 1px solid transparent;
     background: var(--accent); color: #fff;
   }
-  button.ghost { background: transparent; color: var(--accent); border-color: var(--stroke); }
+  button.ghost { background: transparent; color: var(--text); border-color: var(--stroke); }
+  button.pill { padding: 5px 10px; font-size: 12px; border-radius: 999px; }
   button:disabled { opacity: .55; cursor: default; }
   .msg { font-size: 12px; color: var(--muted); }
   .msg.err { color: var(--err); }
   .msg.ok { color: var(--ok); }
-  .endpoints { display: grid; gap: 6px; font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
-  .endpoints code { background: var(--surface-alt); padding: 1px 6px; border-radius: 5px; color: var(--text); }
+  .out {
+    margin: 12px 0 0; padding: 11px 12px; border-radius: 9px;
+    background: var(--surface-alt); border: 1px solid var(--stroke);
+    font-family: var(--mono); font-size: 12px; white-space: pre-wrap; word-break: break-word;
+    min-height: 44px; max-height: 360px; overflow: auto;
+  }
+  .out.err { color: var(--err); border-color: var(--err); }
+  audio { width: 100%; margin-top: 12px; }
+  .pane { display: none; }
+  .pane.active { display: block; }
   footer { margin-top: 18px; color: var(--muted); font-size: 11.5px; text-align: center; }
   .error {
     margin-top: 12px; background: var(--surface); border: 1px solid var(--stroke);
@@ -101,29 +128,38 @@ internal object DashboardPage {
 </head>
 <body>
   <header>
-    <span class="mark">▣</span>
+    <span class="mark">AI</span>
     <div>
       <h1>AiLocalVoiceServer</h1>
-      <div class="sub">motori selezionabili · parametri per servizio</div>
+      <div class="sub" data-i18n="header.sub">Android · motori selezionabili e test locale</div>
     </div>
     <div class="spacer"></div>
-    <span class="dot" id="dot"></span>
-    <span class="sub" id="status">connessione…</span>
+    <div class="header-right">
+      <button type="button" id="uiLangBtn" class="ghost pill">EN</button>
+      <span class="dot" id="dot"></span>
+      <span class="sub" id="status">connessione…</span>
+    </div>
   </header>
 
-  <div class="grid">
-    <div class="card" style="grid-column: 1 / -1">
-      <h2>Motori</h2>
+  <nav class="tabs" id="mainTabs" role="tablist">
+    <button type="button" class="tab-btn active" data-view="engines" data-i18n="tab.engines">Motori &amp; Stato</button>
+    <button type="button" class="tab-btn" data-view="playground" data-i18n="tab.playground">Playground</button>
+    <button type="button" class="tab-btn" data-view="log" data-i18n="tab.log">Log</button>
+  </nav>
+
+  <section class="view active" id="view-engines">
+    <div class="card">
+      <h2 data-i18n="engines.title">Motori e parametri</h2>
       <div class="row">
         <div class="field">
           <label for="llm">LLM</label>
           <select id="llm">
-            <option value="omni">Omni (testo + voce + visione)</option>
-            <option value="text">Solo testo</option>
+            <option value="omni" data-i18n="opt.llmOmni">Omni (testo + voce + visione)</option>
+            <option value="text" data-i18n="opt.llmText">Solo testo</option>
           </select>
         </div>
         <div class="field">
-          <label for="stt">Riconoscimento (STT)</label>
+          <label for="stt" data-i18n="lbl.stt">Riconoscimento (STT)</label>
           <select id="stt">
             <option value="omni">Omni</option>
             <option value="sherpa">Sherpa-onnx (Parakeet)</option>
@@ -131,7 +167,7 @@ internal object DashboardPage {
         </div>
       </div>
       <div class="field">
-        <label for="tts">Sintesi vocale (TTS)</label>
+        <label for="tts" data-i18n="lbl.tts">Sintesi vocale (TTS)</label>
         <select id="tts">
           <option value="lfm3-omni">LFM3-Omni</option>
           <option value="supertonic">Supertonic (sherpa-onnx)</option>
@@ -140,11 +176,11 @@ internal object DashboardPage {
       </div>
       <div class="row">
         <div class="field">
-          <label for="voice">Voce</label>
+          <label for="voice" data-i18n="lbl.voice">Voce</label>
           <select id="voice"></select>
         </div>
         <div class="field">
-          <label for="lang">Lingua</label>
+          <label for="lang" data-i18n="lbl.lang">Lingua</label>
           <select id="lang">
             <option value="it">Italiano</option>
             <option value="en">English</option>
@@ -153,144 +189,407 @@ internal object DashboardPage {
       </div>
       <div class="row">
         <div class="field">
-          <label for="temp">LLM · temperatura</label>
+          <label for="temp" data-i18n="lbl.temp">LLM · temperatura</label>
           <input id="temp" type="number" min="0" max="2" step="0.05">
         </div>
         <div class="field">
-          <label for="speed">TTS · velocità</label>
+          <label for="speed" data-i18n="lbl.speed">TTS · velocità</label>
           <input id="speed" type="number" min="0.5" max="2" step="0.05">
         </div>
       </div>
       <div class="row">
         <div class="field">
-          <label for="steps">Supertonic · step</label>
+          <label for="steps" data-i18n="lbl.steps">Supertonic · step</label>
           <input id="steps" type="number" min="4" max="32" step="1">
         </div>
         <div class="field">
-          <label for="translate">STT · traduci in inglese</label>
+          <label for="translate" data-i18n="lbl.translate">STT · traduci in inglese</label>
           <select id="translate">
-            <option value="false">No</option>
-            <option value="true">Sì</option>
+            <option value="false" data-i18n="opt.no">No</option>
+            <option value="true" data-i18n="opt.yes">Sì</option>
           </select>
         </div>
       </div>
+      <div class="field">
+        <label for="sysPrompt" data-i18n="lbl.sysPrompt">Prompt di sistema (vuoto = predefinito Sparky)</label>
+        <textarea id="sysPrompt" rows="2" placeholder="Sei Sparky…"></textarea>
+      </div>
       <div class="actions">
-        <button id="save">Salva</button>
-        <button id="reload" class="ghost">Ricarica</button>
+        <button type="button" id="save" data-i18n="btn.save">Salva</button>
+        <button type="button" id="reload" class="ghost" data-i18n="btn.reload">Ricarica</button>
         <span class="msg" id="msg"></span>
       </div>
-      <div class="warn-note" id="sherpaWarn" hidden>
+      <div class="warn-note" id="sherpaWarn" hidden data-i18n="warn.sherpa">
         Il motore sherpa-onnx non è ancora incluso in questa build: la selezione viene
         salvata ma il servizio resta sull'Omni.
       </div>
     </div>
-  </div>
 
-  <div class="grid" id="cards" style="margin-top: 12px"></div>
-  <div id="error"></div>
+    <div class="grid" id="cards" style="margin-top: 12px"></div>
+    <div id="error"></div>
+  </section>
+
+  <section class="view" id="view-playground">
+    <div class="card">
+      <h2 data-i18n="pg.title">Playground · test impostazioni attive</h2>
+      <div class="tabs" id="pgTabs">
+        <button type="button" class="tab-btn active" data-pane="chat">Chat</button>
+        <button type="button" class="tab-btn" data-pane="tts">TTS</button>
+        <button type="button" class="tab-btn" data-pane="stt">STT</button>
+        <button type="button" class="tab-btn" data-pane="voice">Voice Chat</button>
+      </div>
+
+      <div class="pane active" id="pane-chat">
+        <div class="field">
+          <label for="pgChatInput" data-i18n="pg.chatPrompt">Messaggio</label>
+          <textarea id="pgChatInput">Ciao, chi sei? Rispondi in breve.</textarea>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="pgChatTokens" data-i18n="pg.maxTokens">Max token</label>
+            <input id="pgChatTokens" type="number" min="16" max="2048" step="16" value="160">
+          </div>
+          <div class="field">
+            <label for="pgChatTemp" data-i18n="pg.tempOverride">Temperatura (vuoto = usa salvata)</label>
+            <input id="pgChatTemp" type="number" min="0" max="2" step="0.05" placeholder="auto">
+          </div>
+        </div>
+        <div class="actions">
+          <button type="button" id="pgChatSend" data-i18n="pg.send">Invia</button>
+          <span class="msg" id="pgChatStatus"></span>
+        </div>
+        <pre class="out" id="pgChatOut">—</pre>
+      </div>
+
+      <div class="pane" id="pane-tts">
+        <div class="field">
+          <label for="pgTtsInput" data-i18n="pg.ttsText">Testo da sintetizzare</label>
+          <textarea id="pgTtsInput">Ciao, questo è il server vocale locale su Android.</textarea>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="pgTtsVoice" data-i18n="lbl.voice">Voce</label>
+            <select id="pgTtsVoice"></select>
+          </div>
+          <div class="field">
+            <label for="pgTtsLang" data-i18n="lbl.lang">Lingua</label>
+            <select id="pgTtsLang">
+              <option value="it">Italiano</option>
+              <option value="en">English</option>
+              <option value="fr">Français</option>
+              <option value="es">Español</option>
+              <option value="de">Deutsch</option>
+            </select>
+          </div>
+        </div>
+        <div class="actions">
+          <button type="button" id="pgTtsRun" data-i18n="pg.synthesize">Sintetizza</button>
+          <span class="msg" id="pgTtsStatus"></span>
+        </div>
+        <audio id="pgTtsAudio" controls></audio>
+      </div>
+
+      <div class="pane" id="pane-stt">
+        <div class="field">
+          <label for="pgSttFile" data-i18n="pg.audioFile">File audio (WAV / MP3 / M4A)</label>
+          <input id="pgSttFile" type="file" accept="audio/*">
+        </div>
+        <div class="field">
+          <label for="pgSttLang" data-i18n="lbl.lang">Lingua</label>
+          <select id="pgSttLang">
+            <option value="auto" data-i18n="pg.langAuto">Rilevamento automatico</option>
+            <option value="it">Italiano</option>
+            <option value="en">English</option>
+            <option value="fr">Français</option>
+            <option value="es">Español</option>
+            <option value="de">Deutsch</option>
+          </select>
+        </div>
+        <div class="actions">
+          <button type="button" id="pgSttRun" data-i18n="pg.transcribe">Trascrivi</button>
+          <button type="button" id="pgSttRec" class="ghost" hidden data-i18n="pg.record4s">Registra 4 s</button>
+          <span class="msg" id="pgSttStatus"></span>
+        </div>
+        <div class="sub" id="pgMicNote" style="margin-top:6px"></div>
+        <pre class="out" id="pgSttOut">—</pre>
+      </div>
+
+      <div class="pane" id="pane-voice">
+        <div class="field">
+          <label for="pgVcFile" data-i18n="pg.audioFile">File audio (WAV / MP3 / M4A)</label>
+          <input id="pgVcFile" type="file" accept="audio/*">
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="pgVcChatId" data-i18n="pg.chatId">ID sessione (chat_id)</label>
+            <input id="pgVcChatId" type="text" value="android-playground">
+          </div>
+          <div class="field">
+            <label for="pgVcLang" data-i18n="lbl.lang">Lingua</label>
+            <select id="pgVcLang">
+              <option value="it">Italiano</option>
+              <option value="en">English</option>
+              <option value="auto" data-i18n="pg.langAuto">Auto</option>
+            </select>
+          </div>
+        </div>
+        <div class="actions">
+          <button type="button" id="pgVcRun" data-i18n="pg.voiceSend">Invia audio</button>
+          <button type="button" id="pgVcRec" class="ghost" hidden data-i18n="pg.record4s">Registra 4 s</button>
+          <span class="msg" id="pgVcStatus"></span>
+        </div>
+        <pre class="out" id="pgVcOut">—</pre>
+        <audio id="pgVcAudio" controls></audio>
+      </div>
+    </div>
+  </section>
+
+  <section class="view" id="view-log">
+    <div class="card">
+      <h2>
+        <span data-i18n="log.title">Log del motore</span>
+        <span class="spacer"></span>
+        <button type="button" id="logRefresh" class="ghost pill" data-i18n="btn.refresh">Aggiorna</button>
+      </h2>
+      <pre class="out" id="logOut" style="max-height: 460px">—</pre>
+    </div>
+  </section>
 
   <footer id="foot">—</footer>
 
 <script>
-const $ = (id) => document.getElementById(id);
+function el(id) { return document.getElementById(id); }
+
+var DICT = {
+  it: {
+    'header.sub': 'Android · motori selezionabili e test locale',
+    'tab.engines': 'Motori & Stato',
+    'tab.playground': 'Playground',
+    'tab.log': 'Log',
+    'engines.title': 'Motori e parametri',
+    'opt.llmOmni': 'Omni (testo + voce + visione)',
+    'opt.llmText': 'Solo testo',
+    'lbl.stt': 'Riconoscimento (STT)',
+    'lbl.tts': 'Sintesi vocale (TTS)',
+    'lbl.voice': 'Voce',
+    'lbl.lang': 'Lingua',
+    'lbl.temp': 'LLM · temperatura',
+    'lbl.speed': 'TTS · velocità',
+    'lbl.steps': 'Supertonic · step',
+    'lbl.translate': 'STT · traduci in inglese',
+    'lbl.sysPrompt': 'Prompt di sistema (vuoto = predefinito Sparky)',
+    'opt.no': 'No',
+    'opt.yes': 'Sì',
+    'btn.save': 'Salva',
+    'btn.reload': 'Ricarica',
+    'btn.refresh': 'Aggiorna',
+    'warn.sherpa': 'Il motore sherpa-onnx non è ancora incluso in questa build: la selezione viene salvata ma il servizio resta sull’Omni.',
+    'pg.title': 'Playground · test impostazioni attive',
+    'pg.chatPrompt': 'Messaggio',
+    'pg.maxTokens': 'Max token',
+    'pg.tempOverride': 'Temperatura (vuoto = usa salvata)',
+    'pg.send': 'Invia',
+    'pg.ttsText': 'Testo da sintetizzare',
+    'pg.synthesize': 'Sintetizza',
+    'pg.audioFile': 'File audio (WAV / MP3 / M4A)',
+    'pg.langAuto': 'Rilevamento automatico',
+    'pg.transcribe': 'Trascrivi',
+    'pg.record4s': 'Registra 4 s',
+    'pg.chatId': 'ID sessione (chat_id)',
+    'pg.voiceSend': 'Invia audio',
+    'pg.micNeedHttps': 'Microfono browser disponibile solo su localhost/HTTPS; su HTTP LAN usa il caricamento file.',
+    'pg.needFile': 'Seleziona un file audio o registra prima.',
+    'pg.working': 'elaborazione…',
+    'log.title': 'Log del motore',
+    'status.online': 'online',
+    'status.active': 'server attivo',
+    'status.offline': 'non raggiungibile',
+    'status.saving': 'salvataggio…',
+    'status.saved': 'salvato',
+    'card.loaded': 'caricato',
+    'card.unloaded': 'non caricato',
+    'card.inUse': 'in uso',
+    'card.stopped': 'fermo',
+  },
+  en: {
+    'header.sub': 'Android · selectable engines and local test',
+    'tab.engines': 'Engines & Status',
+    'tab.playground': 'Playground',
+    'tab.log': 'Log',
+    'engines.title': 'Engines and parameters',
+    'opt.llmOmni': 'Omni (text + voice + vision)',
+    'opt.llmText': 'Text only',
+    'lbl.stt': 'Speech recognition (STT)',
+    'lbl.tts': 'Speech synthesis (TTS)',
+    'lbl.voice': 'Voice',
+    'lbl.lang': 'Language',
+    'lbl.temp': 'LLM · temperature',
+    'lbl.speed': 'TTS · speed',
+    'lbl.steps': 'Supertonic · steps',
+    'lbl.translate': 'STT · translate to English',
+    'lbl.sysPrompt': 'System prompt (empty = default Sparky)',
+    'opt.no': 'No',
+    'opt.yes': 'Yes',
+    'btn.save': 'Save',
+    'btn.reload': 'Reload',
+    'btn.refresh': 'Refresh',
+    'warn.sherpa': 'sherpa-onnx is not bundled in this build yet: the choice is saved while the service stays on Omni.',
+    'pg.title': 'Playground · test active settings',
+    'pg.chatPrompt': 'Message',
+    'pg.maxTokens': 'Max tokens',
+    'pg.tempOverride': 'Temperature (empty = saved value)',
+    'pg.send': 'Send',
+    'pg.ttsText': 'Text to synthesize',
+    'pg.synthesize': 'Synthesize',
+    'pg.audioFile': 'Audio file (WAV / MP3 / M4A)',
+    'pg.langAuto': 'Auto-detect',
+    'pg.transcribe': 'Transcribe',
+    'pg.record4s': 'Record 4 s',
+    'pg.chatId': 'Session ID (chat_id)',
+    'pg.voiceSend': 'Send audio',
+    'pg.micNeedHttps': 'Browser microphone requires localhost/HTTPS; over plain LAN HTTP use file upload.',
+    'pg.needFile': 'Select an audio file or record first.',
+    'pg.working': 'processing…',
+    'log.title': 'Engine log',
+    'status.online': 'online',
+    'status.active': 'server active',
+    'status.offline': 'unreachable',
+    'status.saving': 'saving…',
+    'status.saved': 'saved',
+    'card.loaded': 'loaded',
+    'card.unloaded': 'not loaded',
+    'card.inUse': 'active',
+    'card.stopped': 'stopped',
+  }
+};
+
+var uiLang = 'it';
+try {
+  var savedUi = localStorage.getItem('ailocal_android_lang');
+  if (savedUi === 'it' || savedUi === 'en') uiLang = savedUi;
+  else if ((navigator.language || '').toLowerCase().indexOf('en') === 0) uiLang = 'en';
+} catch (e) {}
+
+function tr(k, fb) {
+  return (DICT[uiLang] && DICT[uiLang][k]) || fb || k;
+}
+
+function applyUiLang() {
+  document.documentElement.lang = uiLang;
+  el('uiLangBtn').textContent = uiLang === 'it' ? 'EN' : 'IT';
+  var nodes = document.querySelectorAll('[data-i18n]');
+  for (var i = 0; i < nodes.length; i++) {
+    var key = nodes[i].getAttribute('data-i18n');
+    if (DICT[uiLang] && DICT[uiLang][key] != null) nodes[i].textContent = DICT[uiLang][key];
+  }
+  el('pgMicNote').textContent = (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) ? '' : tr('pg.micNeedHttps');
+}
 
 function card(title, rows, badge, badgeClass) {
-  const cells = rows.map((r) => '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>').join('');
-  const b = badge ? '<span class="badge ' + (badgeClass || '') + '">' + badge + '</span>' : '';
+  var cells = rows.map(function(r) { return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('');
+  var b = badge ? '<span class="badge ' + (badgeClass || '') + '">' + badge + '</span>' : '';
   return '<div class="card"><h2>' + title + b + '</h2><dl class="kv">' + cells + '</dl></div>';
 }
 
 function esc(v) {
-  return String(v == null ? '' : v).replace(/[&<>"]/g, (c) => (
-    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]
-  ));
+  return String(v == null ? '' : v).replace(/[&<>"]/g, function(c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+  });
 }
 
-let voicesCache = [];
+var voicesCache = [];
+var ttsBlobUrl = null;
+var vcBlobUrl = null;
 
 async function getJSON(url) {
-  const r = await fetch(url, { cache: 'no-store' });
+  var r = await fetch(url, { cache: 'no-store' });
   if (!r.ok) throw new Error('HTTP ' + r.status + ' su ' + url);
   return r.json();
 }
 
-function fillVoiceSelect(list, selected) {
-  const sel = $('voice');
+function fillVoiceSelect(targetId, list, selected) {
+  var sel = el(targetId);
   sel.innerHTML = '';
-  (list || []).forEach((v) => {
-    const o = document.createElement('option');
+  (list || []).forEach(function(v) {
+    var o = document.createElement('option');
     o.value = v.id;
     o.textContent = v.name || v.id;
     if (v.id === selected) o.selected = true;
     sel.appendChild(o);
   });
   if (!sel.options.length) {
-    const o = document.createElement('option');
-    o.value = ''; o.textContent = '— nessuna voce —';
+    var o = document.createElement('option');
+    o.value = ''; o.textContent = '—';
     sel.appendChild(o);
   }
 }
 
 async function loadVoices(selected) {
   try {
-    const v = await getJSON('api/voices');
+    var v = await getJSON('api/voices');
     voicesCache = v || [];
-    fillVoiceSelect(voicesCache, selected);
+    fillVoiceSelect('voice', voicesCache, selected);
+    fillVoiceSelect('pgTtsVoice', voicesCache, selected || (voicesCache[0] && voicesCache[0].id) || '');
   } catch (e) {
-    fillVoiceSelect([], selected);
+    fillVoiceSelect('voice', [], selected);
+    fillVoiceSelect('pgTtsVoice', [], selected);
   }
 }
 
 function applySettings(s) {
-  $('llm').value = (s.llm && s.llm.provider) || 'omni';
-  $('stt').value = (s.stt && s.stt.provider) || 'omni';
-  $('tts').value = (s.tts && s.tts.provider) || 'lfm3-omni';
-  $('lang').value = (s.tts && s.tts.language) || 'it';
-  $('temp').value = (s.llm && s.llm.temperature != null) ? s.llm.temperature : 0;
-  $('speed').value = (s.tts && s.tts.speed != null) ? s.tts.speed : 1;
-  $('steps').value = (s.tts && s.tts.steps != null) ? s.tts.steps : 8;
-  $('translate').value = String(!!(s.stt && s.stt.translate));
+  el('llm').value = (s.llm && s.llm.provider) || 'omni';
+  el('stt').value = (s.stt && s.stt.provider) || 'omni';
+  el('tts').value = (s.tts && s.tts.provider) || 'lfm3-omni';
+  el('lang').value = (s.tts && s.tts.language) || 'it';
+  el('temp').value = (s.llm && s.llm.temperature != null) ? s.llm.temperature : 0;
+  el('speed').value = (s.tts && s.tts.speed != null) ? s.tts.speed : 1;
+  el('steps').value = (s.tts && s.tts.steps != null) ? s.tts.steps : 8;
+  el('translate').value = String(!!(s.stt && s.stt.translate));
+  el('sysPrompt').value = (s.llm && s.llm.systemPrompt) || '';
+  el('pgTtsLang').value = (s.tts && s.tts.language) || 'it';
+  el('pgVcLang').value = (s.tts && s.tts.language) || 'it';
   loadVoices((s.tts && s.tts.voice) || '');
   updateSherpaNote();
 }
 
 function updateSherpaNote() {
-  const p = $('tts').value;
-  $('sherpaWarn').hidden = !(p === 'supertonic' || p === 'kokoro');
+  var p = el('tts').value;
+  el('sherpaWarn').hidden = !(p === 'supertonic' || p === 'kokoro');
 }
 
 async function loadAll() {
-  const s = await getJSON('api/settings');
+  var s = await getJSON('api/settings');
   applySettings(s);
 }
 
 async function save() {
-  const btn = $('save');
-  const msg = $('msg');
+  var btn = el('save');
+  var msg = el('msg');
   btn.disabled = true;
   msg.className = 'msg';
-  msg.textContent = 'salvataggio…';
+  msg.textContent = tr('status.saving');
   try {
-    const s = await getJSON('api/settings');
-    s.llm.provider = $('llm').value;
-    s.stt.provider = $('stt').value;
-    s.tts.provider = $('tts').value;
-    s.tts.voice = $('voice').value;
-    s.tts.language = $('lang').value;
-    s.stt.language = $('lang').value;
-    s.llm.temperature = parseFloat($('temp').value) || 0;
-    s.tts.speed = parseFloat($('speed').value) || 1;
-    s.tts.steps = parseInt($('steps').value, 10) || 8;
-    s.stt.translate = $('translate').value === 'true';
+    var s = await getJSON('api/settings');
+    s.llm.provider = el('llm').value;
+    s.stt.provider = el('stt').value;
+    s.tts.provider = el('tts').value;
+    s.tts.voice = el('voice').value;
+    s.tts.language = el('lang').value;
+    s.stt.language = el('lang').value;
+    s.llm.temperature = parseFloat(el('temp').value) || 0;
+    s.llm.systemPrompt = el('sysPrompt').value.trim();
+    s.tts.speed = parseFloat(el('speed').value) || 1;
+    s.tts.steps = parseInt(el('steps').value, 10) || 8;
+    s.stt.translate = el('translate').value === 'true';
 
-    const r = await fetch('api/settings', {
+    var r = await fetch('api/settings', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(s),
     });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     msg.className = 'msg ok';
-    msg.textContent = 'salvato';
+    msg.textContent = tr('status.saved');
     await refresh();
   } catch (e) {
     msg.className = 'msg err';
@@ -302,70 +601,332 @@ async function save() {
 
 async function refresh() {
   try {
-    const h = await getJSON('health');
-    const sv = await getJSON('api/services');
-    const st = await getJSON('api/settings');
+    var h = await getJSON('health');
+    var st = await getJSON('api/settings');
+    var hw = h.hardware || {};
 
-    const ok = h.omni === true;
-    $('dot').className = 'dot ' + (ok ? 'ok' : 'off');
-    $('status').textContent = ok ? 'online' : 'server attivo';
+    var ok = h.omni === true;
+    el('dot').className = 'dot ' + (ok ? 'ok' : 'off');
+    el('status').textContent = ok ? tr('status.online') : tr('status.active');
 
-    const ttsProvider = (st.tts && st.tts.provider) || 'lfm3-omni';
-    const sttProvider = (st.stt && st.stt.provider) || 'omni';
-    const llmProvider = (st.llm && st.llm.provider) || 'omni';
-    const voices = (h.voices || []).join(', ') || '—';
+    var ttsProvider = (st.tts && st.tts.provider) || 'lfm3-omni';
+    var sttProvider = (st.stt && st.stt.provider) || 'omni';
+    var llmProvider = (st.llm && st.llm.provider) || 'omni';
+    var voices = (h.voices || []).join(', ') || '—';
+    var loadedTxt = ok ? tr('card.loaded') : tr('card.unloaded');
+    var badgeTxt = ok ? tr('card.inUse') : tr('card.stopped');
+    var badgeCls = ok ? 'ok' : 'off';
 
-    const cards = [
+    var cards = [
       card('Chat (LLM)', [
         ['Provider', esc(llmProvider)],
-        ['Stato', ok ? 'caricato' : 'non caricato'],
-        ['Motore', 'llama.cpp · GGUF'],
-        ['Temperatura', esc(st.llm && st.llm.temperature)],
-      ], ok ? 'in uso' : 'fermo', ok ? 'ok' : 'off'),
-      card('Riconoscimento (STT)', [
+        ['Status', loadedTxt],
+        ['Backend', esc(hw.backend || 'CPU')],
+        ['Temp', esc(st.llm && st.llm.temperature)],
+      ], badgeTxt, badgeCls),
+      card('STT', [
         ['Provider', esc(sttProvider)],
-        ['Stato', ok ? 'caricato' : 'non caricato'],
-        ['Lingua', esc(st.stt && st.stt.language)],
-        ['Endpoint', '/v1/audio/transcriptions'],
-      ], ok ? 'in uso' : 'fermo', ok ? 'ok' : 'off'),
-      card('Sintesi vocale (TTS)', [
+        ['Status', loadedTxt],
+        ['Lang', esc(st.stt && st.stt.language)],
+        ['Translate', (st.stt && st.stt.translate) ? tr('opt.yes') : tr('opt.no')],
+      ], badgeTxt, badgeCls),
+      card('TTS', [
         ['Provider', esc(ttsProvider)],
-        ['Stato', ok ? 'caricato' : 'non caricato'],
-        ['Voci', voices],
-        ['Velocità', esc(st.tts && st.tts.speed)],
-        ['Endpoint', '/v1/audio/speech'],
-      ], ok ? 'in uso' : 'fermo', ok ? 'ok' : 'off'),
-      card('API', [
-        ['Chat', '/v1/chat/completions'],
-        ['Modelli', '/v1/models'],
-        ['Impostazioni', '/api/settings'],
-        ['Servizi', '/api/services'],
+        ['Status', loadedTxt],
+        ['Voices', esc(voices)],
+        ['Speed', esc(st.tts && st.tts.speed)],
+      ], badgeTxt, badgeCls),
+      card('Hardware & API', [
+        ['Backend', esc(hw.backend || 'CPU')],
+        ['GPU layers', esc(hw.gpuLayers != null ? hw.gpuLayers : 0)],
+        ['CPU threads', esc(hw.cpuThreads || '?')],
+        ['Note', esc(hw.backendNote || '—')],
       ], null),
     ].join('');
 
-    $('cards').innerHTML = cards;
-    $('error').innerHTML = h.error ? '<div class="error">' + esc(h.error) + '</div>' : '';
-    $('foot').textContent = 'aggiornato ' + new Date().toLocaleTimeString('it-IT') + ' · refresh ogni 5 s';
-    $('status').title = location.href;
+    el('cards').innerHTML = cards;
+    el('error').innerHTML = h.error ? '<div class="error">' + esc(h.error) + '</div>' : '';
+    el('foot').textContent = (h.version ? h.version + ' · ' : '') + new Date().toLocaleTimeString(uiLang === 'en' ? 'en-US' : 'it-IT') + ' · 5 s';
+    el('status').title = location.href;
   } catch (e) {
-    $('dot').className = 'dot off';
-    $('status').textContent = 'non raggiungibile';
-    $('cards').innerHTML = card('Motore', [['Stato', 'non caricato']], 'fermo', 'off');
-    $('foot').textContent = String(e);
+    el('dot').className = 'dot off';
+    el('status').textContent = tr('status.offline');
+    el('cards').innerHTML = card('Engine', [['Status', tr('card.unloaded')]], tr('card.stopped'), 'off');
+    el('foot').textContent = String(e);
   }
 }
 
-$('tts').addEventListener('change', () => {
-  updateSherpaNote();
-  loadVoices($('voice').value);
-});
-$('save').addEventListener('click', save);
-$('reload').addEventListener('click', () => loadAll().catch((e) => {
-  $('msg').className = 'msg err';
-  $('msg').textContent = String(e);
-}));
+/* ---- Audio conversion to 16 kHz mono PCM16 WAV for STT / Voice Chat ---- */
+function encodeWav16k(floatSamples) {
+  var len = floatSamples.length;
+  var buf = new ArrayBuffer(44 + len * 2);
+  var dv = new DataView(buf);
+  function ws(off, s) { for (var i = 0; i < s.length; i++) dv.setUint8(off + i, s.charCodeAt(i)); }
+  ws(0, 'RIFF'); dv.setUint32(4, 36 + len * 2, true); ws(8, 'WAVE');
+  ws(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true);
+  dv.setUint16(22, 1, true); dv.setUint32(24, 16000, true);
+  dv.setUint32(28, 32000, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
+  ws(36, 'data'); dv.setUint32(40, len * 2, true);
+  var pos = 44;
+  for (var i = 0; i < len; i++) {
+    var s = Math.max(-1, Math.min(1, floatSamples[i]));
+    dv.setInt16(pos, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+    pos += 2;
+  }
+  return new Blob([buf], { type: 'audio/wav' });
+}
 
-loadAll().catch(() => {});
+async function normalizeAudioToWav(blobOrFile) {
+  var Ctx = window.AudioContext || window.webkitAudioContext;
+  var Off = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!Ctx || !Off) return blobOrFile;
+  try {
+    var arr = await blobOrFile.arrayBuffer();
+    var ctx = new Ctx();
+    var decoded = await ctx.decodeAudioData(arr.slice(0));
+    if (ctx.close) ctx.close().catch(function() {});
+    var targetLen = Math.max(1, Math.ceil(decoded.duration * 16000));
+    var off = new Off(1, targetLen, 16000);
+    var src = off.createBufferSource();
+    src.buffer = decoded;
+    src.connect(off.destination);
+    src.start(0);
+    var rendered = await off.startRendering();
+    return encodeWav16k(rendered.getChannelData(0));
+  } catch (e) {
+    return blobOrFile;
+  }
+}
+
+async function record4sWav() {
+  var stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  return new Promise(function(resolve, reject) {
+    var chunks = [];
+    var rec = new MediaRecorder(stream);
+    rec.ondataavailable = function(ev) { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+    rec.onerror = function(ev) { stream.getTracks().forEach(function(t) { t.stop(); }); reject(ev.error || new Error('Mic error')); };
+    rec.onstop = async function() {
+      stream.getTracks().forEach(function(t) { t.stop(); });
+      try {
+        var raw = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+        resolve(await normalizeAudioToWav(raw));
+      } catch (err) { reject(err); }
+    };
+    rec.start();
+    setTimeout(function() { if (rec.state === 'recording') rec.stop(); }, 4000);
+  });
+}
+
+/* ---- Playground actions ---- */
+async function runPgChat() {
+  var btn = el('pgChatSend'), status = el('pgChatStatus'), out = el('pgChatOut');
+  btn.disabled = true; status.className = 'msg'; status.textContent = tr('pg.working');
+  out.className = 'out';
+  var t0 = performance.now();
+  try {
+    var payload = {
+      model: 'local-omni',
+      messages: [{ role: 'user', content: el('pgChatInput').value }],
+      max_tokens: parseInt(el('pgChatTokens').value, 10) || 160
+    };
+    var tempRaw = el('pgChatTemp').value.trim();
+    if (tempRaw !== '') payload.temperature = parseFloat(tempRaw);
+    var r = await fetch('v1/chat/completions', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+    });
+    var text = await r.text();
+    if (!r.ok) throw new Error(text || ('HTTP ' + r.status));
+    var data = JSON.parse(text);
+    var answer = (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || '';
+    var ms = Math.round(performance.now() - t0);
+    var comp = (data.usage && data.usage.completion_tokens) || 0;
+    var tps = ms > 0 ? (comp * 1000 / ms).toFixed(1) : '0.0';
+    out.textContent = answer || '(vuoto)';
+    status.className = 'msg ok';
+    status.textContent = comp + ' tok · ' + ms + ' ms (' + tps + ' tok/s)';
+  } catch (e) {
+    out.className = 'out err';
+    out.textContent = String(e);
+    status.className = 'msg err';
+    status.textContent = 'Errore';
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function runPgTts() {
+  var btn = el('pgTtsRun'), status = el('pgTtsStatus'), audio = el('pgTtsAudio');
+  btn.disabled = true; status.className = 'msg'; status.textContent = tr('pg.working');
+  var t0 = performance.now();
+  try {
+    var r = await fetch('v1/audio/speech', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'local-omni',
+        input: el('pgTtsInput').value,
+        voice: el('pgTtsVoice').value || el('voice').value || 'female',
+        language: el('pgTtsLang').value || el('lang').value || 'it'
+      })
+    });
+    if (!r.ok) throw new Error(await r.text() || ('HTTP ' + r.status));
+    var blob = await r.blob();
+    if (ttsBlobUrl) URL.revokeObjectURL(ttsBlobUrl);
+    ttsBlobUrl = URL.createObjectURL(blob);
+    audio.src = ttsBlobUrl;
+    audio.load();
+    audio.play().catch(function() {});
+    status.className = 'msg ok';
+    status.textContent = Math.round(performance.now() - t0) + ' ms · ' + (el('pgTtsVoice').value || 'default');
+  } catch (e) {
+    status.className = 'msg err';
+    status.textContent = String(e);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function runPgStt(overrideBlob) {
+  var btn = el('pgSttRun'), status = el('pgSttStatus'), out = el('pgSttOut');
+  var file = overrideBlob || (el('pgSttFile').files && el('pgSttFile').files[0]);
+  if (!file) { status.className = 'msg err'; status.textContent = tr('pg.needFile'); return; }
+  btn.disabled = true; status.className = 'msg'; status.textContent = tr('pg.working'); out.className = 'out';
+  try {
+    var wav = await normalizeAudioToWav(file);
+    var form = new FormData();
+    form.append('file', wav, 'audio.wav');
+    form.append('language', el('pgSttLang').value);
+    var endpoint = el('translate').value === 'true' ? 'v1/audio/translations' : 'v1/audio/transcriptions';
+    var r = await fetch(endpoint, { method: 'POST', body: form });
+    var txt = await r.text();
+    if (!r.ok) throw new Error(txt || ('HTTP ' + r.status));
+    var data = JSON.parse(txt);
+    out.textContent = data.text || '(vuoto)';
+    status.className = 'msg ok';
+    status.textContent = Math.round(data.duration || 0) + ' ms (' + (data.language || 'auto') + ')';
+  } catch (e) {
+    out.className = 'out err';
+    out.textContent = String(e);
+    status.className = 'msg err';
+    status.textContent = 'Errore';
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function runPgVoiceChat(overrideBlob) {
+  var btn = el('pgVcRun'), status = el('pgVcStatus'), out = el('pgVcOut'), audio = el('pgVcAudio');
+  var file = overrideBlob || (el('pgVcFile').files && el('pgVcFile').files[0]);
+  if (!file) { status.className = 'msg err'; status.textContent = tr('pg.needFile'); return; }
+  btn.disabled = true; status.className = 'msg'; status.textContent = tr('pg.working'); out.className = 'out';
+  var t0 = performance.now();
+  try {
+    var wav = await normalizeAudioToWav(file);
+    var form = new FormData();
+    form.append('file', wav, 'audio.wav');
+    form.append('chat_id', el('pgVcChatId').value.trim() || 'android-playground');
+    form.append('language', el('pgVcLang').value);
+    form.append('voice', el('pgTtsVoice').value || el('voice').value || 'female');
+    var r = await fetch('v1/voice/chat', { method: 'POST', body: form });
+    var txt = await r.text();
+    if (!r.ok) throw new Error(txt || ('HTTP ' + r.status));
+    var data = JSON.parse(txt);
+    out.textContent = 'User: ' + (data.userText || '—') + '\nAssistant: ' + (data.assistantText || '—');
+    if (data.audioBase64) {
+      if (vcBlobUrl) URL.revokeObjectURL(vcBlobUrl);
+      var bin = atob(data.audioBase64);
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      vcBlobUrl = URL.createObjectURL(new Blob([bytes], { type: data.mimeType || 'audio/wav' }));
+      audio.src = vcBlobUrl;
+      audio.load();
+      audio.play().catch(function() {});
+    }
+    status.className = 'msg ok';
+    status.textContent = Math.round(performance.now() - t0) + ' ms';
+  } catch (e) {
+    out.className = 'out err';
+    out.textContent = String(e);
+    status.className = 'msg err';
+    status.textContent = 'Errore';
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function refreshLog() {
+  try {
+    var r = await fetch('api/log', { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    var txt = await r.text();
+    var lines = txt.split('\n').slice(-120).join('\n');
+    el('logOut').textContent = lines || '—';
+  } catch (e) {
+    el('logOut').textContent = String(e);
+  }
+}
+
+/* ---- Wiring ---- */
+el('mainTabs').addEventListener('click', function(e) {
+  var btn = e.target.closest('.tab-btn');
+  if (!btn) return;
+  var view = btn.getAttribute('data-view');
+  document.querySelectorAll('#mainTabs .tab-btn').forEach(function(b) { b.classList.toggle('active', b === btn); });
+  document.querySelectorAll('.view').forEach(function(v) { v.classList.toggle('active', v.id === 'view-' + view); });
+  if (view === 'log') refreshLog();
+});
+
+el('pgTabs').addEventListener('click', function(e) {
+  var btn = e.target.closest('.tab-btn');
+  if (!btn) return;
+  var pane = btn.getAttribute('data-pane');
+  document.querySelectorAll('#pgTabs .tab-btn').forEach(function(b) { b.classList.toggle('active', b === btn); });
+  document.querySelectorAll('#view-playground .pane').forEach(function(p) { p.classList.toggle('active', p.id === 'pane-' + pane); });
+});
+
+el('uiLangBtn').addEventListener('click', function() {
+  uiLang = uiLang === 'it' ? 'en' : 'it';
+  try { localStorage.setItem('ailocal_android_lang', uiLang); } catch (e) {}
+  applyUiLang();
+  refresh();
+});
+
+el('tts').addEventListener('change', function() {
+  updateSherpaNote();
+  loadVoices(el('voice').value);
+});
+el('save').addEventListener('click', save);
+el('reload').addEventListener('click', function() {
+  loadAll().catch(function(e) { el('msg').className = 'msg err'; el('msg').textContent = String(e); });
+});
+
+el('pgChatSend').addEventListener('click', runPgChat);
+el('pgTtsRun').addEventListener('click', runPgTts);
+el('pgSttRun').addEventListener('click', function() { runPgStt(null); });
+el('pgVcRun').addEventListener('click', function() { runPgVoiceChat(null); });
+el('logRefresh').addEventListener('click', refreshLog);
+
+if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+  el('pgSttRec').hidden = false;
+  el('pgVcRec').hidden = false;
+  el('pgSttRec').addEventListener('click', function() {
+    el('pgSttRec').disabled = true;
+    el('pgSttStatus').textContent = 'REC 4s…';
+    record4sWav().then(function(wav) { return runPgStt(wav); }).catch(function(e) {
+      el('pgSttStatus').className = 'msg err'; el('pgSttStatus').textContent = String(e);
+    }).finally(function() { el('pgSttRec').disabled = false; });
+  });
+  el('pgVcRec').addEventListener('click', function() {
+    el('pgVcRec').disabled = true;
+    el('pgVcStatus').textContent = 'REC 4s…';
+    record4sWav().then(function(wav) { return runPgVoiceChat(wav); }).catch(function(e) {
+      el('pgVcStatus').className = 'msg err'; el('pgVcStatus').textContent = String(e);
+    }).finally(function() { el('pgVcRec').disabled = false; });
+  });
+}
+
+applyUiLang();
+loadAll().catch(function() {});
 refresh();
 setInterval(refresh, 5000);
 </script>

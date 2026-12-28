@@ -69,7 +69,10 @@
         <a class="link-card" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/main/docs/ANDROID.md" target="_blank" rel="noopener noreferrer">
           <b>docs/ANDROID.md</b><span><span class="it">Build nativa, backend, debug.</span><span class="en">Native build, backends, debug.</span></span>
         </a>
-        <a class="link-card" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/main/docs/RELEASE_NOTES/1.0.0.md" target="_blank" rel="noopener noreferrer">
+        <a class="link-card" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">
+          <b>CHANGELOG.md</b><span><span class="it">Cronologia delle release.</span><span class="en">Release changelog.</span></span>
+        </a>
+        <a class="link-card" href="https://github.com/marcoand75/AiLocalVoiceServer/tree/main/docs/RELEASE_NOTES" target="_blank" rel="noopener noreferrer">
           <b>docs/RELEASE_NOTES/</b><span><span class="it">Note di rilascio bilingui, una per versione.</span><span class="en">Bilingual release notes, one per version.</span></span>
         </a>
       </div>
@@ -83,7 +86,11 @@
       <div class="panel reveal">
         <div class="panel-h">PowerShell</div>
         <div class="panel-b">
-<pre class="ex"><code>dotnet build AiLocalVoiceServer.slnx -c Release
+<pre class="ex"><code>start-local.bat
+# oppure / or PowerShell:
+.\start-local.ps1 -ModelsPath "D:\AiModels" -OpenBrowser
+
+dotnet build AiLocalVoiceServer.slnx -c Release
 dotnet test AiLocalVoiceServer.Tests/AiLocalVoiceServer.Tests.csproj
 dotnet run --project AiLocalVoiceServer</code></pre>
           <p class="small muted"><span class="it">Il server ascolta su <code>http://localhost:17500</code>. I modelli vanno in <code>models/</code> come da README.</span><span class="en">The server listens on <code>http://localhost:17500</code>. Put models in <code>models/</code> as described in the README.</span></p>
@@ -98,7 +105,7 @@ dotnet run --project AiLocalVoiceServer</code></pre>
         <p class="section-lead"><span class="it">Un zip con il server e tutto il necessario.</span><span class="en">One zip with the server and everything needed.</span></p>
       </div>
       <div class="process reveal-stagger">
-        <div class="process-step"><div><b>1</b><br><span class="muted"><span class="it">Aggiorna <code>VERSION</code> e scrivi le note bilingui in <code>docs/RELEASE_NOTES/<version>.md</code>.</span><span class="en">Bump <code>VERSION</code> and write the bilingual notes in <code>docs/RELEASE_NOTES/<version>.md</code>.</span></span></div></div>
+        <div class="process-step"><div><b>1</b><br><span class="muted"><span class="it">Aggiorna <code>VERSION</code> e scrivi le note bilingui in <code>docs/RELEASE_NOTES/&lt;version&gt;.md</code>.</span><span class="en">Bump <code>VERSION</code> and write the bilingual notes in <code>docs/RELEASE_NOTES/&lt;version&gt;.md</code>.</span></span></div></div>
         <div class="process-step"><div><b>2</b><br><span class="muted"><span class="it">Esegui <code>pwsh tools/release.ps1</code>: genera <code>dist/AiLocalVoiceServer-<version>.zip</code> (server) con documentazione e le cartelle vuote per i modelli.</span><span class="en">Run <code>pwsh tools/release.ps1</code>: it produces <code>dist/AiLocalVoiceServer-<version>.zip</code> (server) with docs and the empty model folders.</span></span></div></div>
         <div class="process-step"><div><b>3</b><br><span class="muted"><span class="it">Pubblica la release su GitHub con le note bilingui: il workflow <code>release.yml</code> carica i pacchetti Windows e l’APK Android come asset.</span><span class="en">Publish the release on GitHub with the bilingual notes: the <code>release.yml</code> workflow uploads the Windows packages and the Android APK as assets.</span></span></div></div>
       </div>

@@ -48,6 +48,10 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
         try
         {
             if (File.Exists(_settingsPath)) File.Delete(_settingsPath);
+            var promptsPath = Path.Combine(
+                Path.GetDirectoryName(_settingsPath) ?? string.Empty,
+                Path.GetFileNameWithoutExtension(_settingsPath) + ".prompts.json");
+            if (File.Exists(promptsPath)) File.Delete(promptsPath);
         }
         catch
         {
