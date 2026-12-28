@@ -590,6 +590,129 @@ public static class ManagementEndpoints
             }
         });
 
+        // Export a cloned voice as a portable .zip pack (profile.json, reference.wav,
+        // reference.txt, embedding.f32, codes.bin) for backup or import into Android.
+        group.MapGet("/tts/qwen/voices/{id}/export", (string id, IQwenVoiceStore store) =>
+        {
+            var voice = store.Get(id);
+            if (voice == null)
+                return Results.NotFound(new { error = $"Voce '{id}' non trovata." });
+
+            var voiceDir = Path.Combine(store.GetVoicesDir(), voice.Id);
+            if (!Directory.Exists(voiceDir))
+                return Results.NotFound(new { error = $"Cartella voce '{voice.Id}' non trovata." });
+
+            var ms = new MemoryStream();
+            using (var zip = new System.IO.Compression.ZipArchive(ms, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+            {
+                foreach (var name in new[] { "profile.json", "reference.wav", "embedding.f32", "codes.bin" })
+                {
+                    var full = Path.Combine(voiceDir, name);
+                    if (!File.Exists(full)) continue;
+                    var entry = zip.CreateEntry(name, System.IO.Compression.CompressionLevel.Optimal);
+                    using var entryStream = entry.Open();
+                    using var fs = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                    fs.CopyTo(entryStream);
+                }
+
+                // Always include reference.txt for easy inspection/cross-tool reuse.
+                var txtEntry = zip.CreateEntry("reference.txt", System.IO.Compression.CompressionLevel.Optimal);
+                using (var writer = new StreamWriter(txtEntry.Open(), System.Text.Encoding.UTF8))
+                {
+                    writer.Write(voice.ReferenceText ?? string.Empty);
+                }
+            }
+
+            ms.Position = 0;
+            return Results.File(ms, "application/zip", $"{voice.Id}-qwen-voice.zip");
+        });
+
+        // Import a portable cloned voice .zip pack (created by /export on PC or Android).
+        group.MapPost("/tts/qwen/voices/import", async (HttpRequest request, IQwenVoiceStore store,
+            ITextToSpeechService tts, CancellationToken ct) =>
+        {
+            if (!request.HasFormContentType)
+                return Results.BadRequest(new { error = "Richiesta multipart/form-data richiesta." });
+
+            var form = await request.ReadFormAsync(ct);
+            var file = form.Files.GetFile("file") ?? form.Files.FirstOrDefault();
+            if (file == null || file.Length == 0)
+                return Results.BadRequest(new { error = "Seleziona un archivio .zip della voce." });
+
+            string? profileJson = null;
+            string? refTextFile = null;
+            byte[]? wavBytes = null;
+            byte[]? embBytes = null;
+            byte[]? codesBytes = null;
+
+            try
+            {
+                await using var stream = file.OpenReadStream();
+                using var zip = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Read);
+                foreach (var entry in zip.Entries)
+                {
+                    var name = Path.GetFileName(entry.FullName).ToLowerInvariant();
+                    using var entryStream = entry.Open();
+                    using var buf = new MemoryStream();
+                    await entryStream.CopyToAsync(buf, ct);
+                    switch (name)
+                    {
+                        case "profile.json": profileJson = System.Text.Encoding.UTF8.GetString(buf.ToArray()); break;
+                        case "reference.txt": refTextFile = System.Text.Encoding.UTF8.GetString(buf.ToArray()); break;
+                        case "reference.wav": wavBytes = buf.ToArray(); break;
+                        case "embedding.f32": embBytes = buf.ToArray(); break;
+                        case "codes.bin": codesBytes = buf.ToArray(); break;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                return Results.BadRequest(new { error = "Archivio ZIP non valido: " + ex.Message });
+            }
+
+            if (wavBytes == null || wavBytes.Length < 44)
+                return Results.BadRequest(new { error = "Lo ZIP deve contenere reference.wav." });
+
+            QwenCustomVoice? parsed = null;
+            if (!string.IsNullOrWhiteSpace(profileJson))
+            {
+                try
+                {
+                    parsed = System.Text.Json.JsonSerializer.Deserialize<QwenCustomVoice>(profileJson,
+                        new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                }
+                catch { }
+            }
+
+            var nameToUse = !string.IsNullOrWhiteSpace(parsed?.Name)
+                ? parsed!.Name
+                : Path.GetFileNameWithoutExtension(file.FileName).Replace("-qwen-voice", "");
+            var refTextToUse = !string.IsNullOrWhiteSpace(parsed?.ReferenceText) ? parsed!.ReferenceText : refTextFile;
+
+            QwenCustomVoice imported;
+            await using (var wavStream = new MemoryStream(wavBytes))
+            {
+                imported = await store.CreateAsync(
+                    name: nameToUse,
+                    language: parsed?.Language ?? "it",
+                    referenceText: refTextToUse,
+                    effect: parsed?.Effect ?? "none",
+                    audioStream: wavStream,
+                    originalFileName: "reference.wav",
+                    preferredId: parsed?.Id,
+                    ct: ct);
+            }
+
+            var voiceDir = Path.Combine(store.GetVoicesDir(), imported.Id);
+            if (embBytes is { Length: > 0 } && embBytes.Length % sizeof(float) == 0)
+                await File.WriteAllBytesAsync(Path.Combine(voiceDir, "embedding.f32"), embBytes, ct);
+            if (codesBytes is { Length: >= 12 })
+                await File.WriteAllBytesAsync(Path.Combine(voiceDir, "codes.bin"), codesBytes, ct);
+
+            imported = store.Get(imported.Id) ?? imported;
+            return Results.Ok(new { voice = imported, voices = tts.GetQwenVoices() });
+        }).DisableAntiforgery();
+
         // Pre-encode all cloned voices missing embedding.f32.
         group.MapPost("/tts/qwen/voices/encode-all", async (ITextToSpeechService tts, CancellationToken ct) =>
         {

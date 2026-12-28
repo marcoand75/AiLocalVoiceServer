@@ -3,6 +3,33 @@
 Tutte le modifiche principali del progetto seguono **SemVer** (`MAJOR.MINOR.PATCH`).
 Le note di rilascio complete bilingue si trovano in [`docs/RELEASE_NOTES/`](docs/RELEASE_NOTES/).
 
+## [1.3.1] - 2026-12-28
+
+### Aggiunto
+- **Qwen3-TTS Base INT4 reale on-device su Android** (`QwenTtsEngine.kt`, `QwenEmbeddings.kt`, `QwenTokenizer.kt`, `onnxruntime-android:1.32.0`):
+  - Pipeline completa `talker_prefill.onnx` + `talker_decode.onnx` + 15-group `code_predictor.onnx` + `vocoder.onnx` con supporto ICL completo (`embedding.f32` + `codes.bin` + `referenceText`).
+  - **9 voci base preset integrate nell'APK** (`assets/qwen_presets/*.f32`, 36 KB totali): `ryan`, `serena`, `vivian`, `aiden`, `eric` (`sichuan_dialect`), `dylan` (`beijing_dialect`), `uncle_fu`, `ono_anna`, `sohee` — estratte da `elbruno/Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX`.
+  - **Effetti audio e velocità in puro Kotlin** (`VoiceEffects.kt`, senza `ffmpeg`): `none`, `deep`, `radio`, `robotic`, `echo` + time-stretch `speed` (`0.5–2.0`) con preservazione pitch.
+- **Export / Import portatile `.zip` voci clonate PC ↔ Android**:
+  - PC: `GET /api/tts/qwen/voices/{id}/export` e `POST /api/tts/qwen/voices/import` + pulsanti **Esporta ZIP** / **Importa ZIP** nella dashboard.
+  - Android: `QwenVoiceStore.exportZip()` / `importZip()` + pulsanti **Importa ZIP** ed **Esporta ZIP** (SAF) nella scheda **Voci**.
+- **Allineamento completo App Android a `v1.3.x` e parità API PC ↔ Android**:
+  - Nuovi moduli: `PromptStore.kt`, `LiveStatus.kt`, `EnvironmentChecker.kt`, `QwenVoiceStore.kt`, `MobileScreens.kt`.
+  - Parità completa endpoint REST (`/health`, `/api/services`, `/api/defaults`, `/api/models/status`, `/api/activity`, `/api/logs`, `/api/tts/info`, `/api/prompts*`, `/api/tts/qwen/voices*`, `/profiles`, `/v1/models`, `/v1/chat/completions` SSE, `/v1/audio/speech`, `/v1/audio/transcriptions`, `/v1/audio/translations`).
+  - Nuovo **Playground mobile** (`PlaygroundChatScreen.kt`) al posto della vecchia `ChatScreen`: barra riepilogo compatta espandibile (modalità `Chat LLM` / `Solo Voce TTS`, `Auto-voce`, prompt, lingua, motore TTS, modalità Qwen, voce, effetto, velocità), bolle con metadati, Copia, Ascolta/Stop per messaggio e **Push-To-Talk potenziato (`PttRecorder`)** con timer live, barra livello audio RMS, stop manuale e annulla.
+- **Benchmark reali POCO F7 vs Redmi Note 9** e stato accelerazione GPU documentati in `docs/ANDROID.md` (IT + EN).
+
+### Ottimizzato
+- **KV-cache nativa zero-copy off-heap su Android** (`QwenTtsEngine.kt`): elimina ~85 MB/frame di copia su heap Java (`tensorToFloatArray`) sia in `talker_decode.onnx` sia in `code_predictor.onnx`, più memory-mapping `READ_ONLY` di `text_embedding.npy` (1,24 GB).
+  - Su POCO F7 (`SM8735`): velocità decode da `600 → 1,790 ms/f` (crash OOM ~115f) a **`148 → 156 ms/f` piatti su 249 frame** (`19.92 s` audio in `54.54 s`, zero crash).
+  - Velocità comparativa stessa frase (`26 token`): POCO F7 `13.84 s` (`ryan`) / `18.51 s` (`clone:sfera-ebbasta`) vs Redmi Note 9 `66.35 s` (`ryan`) / `100.77 s` (`clone:sfera-ebbasta`).
+
+### Corretto
+- **OutOfMemoryError su Android** durante la sintesi Qwen3-TTS di frasi lunghe (`55 MB` alloc in `tensorToFloatArray`).
+- **Modalità standalone low-RAM su Android** (`MainActivity.kt`): il server HTTP API si avvia sempre anche con `autoStart: false`, permettendo di eseguire Qwen3-TTS INT4 su telefoni da ≤ 4 GB RAM (es. Redmi Note 9) senza tenere in RAM anche `LFM3-Omni`.
+- `/api/tts/info` riporta correttamente `"provider": "ONNX (CPU)"` per Qwen3-TTS (invece della stringa Vulkan di Llama).
+- Aggiornati messaggi residui in `EnvironmentChecker.kt` e `EngineSettings.kt`; aggiunto `Player.stop()` e callback fine riproduzione.
+
 ## [1.3.0] - 2026-12-28
 
 ### Aggiunto

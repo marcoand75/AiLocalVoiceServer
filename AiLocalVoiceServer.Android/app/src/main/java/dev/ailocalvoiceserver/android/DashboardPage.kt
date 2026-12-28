@@ -148,6 +148,15 @@ internal object DashboardPage {
   </nav>
 
   <section class="view active" id="view-engines">
+    <div class="card" id="liveCard">
+      <h2>
+        <span data-i18n="live.title">Monitoraggio realtime</span>
+        <span class="badge" id="liveBadge">In attesa</span>
+      </h2>
+      <div class="grid" id="liveGrid" style="grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));"></div>
+      <div id="liveActive" class="sub" style="margin-top:8px"></div>
+    </div>
+
     <div class="card">
       <h2 data-i18n="engines.title">Motori e parametri</h2>
       <div class="row">
@@ -166,13 +175,24 @@ internal object DashboardPage {
           </select>
         </div>
       </div>
-      <div class="field">
-        <label for="tts" data-i18n="lbl.tts">Sintesi vocale (TTS)</label>
-        <select id="tts">
-          <option value="lfm3-omni">LFM3-Omni</option>
-          <option value="supertonic">Supertonic (sherpa-onnx)</option>
-          <option value="kokoro">Kokoro (sherpa-onnx)</option>
-        </select>
+      <div class="row">
+        <div class="field">
+          <label for="tts" data-i18n="lbl.tts">Sintesi vocale (TTS)</label>
+          <select id="tts">
+            <option value="lfm3-omni">LFM3-Omni</option>
+            <option value="qwen">Qwen3-TTS Base INT4 (locale)</option>
+            <option value="supertonic">Supertonic (sherpa-onnx)</option>
+            <option value="kokoro">Kokoro (sherpa-onnx)</option>
+          </select>
+        </div>
+        <div class="field" id="qwenModeWrap" hidden>
+          <label for="qwenMode" data-i18n="lbl.qwenMode">Modalità Qwen3-TTS</label>
+          <select id="qwenMode">
+            <option value="presets">Preset (9)</option>
+            <option value="clone">Clonate locali</option>
+            <option value="both">Entrambe</option>
+          </select>
+        </div>
       </div>
       <div class="row">
         <div class="field">
@@ -222,6 +242,45 @@ internal object DashboardPage {
       <div class="warn-note" id="sherpaWarn" hidden data-i18n="warn.sherpa">
         Il motore sherpa-onnx non è ancora incluso in questa build: la selezione viene
         salvata ma il servizio resta sull'Omni.
+      </div>
+      <div class="warn-note" id="qwenWarn" hidden data-i18n="warn.qwen">
+        Qwen3-TTS Base INT4 gira on-device su CPU tramite ONNX Runtime (caricamento automatico alla prima sintesi, più lento di LFM3-Omni).
+      </div>
+    </div>
+
+    <div class="card" style="margin-top: 12px">
+      <h2>
+        <span data-i18n="qv.title">Voci clonate Qwen3-TTS (locali)</span>
+        <span class="spacer"></span>
+        <button type="button" id="qvRefresh" class="ghost pill" data-i18n="btn.refresh">Aggiorna</button>
+      </h2>
+      <div id="qvList" style="display:grid;gap:8px;margin-bottom:12px;"></div>
+      <form id="qvForm">
+        <input type="hidden" id="qvEditId" value="">
+        <div class="row">
+          <div class="field"><label for="qvName" data-i18n="qv.name">Nome voce</label><input id="qvName" type="text" placeholder="Es. Marco"></div>
+          <div class="field"><label for="qvLang" data-i18n="lbl.lang">Lingua</label><select id="qvLang"><option value="it">it</option><option value="en">en</option><option value="fr">fr</option><option value="es">es</option><option value="de">de</option></select></div>
+        </div>
+        <div class="field" id="qvFileWrap"><label for="qvFile" data-i18n="qv.file">Audio WAV PCM 16-bit (3–15 s puliti)</label><input id="qvFile" type="file" accept=".wav,audio/wav"></div>
+        <div class="field"><label for="qvRefText" data-i18n="qv.refText">Trascrizione esatta (ICL)</label><textarea id="qvRefText" rows="2"></textarea></div>
+        <div class="actions">
+          <button type="submit" id="qvSave" data-i18n="qv.create">Crea voce</button>
+          <button type="button" id="qvCancel" class="ghost" hidden data-i18n="qv.cancel">Annulla</button>
+          <span class="msg" id="qvMsg"></span>
+        </div>
+      </form>
+    </div>
+
+    <div class="card" style="margin-top: 12px">
+      <h2 data-i18n="prompts.title">Prompt di sistema (profili API)</h2>
+      <div id="promptsList" style="display:grid;gap:6px;margin-bottom:10px;"></div>
+      <div class="row">
+        <div class="field"><label for="prName" data-i18n="qv.name">Nome</label><input id="prName" type="text" placeholder="Es. Tecnico"></div>
+        <div class="field"><label for="prText" data-i18n="lbl.sysPrompt">Testo</label><input id="prText" type="text" placeholder="Sei un assistente…"></div>
+      </div>
+      <div class="actions">
+        <button type="button" id="prSave" data-i18n="prompts.add">Aggiungi profilo</button>
+        <span class="msg" id="prMsg"></span>
       </div>
     </div>
 
@@ -384,6 +443,17 @@ var DICT = {
     'btn.reload': 'Ricarica',
     'btn.refresh': 'Aggiorna',
     'warn.sherpa': 'Il motore sherpa-onnx non è ancora incluso in questa build: la selezione viene salvata ma il servizio resta sull’Omni.',
+    'warn.qwen': 'Qwen3-TTS Base INT4 gira on-device su CPU tramite ONNX Runtime (caricamento automatico alla prima sintesi, più lento di LFM3-Omni).',
+    'live.title': 'Monitoraggio realtime',
+    'lbl.qwenMode': 'Modalità Qwen3-TTS',
+    'qv.title': 'Voci clonate Qwen3-TTS (locali)',
+    'qv.name': 'Nome voce',
+    'qv.file': 'Audio WAV PCM 16-bit (3–15 s puliti)',
+    'qv.refText': 'Trascrizione esatta (ICL)',
+    'qv.create': 'Crea voce',
+    'qv.cancel': 'Annulla',
+    'prompts.title': 'Prompt di sistema (profili API)',
+    'prompts.add': 'Aggiungi profilo',
     'pg.title': 'Playground · test impostazioni attive',
     'pg.chatPrompt': 'Messaggio',
     'pg.maxTokens': 'Max token',
@@ -434,6 +504,17 @@ var DICT = {
     'btn.reload': 'Reload',
     'btn.refresh': 'Refresh',
     'warn.sherpa': 'sherpa-onnx is not bundled in this build yet: the choice is saved while the service stays on Omni.',
+    'warn.qwen': 'Qwen3-TTS Base INT4 runs on-device on CPU via ONNX Runtime (lazy-loaded on first synthesis, slower than LFM3-Omni).',
+    'live.title': 'Realtime monitor',
+    'lbl.qwenMode': 'Qwen3-TTS mode',
+    'qv.title': 'Qwen3-TTS cloned voices (local)',
+    'qv.name': 'Voice name',
+    'qv.file': 'WAV PCM 16-bit audio (3–15 s clean)',
+    'qv.refText': 'Exact transcript (ICL)',
+    'qv.create': 'Create voice',
+    'qv.cancel': 'Cancel',
+    'prompts.title': 'System prompts (API profiles)',
+    'prompts.add': 'Add profile',
     'pg.title': 'Playground · test active settings',
     'pg.chatPrompt': 'Message',
     'pg.maxTokens': 'Max tokens',
@@ -536,10 +617,18 @@ async function loadVoices(selected) {
   }
 }
 
+function updateSherpaNote() {
+  var p = el('tts').value;
+  el('sherpaWarn').hidden = !(p === 'supertonic' || p === 'kokoro');
+  el('qwenWarn').hidden = p !== 'qwen';
+  el('qwenModeWrap').hidden = p !== 'qwen';
+}
+
 function applySettings(s) {
   el('llm').value = (s.llm && s.llm.provider) || 'omni';
   el('stt').value = (s.stt && s.stt.provider) || 'omni';
   el('tts').value = (s.tts && s.tts.provider) || 'lfm3-omni';
+  el('qwenMode').value = (s.tts && s.tts.qwenMode) || 'both';
   el('lang').value = (s.tts && s.tts.language) || 'it';
   el('temp').value = (s.llm && s.llm.temperature != null) ? s.llm.temperature : 0;
   el('speed').value = (s.tts && s.tts.speed != null) ? s.tts.speed : 1;
@@ -550,11 +639,8 @@ function applySettings(s) {
   el('pgVcLang').value = (s.tts && s.tts.language) || 'it';
   loadVoices((s.tts && s.tts.voice) || '');
   updateSherpaNote();
-}
-
-function updateSherpaNote() {
-  var p = el('tts').value;
-  el('sherpaWarn').hidden = !(p === 'supertonic' || p === 'kokoro');
+  refreshQwenVoices();
+  refreshPrompts();
 }
 
 async function loadAll() {
@@ -573,6 +659,7 @@ async function save() {
     s.llm.provider = el('llm').value;
     s.stt.provider = el('stt').value;
     s.tts.provider = el('tts').value;
+    s.tts.qwenMode = el('qwenMode').value;
     s.tts.voice = el('voice').value;
     s.tts.language = el('lang').value;
     s.stt.language = el('lang').value;
@@ -891,9 +978,120 @@ el('uiLangBtn').addEventListener('click', function() {
   refresh();
 });
 
+async function refreshLive() {
+  try {
+    var lv = await getJSON('api/status/live');
+    var busy = lv.activeCount > 0;
+    el('liveBadge').textContent = busy ? (lv.activeCount + ' active') : 'Idle';
+    el('liveBadge').className = 'badge ' + (busy ? 'ok' : 'off');
+    var mem = lv.memory || {};
+    var gpu = lv.gpu || {};
+    el('liveGrid').innerHTML =
+      '<div class="kv"><dt>RAM App</dt><dd>' + esc(mem.totalAppRamMb || 0) + ' MB</dd></div>' +
+      '<div class="kv"><dt>RAM Free</dt><dd>' + ((mem.systemFreeMb || 0) / 1024).toFixed(1) + ' / ' + ((mem.systemTotalMb || 0) / 1024).toFixed(1) + ' GB</dd></div>' +
+      '<div class="kv"><dt>Mode</dt><dd>' + (gpu.cpuOnlyMode ? 'CPU' : 'GPU') + '</dd></div>' +
+      '<div class="kv"><dt>Omni</dt><dd>' + ((lv.engines && lv.engines.llm) ? 'ON' : 'OFF') + '</dd></div>';
+    el('liveActive').textContent = busy
+      ? lv.active.map(function(o) { return o.kind.toUpperCase() + ' ' + o.path + ' (' + (o.elapsedMs / 1000).toFixed(1) + 's)'; }).join(' · ')
+      : '';
+  } catch (e) {}
+}
+
+async function refreshQwenVoices() {
+  try {
+    var data = await getJSON('api/tts/qwen/voices');
+    var list = data.customVoices || [];
+    if (!list.length) {
+      el('qvList').innerHTML = '<div class="sub">—</div>';
+      return;
+    }
+    el('qvList').innerHTML = list.map(function(v) {
+      return '<div style="border:1px solid var(--stroke);border-radius:9px;padding:8px 10px;">' +
+        '<b>' + esc(v.name) + '</b> <code>clone:' + esc(v.id) + '</code> ' +
+        '<span class="sub">' + esc((v.language || 'it').toUpperCase()) + ' · ' + Number(v.durationSec || 0).toFixed(1) + 's · ' +
+        (v.encoded ? ('emb ' + v.embeddingDim + (v.iclEncoded ? ' · ICL ' + v.iclFrames : '')) : 'WAV') + '</span> ' +
+        '<button type="button" class="ghost pill" data-del-qv="' + esc(v.id) + '">×</button>' +
+        (v.audioAvailable ? '<audio controls preload="none" src="api/tts/qwen/voices/' + encodeURIComponent(v.id) + '/audio" style="margin-top:6px;height:30px"></audio>' : '') +
+        '</div>';
+    }).join('');
+    document.querySelectorAll('[data-del-qv]').forEach(function(b) {
+      b.addEventListener('click', async function() {
+        var id = b.getAttribute('data-del-qv');
+        await fetch('api/tts/qwen/voices/' + encodeURIComponent(id), { method: 'DELETE' });
+        refreshQwenVoices();
+        loadVoices(el('voice').value);
+      });
+    });
+  } catch (e) {}
+}
+
+async function refreshPrompts() {
+  try {
+    var st = await getJSON('api/prompts');
+    var list = st.prompts || [];
+    el('promptsList').innerHTML = list.map(function(p) {
+      var def = p.id === st.defaultId;
+      return '<div style="display:flex;align-items:center;gap:8px;border:1px solid var(--stroke);border-radius:8px;padding:6px 10px;">' +
+        '<span style="flex:1"><b>' + esc(p.name) + (def ? ' ★' : '') + '</b> <code class="sub">' + esc(p.id) + '</code></span>' +
+        (!def ? '<button type="button" class="ghost pill" data-def-pr="' + esc(p.id) + '">★</button>' : '') +
+        (list.length > 1 ? '<button type="button" class="ghost pill" data-del-pr="' + esc(p.id) + '">×</button>' : '') +
+        '</div>';
+    }).join('');
+    document.querySelectorAll('[data-def-pr]').forEach(function(b) {
+      b.addEventListener('click', async function() {
+        await fetch('api/prompts/' + encodeURIComponent(b.getAttribute('data-def-pr')) + '/default', { method: 'PUT' });
+        refreshPrompts();
+      });
+    });
+    document.querySelectorAll('[data-del-pr]').forEach(function(b) {
+      b.addEventListener('click', async function() {
+        await fetch('api/prompts/' + encodeURIComponent(b.getAttribute('data-del-pr')), { method: 'DELETE' });
+        refreshPrompts();
+      });
+    });
+  } catch (e) {}
+}
+
 el('tts').addEventListener('change', function() {
   updateSherpaNote();
   loadVoices(el('voice').value);
+});
+el('qwenMode').addEventListener('change', function() {
+  save().then(function() { loadVoices(el('voice').value); });
+});
+el('qvRefresh').addEventListener('click', refreshQwenVoices);
+el('qvForm').addEventListener('submit', async function(e) {
+  e.preventDefault();
+  var file = el('qvFile').files && el('qvFile').files[0];
+  var name = el('qvName').value.trim();
+  if (!name || !file) { el('qvMsg').className = 'msg err'; el('qvMsg').textContent = 'Nome e WAV richiesti'; return; }
+  var fd = new FormData();
+  fd.append('file', file);
+  fd.append('name', name);
+  fd.append('language', el('qvLang').value);
+  fd.append('referenceText', el('qvRefText').value.trim());
+  fd.append('effect', 'none');
+  var r = await fetch('api/tts/qwen/voices', { method: 'POST', body: fd });
+  if (r.ok) {
+    el('qvName').value = ''; el('qvRefText').value = ''; el('qvFile').value = '';
+    el('qvMsg').className = 'msg ok'; el('qvMsg').textContent = 'Creata';
+    refreshQwenVoices(); loadVoices(el('voice').value);
+  } else {
+    el('qvMsg').className = 'msg err'; el('qvMsg').textContent = await r.text();
+  }
+});
+el('prSave').addEventListener('click', async function() {
+  var name = el('prName').value.trim(), prompt = el('prText').value.trim();
+  if (!name || !prompt) { el('prMsg').className = 'msg err'; el('prMsg').textContent = 'Nome e testo richiesti'; return; }
+  var r = await fetch('api/prompts', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: name, prompt: prompt })
+  });
+  if (r.ok) {
+    el('prName').value = ''; el('prText').value = '';
+    el('prMsg').className = 'msg ok'; el('prMsg').textContent = 'Salvato';
+    refreshPrompts();
+  }
 });
 el('save').addEventListener('click', save);
 el('reload').addEventListener('click', function() {
@@ -928,7 +1126,9 @@ if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
 applyUiLang();
 loadAll().catch(function() {});
 refresh();
+refreshLive();
 setInterval(refresh, 5000);
+setInterval(refreshLive, 2000);
 </script>
 </body>
 </html>

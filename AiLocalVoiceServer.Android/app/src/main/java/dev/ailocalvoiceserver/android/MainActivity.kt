@@ -26,9 +26,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -62,8 +65,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         ApiServer.appVersion = runCatching {
-            packageManager.getPackageInfo(packageName, 0).versionName ?: "1.1.0"
-        }.getOrDefault("1.1.0")
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "1.3.0"
+        }.getOrDefault("1.3.0")
+        ApiServer.appContext = applicationContext
+        ApiServer.onShutdown = { runOnUiThread { stopAllAndFinish() } }
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED
@@ -101,10 +106,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun stopAllAndFinish() {
+        ServiceDiscoveryAnnouncer.stop()
+        ApiServer.stop()
+        QwenTtsEngine.free()
+        LlamaEngine.free()
+        finish()
+    }
+
     override fun onDestroy() {
         if (isFinishing) {
             ServiceDiscoveryAnnouncer.stop()
             ApiServer.stop()
+            QwenTtsEngine.free()
             LlamaEngine.free()
         }
         super.onDestroy()
@@ -112,8 +126,10 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class Section(val key: String, val fallback: String) {
-    MOTORE("android.tabMotore", "Motore"),
+    HOME("android.tabHome", "Home"),
+    VOCI("android.tabVoci", "Voci"),
     CHAT("android.tabChat", "Chat"),
+    CONFIG("android.tabConfig", "Config"),
     LOG("android.tabLog", "Log"),
 }
 
@@ -130,7 +146,7 @@ private fun Dashboard() {
     val view = LocalView.current
     LaunchedEffect(keepScreenOn) { view.keepScreenOn = keepScreenOn }
 
-    var section by remember { mutableStateOf(Section.MOTORE) }
+    var section by remember { mutableStateOf(Section.HOME) }
 
     val initialPaths = remember { defaultPaths(context) }
     var modelPath by remember { mutableStateOf(initialPaths.first) }
@@ -157,7 +173,13 @@ private fun Dashboard() {
     var llmProvider by remember { mutableStateOf(initialSettings.llm.provider) }
     var sttProvider by remember { mutableStateOf(initialSettings.stt.provider) }
     var ttsProvider by remember { mutableStateOf(initialSettings.tts.provider) }
+    var qwenMode by remember { mutableStateOf(initialSettings.tts.qwenMode) }
+    var qwenEffect by remember { mutableStateOf(initialSettings.tts.qwenEffect) }
+    var defaultPromptId by remember { mutableStateOf(initialSettings.llm.defaultPromptId) }
     var voices by remember { mutableStateOf(emptyList<TtsVoiceInfo>()) }
+    var omniVoices by remember { mutableStateOf(emptyList<String>()) }
+    var promptVersion by remember { mutableIntStateOf(0) }
+    var voicesVersion by remember { mutableIntStateOf(0) }
 
     // Per-engine tunables, like the desktop Models:Llm/Stt/Tts sections.
     var temperature by remember { mutableFloatStateOf(initialSettings.llm.temperature) }
@@ -173,7 +195,7 @@ private fun Dashboard() {
     var bindAddress by remember { mutableStateOf(initialSettings.bindAddress) }
 
     var draft by remember { mutableStateOf("") }
-    var chat by remember { mutableStateOf(listOf<Pair<String, String>>()) }
+    var chat by remember { mutableStateOf(listOf<PlaygroundMessage>()) }
     var logText by remember { mutableStateOf("") }
     var logAuto by remember { mutableStateOf(false) }
 
@@ -182,11 +204,16 @@ private fun Dashboard() {
     var autoStart by remember { mutableStateOf(initialSettings.autoStart) }
 
     // The web dashboard reads the same log as the app's Log tab.
-    LaunchedEffect(Unit) { ApiServer.logProvider = { LogFile.read(context) } }
+    LaunchedEffect(Unit) {
+        ApiServer.logProvider = { LogFile.read(context) }
+        ApiServer.onDataChanged = {
+            promptVersion++
+            voicesVersion++
+        }
+    }
 
-    // The voice list depends on the selected TTS engine (desktop GetInfo().Voices):
-    // the Omni engine enumerates its speakers, the sherpa voices come from the model.
-    LaunchedEffect(loaded, ttsProvider) {
+    // The voice list depends on the selected TTS engine and Qwen mode (presets / clone / both).
+    LaunchedEffect(loaded, ttsProvider, qwenMode, voicesVersion) {
         val omni = if (loaded) {
             withContext(Dispatchers.IO) {
                 runCatching {
@@ -196,9 +223,12 @@ private fun Dashboard() {
                 }.getOrDefault(emptyList())
             }
         } else emptyList()
-        voices = VoiceCatalog.forProvider(ttsProvider, omni)
+        val cloned = withContext(Dispatchers.IO) {
+            QwenVoiceStore.list(context).map { TtsVoiceInfo("clone:${it.id}", it.name, "cloned") }
+        }
+        omniVoices = omni
+        voices = VoiceCatalog.forProvider(ttsProvider, omni, qwenMode, cloned)
         ApiServer.omniVoices = omni
-        // A voice of one engine does not exist on another: snap back to the first.
         if (voices.isNotEmpty() && voices.none { it.id == voice }) {
             voice = voices.first().id
         }
@@ -211,6 +241,7 @@ private fun Dashboard() {
             model = modelPath,
             temperature = temperature,
             systemPrompt = customSystemPrompt,
+            defaultPromptId = defaultPromptId,
         ),
         stt = SttEngineSettings(
             provider = sttProvider,
@@ -224,6 +255,9 @@ private fun Dashboard() {
             language = language,
             speed = speed,
             steps = steps.toInt(),
+            qwenMode = qwenMode,
+            qwenVariant = "0.6b_int4",
+            qwenEffect = qwenEffect,
         ),
         gpuLayers = gpuLayers.toInt(),
         threads = 4,
@@ -238,10 +272,13 @@ private fun Dashboard() {
 
     // Persist every setting change, like the desktop AppSettingsStore.
     LaunchedEffect(
-        llmProvider, sttProvider, ttsProvider, language, voice, gpuLayers, port,
-        bindAddress, autoStart, keepScreenOn, temperature, speed, steps, translate,
+        llmProvider, sttProvider, ttsProvider, qwenMode, qwenEffect, defaultPromptId,
+        language, voice, gpuLayers, port, bindAddress, autoStart, keepScreenOn,
+        temperature, speed, steps, translate,
     ) {
-        SettingsStore.save(context, currentSettings())
+        val snap = currentSettings()
+        ApiServer.settings = snap
+        SettingsStore.save(context, snap)
     }
 
     // Auto-update the log page: poll the file while the flag is on, so a running
@@ -282,6 +319,15 @@ private fun Dashboard() {
         logText = LogFile.read(context)
     }
 
+    fun ensureApiServer(port: Int, bind: String) {
+        if (serverUp && ApiServer.running) return
+        ApiServer.settings = currentSettings()
+        ApiServer.settingsSaver = { SettingsStore.save(context, it) }
+        ApiServer.start(port, bindAddress = bind)
+        serverUp = true
+        ServiceDiscoveryAnnouncer.start(context, port, android.os.Build.MODEL ?: "android")
+    }
+
     fun startEngine(port: Int, bind: String) {
         if (busy) return
         busy = true
@@ -294,16 +340,14 @@ private fun Dashboard() {
         LlamaEngine.ttsProvider = ttsProvider
         scope.launch {
             try {
+                // Always bring up the HTTP API first so Qwen3-TTS standalone, voices,
+                // prompts and monitoring work even before LFM3-Omni finishes (or on low-RAM phones).
+                ensureApiServer(port, bind)
                 val ok = withContext(Dispatchers.Default) {
                     LlamaEngine.load(modelPath.trim(), mmprojPath.trim(), gpuLayers.toInt(), 4, LlamaEngine.contextSize)
                 }
                 loaded = ok
                 if (ok) {
-                    ApiServer.settings = currentSettings()
-                    ApiServer.settingsSaver = { SettingsStore.save(context, it) }
-                    ApiServer.start(port, bindAddress = bind)
-                    serverUp = true
-                    ServiceDiscoveryAnnouncer.start(context, port, android.os.Build.MODEL ?: "android")
                     status = Lang.s("android.engineActive", "Motore attivo · API :{port}").replace("{port}", port.toString())
                 } else {
                     status = LlamaEngine.lastError ?: Lang.s("android.loadError", "errore di caricamento")
@@ -318,8 +362,10 @@ private fun Dashboard() {
     }
 
     fun stopEngine() {
+        Player.stop()
         ServiceDiscoveryAnnouncer.stop()
         ApiServer.stop()
+        QwenTtsEngine.free()
         LlamaEngine.free()
         serverUp = false
         loaded = false
@@ -332,9 +378,16 @@ private fun Dashboard() {
 
     fun maybeAutoStart() {
         storageGranted = hasStorageAccess(context)
-        if (autoStart && !started.value && storageGranted) {
+        if (!started.value && storageGranted) {
             started.value = true
-            startEngine(port.toInt(), bindAddress)
+            // Always expose the HTTP API (so Qwen3-TTS standalone & voice management work
+            // even when autoStart=false on low-RAM devices).
+            ensureApiServer(port.toInt(), bindAddress)
+            if (autoStart) {
+                startEngine(port.toInt(), bindAddress)
+            } else {
+                status = "API :${port.toInt()} attiva (LFM3-Omni fermo · Qwen3-TTS pronto)"
+            }
         }
     }
 
@@ -410,8 +463,10 @@ private fun Dashboard() {
                         icon = {
                             Icon(
                                 imageVector = when (item) {
-                                    Section.MOTORE -> Icons.Default.Memory
+                                    Section.HOME -> Icons.Default.Home
+                                    Section.VOCI -> Icons.Default.RecordVoiceOver
                                     Section.CHAT -> Icons.AutoMirrored.Filled.Chat
+                                    Section.CONFIG -> Icons.Default.Tune
                                     Section.LOG -> Icons.Default.Terminal
                                 },
                                 contentDescription = itemLabel,
@@ -425,7 +480,47 @@ private fun Dashboard() {
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         when (section) {
-            Section.MOTORE -> EngineScreen(
+            Section.HOME -> HomeScreen(
+                modifier = Modifier.padding(padding),
+                loaded = loaded,
+                serverUp = serverUp,
+                busy = busy,
+                status = status,
+                backend = LlamaEngine.backendLabel(),
+                port = port.toInt(),
+                ips = LocalIps.list(),
+                autoStart = autoStart,
+                onAutoStart = {
+                    autoStart = it
+                    prefs.edit().putBoolean("auto_start", it).apply()
+                    if (it && !loaded) startEngine(port.toInt(), bindAddress)
+                },
+                keepScreenOn = keepScreenOn,
+                onKeepScreenOn = { keepScreenOn = it },
+                storageGranted = storageGranted,
+                onGrantStorage = { requestStorageAccess() },
+                onStart = { startEngine(port.toInt(), bindAddress) },
+                onStop = { stopEngine() },
+                onOpenSettings = { section = Section.CONFIG },
+                onOpenVoices = { section = Section.VOCI },
+            )
+
+            Section.VOCI -> VoicesScreen(
+                modifier = Modifier.padding(padding),
+                ttsProvider = ttsProvider,
+                onTtsProvider = { ttsProvider = it },
+                qwenMode = qwenMode,
+                onQwenMode = { qwenMode = it },
+                qwenEffect = qwenEffect,
+                onQwenEffect = { qwenEffect = it },
+                voice = voice,
+                onVoice = { voice = it },
+                omniVoices = omniVoices,
+                onVoicesChanged = { voicesVersion++ },
+                onMessage = { msg -> scope.launch { snackbar.showSnackbar(msg) } },
+            )
+
+            Section.CONFIG -> EngineScreen(
                 modifier = Modifier.padding(padding),
                 modelPath = modelPath, onModelPath = { modelPath = it },
                 mmprojPath = mmprojPath, onMmproj = { mmprojPath = it },
@@ -459,84 +554,46 @@ private fun Dashboard() {
                 onBrowse = { picker.launch(null) },
                 onStart = { p, b -> startEngine(p, b) },
                 onStop = { stopEngine() },
+                onPromptsChanged = {
+                    defaultPromptId = PromptStore.getDefault(context).id
+                    promptVersion++
+                },
+                onMessage = { msg -> scope.launch { snackbar.showSnackbar(msg) } },
             )
 
-            Section.CHAT -> ChatScreen(
+            Section.CHAT -> PlaygroundChatScreen(
                 modifier = Modifier.padding(padding),
                 loaded = loaded,
                 chat = chat,
+                onChatChange = { chat = it },
                 draft = draft,
                 onDraft = { draft = it },
                 busy = busy,
-                onSend = {
-                    val text = draft.trim()
-                    if (text.isEmpty()) return@ChatScreen
-                    draft = ""
-                    chat = chat + ("user" to text)
-                    busy = true
-                    scope.launch {
-                        try {
-                            val turns = buildList {
-                                add("system" to ApiServer.DEFAULT_SYSTEM_PROMPT)
-                                chat.forEach { add(it.first to it.second) }
-                            }
-                            val answer = withContext(Dispatchers.Default) {
-                                LlamaEngine.chat(turns, 256, temperature)
-                            }
-                            chat = chat + ("assistant" to answer)
-                        } catch (t: Throwable) {
-                            LogFile.append("chat", "chat error: ${t.message}")
-                            snackbar.showSnackbar(t.message ?: Lang.s("android.loadError", "errore"))
-                        } finally {
-                            busy = false
-                        }
-                    }
-                },
+                onBusyChange = { busy = it },
+                promptVersion = promptVersion,
+                selectedPromptId = defaultPromptId,
+                onSelectPrompt = { defaultPromptId = it },
+                customSystemPrompt = customSystemPrompt,
+                temperature = temperature,
+                language = language,
+                onLanguage = { language = it },
+                ttsProvider = ttsProvider,
+                onTtsProvider = { ttsProvider = it },
+                qwenMode = qwenMode,
+                onQwenMode = { qwenMode = it },
+                qwenEffect = qwenEffect,
+                onQwenEffect = { qwenEffect = it },
+                voice = voice,
+                onVoice = { voice = it },
+                speed = speed,
+                onSpeed = { speed = it },
+                omniVoices = omniVoices,
+                voicesVersion = voicesVersion,
                 onClearChats = {
                     ApiServer.clearHistory()
                     chat = emptyList()
                 },
-                onVoice = {
-                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
-                        != PackageManager.PERMISSION_GRANTED
-                    ) {
-                        scope.launch {
-                            snackbar.showSnackbar(
-                                Lang.s("android.micPermissionRequired", "Concedi il permesso microfono nelle impostazioni dell'app."),
-                            )
-                        }
-                        return@ChatScreen
-                    }
-                    busy = true
-                    scope.launch {
-                        try {
-                            val wav = withContext(Dispatchers.Default) { Recorder.record(4000) }
-                            if (wav.size <= 44) {
-                                snackbar.showSnackbar(
-                                    Lang.s("android.micUnavailable", "Microfono non disponibile."),
-                                )
-                                return@launch
-                            }
-                            val pcm = Pcm.wavToPcm16(wav)
-                            val text = withContext(Dispatchers.Default) { LlamaEngine.transcribe(pcm, language) }
-                            val answer = withContext(Dispatchers.Default) {
-                                LlamaEngine.chat(
-                                    listOf("system" to ApiServer.DEFAULT_SYSTEM_PROMPT, "user" to text),
-                                    256,
-                                    temperature,
-                                )
-                            }
-                            val speech = withContext(Dispatchers.Default) { LlamaEngine.speak(answer, voice, language) }
-                            chat = chat + ("user" to text) + ("assistant" to answer)
-                            Player.play(context, speech)
-                        } catch (t: Throwable) {
-                            LogFile.append("voice", "voice error: ${t.message}")
-                            snackbar.showSnackbar(t.message ?: Lang.s("android.micUnavailable", "Microfono non disponibile."))
-                        } finally {
-                            busy = false
-                        }
-                    }
-                },
+                onMessage = { msg -> scope.launch { snackbar.showSnackbar(msg) } },
             )
 
             Section.LOG -> LogScreen(
@@ -586,6 +643,8 @@ private fun EngineScreen(
     keepScreenOn: Boolean, onKeepScreenOn: (Boolean) -> Unit,
     onBrowse: () -> Unit,
     onStart: (Int, String) -> Unit, onStop: () -> Unit,
+    onPromptsChanged: () -> Unit,
+    onMessage: (String) -> Unit,
 ) {
     val context = LocalContext.current
     Column(
@@ -649,6 +708,11 @@ private fun EngineScreen(
                         label = { Text("LFM3-Omni") },
                     )
                     FilterChip(
+                        selected = ttsProvider == EngineSettings.TTS_QWEN,
+                        onClick = { onTtsProvider(EngineSettings.TTS_QWEN) },
+                        label = { Text("Qwen3-TTS INT4") },
+                    )
+                    FilterChip(
                         selected = ttsProvider == EngineSettings.TTS_SUPERTONIC,
                         onClick = { onTtsProvider(EngineSettings.TTS_SUPERTONIC) },
                         label = { Text("Supertonic") },
@@ -658,6 +722,19 @@ private fun EngineScreen(
                         onClick = { onTtsProvider(EngineSettings.TTS_KOKORO) },
                         label = { Text("Kokoro") },
                     )
+                }
+                Text(Lang.s("android.languageName", "Lingua"), style = MaterialTheme.typography.labelMedium)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf("it", "en", "fr", "es", "de", "pt").forEach { code ->
+                        FilterChip(
+                            selected = language.equals(code, ignoreCase = true),
+                            onClick = { onLanguage(code) },
+                            label = { Text(code.uppercase()) },
+                        )
+                    }
                 }
                 if (voices.isNotEmpty()) {
                     Text(Lang.s("android.voice", "Voce"), style = MaterialTheme.typography.labelMedium)
@@ -916,99 +993,12 @@ private fun EngineScreen(
             }
         }
 
-        Card {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(Lang.s("android.speech", "Sintesi e riconoscimento"), fontWeight = FontWeight.SemiBold)
-                OutlinedTextField(
-                    value = language, onValueChange = onLanguage,
-                    label = { Text(Lang.s("android.languageName", "Lingua")) }, modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = voice, onValueChange = onVoice,
-                    label = { Text(Lang.s("android.voiceName", "Voce (female/male)")) }, modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ChatScreen(
-    modifier: Modifier,
-    loaded: Boolean,
-    chat: List<Pair<String, String>>,
-    draft: String,
-    onDraft: (String) -> Unit,
-    busy: Boolean,
-    onSend: () -> Unit,
-    onClearChats: () -> Unit,
-    onVoice: () -> Unit,
-) {
-    val scrollState = rememberScrollState()
-    LaunchedEffect(chat.size) {
-        scrollState.animateScrollTo(scrollState.maxValue)
-    }
-    Column(
-        modifier = modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Card(Modifier.weight(1f)) {
-            Column(
-                Modifier.fillMaxSize().verticalScroll(scrollState).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                if (busy) {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                }
-                if (chat.isEmpty()) {
-                    Text(Lang.s("android.chatEmpty", "Nessun messaggio."), style = MaterialTheme.typography.bodySmall)
-                }
-                chat.forEach { (role, text) ->
-                    val isUser = role == "user"
-                    Surface(
-                        color = if (isUser) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                if (isUser) Lang.s("android.you", "Tu") else Lang.s("android.omni", "Omni"),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isUser) MaterialTheme.colorScheme.onPrimaryContainer
-                                else MaterialTheme.colorScheme.primary,
-                            )
-                            Text(text, style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-                }
-                if (LlamaEngine.lastTokens > 0) {
-                    HorizontalDivider()
-                    Text(
-                        Lang.s("android.lastReply", "Ultima risposta: {tokens} token · {ms} ms · {tps} tok/s")
-                            .replace("{tokens}", LlamaEngine.lastTokens.toString())
-                            .replace("{ms}", LlamaEngine.lastMs.toString())
-                            .replace("{tps}", "%.1f".format(LlamaEngine.lastTps)),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-        OutlinedTextField(
-            value = draft, onValueChange = onDraft,
-            label = { Text(Lang.s("android.message", "Messaggio")) }, modifier = Modifier.fillMaxWidth(),
+        PromptsManagerCard(
+            onPromptsChanged = onPromptsChanged,
+            onMessage = onMessage,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onSend, enabled = loaded && !busy && draft.isNotBlank(), modifier = Modifier.weight(1f)) {
-                Text(Lang.s("android.send", "Invia"))
-            }
-            OutlinedButton(onClick = onClearChats, enabled = chat.isNotEmpty()) {
-                Text(Lang.s("android.clearChat", "Azzera chat"))
-            }
-            FilledTonalButton(onClick = onVoice, enabled = loaded && !busy) { Text("🎤") }
-        }
+
+        EnvironmentCheckCard(triggerKey = loaded to storageGranted)
     }
 }
 
@@ -1234,7 +1224,7 @@ internal object LogFile {
 }
 
 /** A 16 kHz mono PCM16 recorder. */
-private object Recorder {
+internal object Recorder {
     @Suppress("MissingPermission")
     fun record(milliseconds: Int): ByteArray {
         val rate = 16000
@@ -1272,18 +1262,48 @@ private object Recorder {
     }
 }
 
-private object Player {
-    fun play(context: Context, wav: ByteArray) {
+internal object Player {
+    @Volatile
+    private var current: android.media.MediaPlayer? = null
+    @Volatile
+    private var currentFile: File? = null
+
+    fun stop() {
+        runCatching {
+            current?.let { mp ->
+                if (mp.isPlaying) mp.stop()
+                mp.release()
+            }
+        }
+        current = null
+        runCatching { currentFile?.delete() }
+        currentFile = null
+    }
+
+    fun play(context: Context, wav: ByteArray, onComplete: (() -> Unit)? = null) {
+        stop()
         try {
             val file = File.createTempFile("answer", ".wav", context.cacheDir)
             file.writeBytes(wav)
             val player = android.media.MediaPlayer.create(context, android.net.Uri.fromFile(file))
-            player?.setOnCompletionListener {
-                it.release()
+            if (player == null) {
                 file.delete()
+                onComplete?.invoke()
+                return
             }
-            player?.start()
-        } catch (_: Throwable) { }
+            current = player
+            currentFile = file
+            player.setOnCompletionListener {
+                runCatching { it.release() }
+                if (current === it) current = null
+                runCatching { file.delete() }
+                if (currentFile === file) currentFile = null
+                onComplete?.invoke()
+            }
+            player.start()
+        } catch (_: Throwable) {
+            onComplete?.invoke()
+        }
     }
 }
 

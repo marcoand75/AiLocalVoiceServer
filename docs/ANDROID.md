@@ -146,6 +146,75 @@ cd AiLocalVoiceServer.Android
 Lo script installa l'APK, copia i modelli nella cartella privata dell'app, avvia
 l'app, raccoglie il log del motore e chiama `/health` e `/v1/chat/completions`.
 
+### Qwen3-TTS INT4 on-device (voci base + clonate)
+
+L'app Android integra nativamente il motore **Qwen3-TTS Base INT4** via
+`com.microsoft.onnxruntime:onnxruntime-android:1.32.0` (`QwenTtsEngine.kt`),
+totalmente autonomo senza server PC:
+
+- **9 voci base preset integrate nell'APK** (`assets/qwen_presets/*.f32`, **36 KB totali**):
+  `ryan`, `serena`, `vivian`, `aiden`, `eric` (`sichuan_dialect`), `dylan` (`beijing_dialect`),
+  `uncle_fu`, `ono_anna`, `sohee` — estratte da `elbruno/Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX`.
+- **Voci clonate locali (`clone:<id>`)** con piena compatibilità ICL (`embedding.f32` +
+  `codes.bin` + `referenceText`) e **import/export `.zip`** bidirezionale PC ↔ Android.
+- **Effetti e velocità in puro Kotlin** (`VoiceEffects.kt`, senza `ffmpeg`):
+  `none`, `deep`, `radio`, `robotic`, `echo` + time-stretch `speed` (`0.5–2.0`).
+- **Ottimizzazioni memoria e velocità**:
+  - `text_embedding.npy` (1,24 GB) mappato in `READ_ONLY` via `FileChannel` (~0 MB heap Java).
+  - **KV-cache nativa zero-copy off-heap** sia in `talker_decode.onnx` sia in
+    `code_predictor.onnx`: elimina ~85 MB/frame di copia su heap Java (risolvendo
+    l'`OutOfMemoryError` oltre ~115 frame e rendendo la velocità piatta fino a 249+ frame).
+- **Modalità standalone per dispositivi con ≤ 4 GB RAM**: il server HTTP API si avvia sempre
+  all'apertura dell'app anche con `autoStart: false`, permettendo di usare Qwen3-TTS INT4
+  senza tenere in RAM anche `LFM3-Omni`.
+
+#### Stato accelerazione GPU su Android (evidenze tecniche)
+
+| Motore | Runtime | Accelerazione GPU su POCO F7 (`SM8735` / Adreno 825) | Note |
+|---|---|---|---|
+| **LFM3-Omni** (chat + STT) | `llama.cpp` (`libggml-vulkan.so`) | **Attiva** — `Vulkan0 (Adreno (TM) 825)`, `gpuLayers: 99` | Su Redmi Note 9 (Vulkan 1.1) fallback automatico CPU |
+| **Qwen3-TTS INT4** | `onnxruntime-android:1.32.0` | **CPU ONNX** (KV-cache nativa zero-copy) | `talker_prefill`/`decode` (197× `MatMulNBits`) e `code_predictor` (35× `MatMulNBits`): **non** supportati da XNNPACK, NNAPI (deprecato) né da `onnxruntime-android-qnn:1.29.0` (senza `libQnnGpu.so`); WebGPU EP non ha AAR Android su Maven Central (`404`). |
+
+#### Benchmark comparativi reali (stessa frase italiana, 26 token)
+
+Frase usata su entrambi i dispositivi:
+
+> `"Ciao, questa è una prova comparativa della sintesi vocale locale su Android."`
+
+| Dispositivo | SoC / RAM | Configurazione | Voce | Tempo totale | Sintesi pura | ms/frame | Prefill | Vocoder | Durata audio | Segnale | RAM app / libera |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| **POCO F7** (`25053PC47G`) | Snapdragon 8s Gen 4 (`SM8735`) · Adreno 825 · **11.2 GB** | `LFM3-Omni` (Vulkan GPU) + `Qwen3-TTS` (CPU) | Standard maschile (`ryan`) | **13.84 s** (warm) | 13.8 s | **118 ms/f** (76f) | 651 ms | 4.0 s | 6.08 s (291 KB) | `peak=0.892`, `rms=0.116` | 4,319 MB / 1,333 MB |
+| **POCO F7** (`25053PC47G`) | Snapdragon 8s Gen 4 (`SM8735`) · Adreno 825 · **11.2 GB** | `LFM3-Omni` (Vulkan GPU) + `Qwen3-TTS` (CPU) | Clonata (`clone:sfera-ebbasta`, ICL 181f) | **18.51 s** (warm) | 18.4 s | **158 ms/f** (73f) | 2,459 ms | 4.4 s | 5.84 s (280 KB) | `peak=0.760`, `rms=0.126` | 4,319 MB / 1,333 MB |
+| **Redmi Note 9** (`M2003J15SC`) | MediaTek Helio G85 (`MT6769Z`) · CPU · **3.7 GB** | Solo `Qwen3-TTS` standalone (`autoStart: false`) | Standard maschile (`ryan`) | **66.35 s** (load 14.3 s) | 52.0 s | **409 ms/f** (81f) | — | 17.9 s | 6.48 s (311 KB) | `peak=1.000`, `rms=0.098` | 2,288 MB / 319 MB |
+| **Redmi Note 9** (`M2003J15SC`) | MediaTek Helio G85 (`MT6769Z`) · CPU · **3.7 GB** | Solo `Qwen3-TTS` standalone (`autoStart: false`) | Clonata (`clone:sfera-ebbasta`, ICL 181f) | **100.77 s** (load 14.6 s) | 85.7 s | **585 ms/f** (93f) | 7,151 ms | 23.9 s | 7.44 s (357 KB) | `peak=0.617`, `rms=0.069` | 2,030 MB / 367 MB |
+
+**Impatto della KV-cache nativa zero-copy (POCO F7, voce clonata `marco-andreacchio`, ICL 250f):**
+- *Prima (copia JVM)*: `600 ms/f` → `1,790 ms/f`, crash `OutOfMemoryError` (`55 MB` alloc) intorno a ~115 frame.
+- *Dopo (zero-copy nativa)*: **249 frame** (`19.92 s` audio) completati in **54.54 s** a velocità piatta (**148 → 156 ms/f**), **zero crash**.
+- Su **Redmi Note 9 (3.7 GB RAM)** tenere caricati insieme `LFM3-Omni` (~2 GB) e `QwenTTS-Base-int4` (~2.1 GB) provoca la terminazione del processo da parte del Low Memory Killer Android: usare `autoStart: false` per eseguire `Qwen3-TTS` standalone.
+
+#### Esempi rapidi API (identici tra PC e Android)
+
+```bash
+# Voce standard maschile preset (ryan)
+curl -X POST http://<IP_TELEFONO>:17500/v1/audio/speech \
+  -H "Content-Type: application/json" \
+  -d '{"input":"Ciao, questa è una prova comparativa della sintesi vocale locale su Android.","voice":"ryan","language":"it"}' \
+  --output ryan.wav
+
+# Voce preset con effetto Kotlin e velocità aumentata
+curl -X POST http://<IP_TELEFONO>:17500/v1/audio/speech \
+  -H "Content-Type: application/json" \
+  -d '{"input":"Attenzione, prova effetto radio.","voice":"serena","language":"it","effect":"radio","speed":1.15}' \
+  --output serena_radio.wav
+
+# Voce clonata locale (ICL completo)
+curl -X POST http://<IP_TELEFONO>:17500/v1/audio/speech \
+  -H "Content-Type: application/json" \
+  -d '{"input":"Ciao, questa è una prova comparativa della sintesi vocale locale su Android.","voice":"clone:sfera-ebbasta","language":"it"}' \
+  --output sfera.wav
+```
+
 ### Debug
 
 ```powershell
@@ -254,6 +323,75 @@ vocabulary (~128k) and the answer would be garbage.
 cd AiLocalVoiceServer.Android
 .\test-device.ps1 -ModelPath ..\models\llm\LFM3-Omni-2B-Q4_0.gguf `
                   -MmprojPath ..\models\llm\mmproj-LFM3-Omni-2B-Q8_0.gguf
+```
+
+### Qwen3-TTS INT4 on-device (preset + cloned voices)
+
+The Android app runs **Qwen3-TTS Base INT4** natively via
+`com.microsoft.onnxruntime:onnxruntime-android:1.32.0` (`QwenTtsEngine.kt`), fully
+autonomous with no PC server required:
+
+- **9 built-in preset voices bundled in the APK** (`assets/qwen_presets/*.f32`, **36 KB total**):
+  `ryan`, `serena`, `vivian`, `aiden`, `eric` (`sichuan_dialect`), `dylan` (`beijing_dialect`),
+  `uncle_fu`, `ono_anna`, `sohee` — extracted from `elbruno/Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX`.
+- **Local cloned voices (`clone:<id>`)** with full ICL (`embedding.f32` + `codes.bin` +
+  `referenceText`) and bidirectional **`.zip` export/import** (PC ↔ Android).
+- **Pure-Kotlin audio effects & time-stretching** (`VoiceEffects.kt`, no `ffmpeg`):
+  `none`, `deep`, `radio`, `robotic`, `echo` + pitch-preserving `speed` (`0.5–2.0`).
+- **Low-memory & zero-copy optimizations**:
+  - `text_embedding.npy` (1.24 GB) is memory-mapped `READ_ONLY` via `FileChannel` (~0 MB Java heap).
+  - **Zero-copy native off-heap KV-cache** for both `talker_decode.onnx` and
+    `code_predictor.onnx`, eliminating ~85 MB/frame of Java heap churn (fixing the
+    `OutOfMemoryError` past ~115 frames and keeping decode speed flat past 249 frames).
+- **Standalone mode for ≤ 4 GB RAM devices**: the HTTP API starts unconditionally at launch
+  even with `autoStart: false`, allowing Qwen3-TTS INT4 to run without keeping `LFM3-Omni`
+  resident in RAM.
+
+#### Hardware acceleration status on Android (evidence-based)
+
+| Engine | Runtime | GPU acceleration on POCO F7 (`SM8735` / Adreno 825) | Notes |
+|---|---|---|---|
+| **LFM3-Omni** (chat + STT) | `llama.cpp` (`libggml-vulkan.so`) | **Active** — `Vulkan0 (Adreno (TM) 825)`, `gpuLayers: 99` | Automatic CPU fallback on Redmi Note 9 (Vulkan 1.1) |
+| **Qwen3-TTS INT4** | `onnxruntime-android:1.32.0` | **CPU ONNX** (zero-copy native KV-cache) | `talker_prefill`/`decode` (197× `MatMulNBits`) and `code_predictor` (35× `MatMulNBits`) are unsupported by XNNPACK, deprecated NNAPI, and `onnxruntime-android-qnn:1.29.0` (no bundled `libQnnGpu.so`); WebGPU EP has no Android Maven artifact (`404`). |
+
+#### Real device benchmarks (identical Italian sentence, 26 tokens)
+
+Test sentence on both devices:
+
+> `"Ciao, questa è una prova comparativa della sintesi vocale locale su Android."`
+
+| Device | SoC / RAM | Mode | Voice | Total time | Pure synth | ms/frame | Prefill | Vocoder | Audio dur | Signal | App RAM / free |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| **POCO F7** (`25053PC47G`) | Snapdragon 8s Gen 4 (`SM8735`) · Adreno 825 · **11.2 GB** | `LFM3-Omni` (Vulkan GPU) + `Qwen3-TTS` (CPU) | Preset male (`ryan`) | **13.84 s** (warm) | 13.8 s | **118 ms/f** (76f) | 651 ms | 4.0 s | 6.08 s (291 KB) | `peak=0.892`, `rms=0.116` | 4,319 MB / 1,333 MB |
+| **POCO F7** (`25053PC47G`) | Snapdragon 8s Gen 4 (`SM8735`) · Adreno 825 · **11.2 GB** | `LFM3-Omni` (Vulkan GPU) + `Qwen3-TTS` (CPU) | Cloned (`clone:sfera-ebbasta`, ICL 181f) | **18.51 s** (warm) | 18.4 s | **158 ms/f** (73f) | 2,459 ms | 4.4 s | 5.84 s (280 KB) | `peak=0.760`, `rms=0.126` | 4,319 MB / 1,333 MB |
+| **Redmi Note 9** (`M2003J15SC`) | MediaTek Helio G85 (`MT6769Z`) · CPU · **3.7 GB** | `Qwen3-TTS` standalone (`autoStart: false`) | Preset male (`ryan`) | **66.35 s** (14.3 s load) | 52.0 s | **409 ms/f** (81f) | — | 17.9 s | 6.48 s (311 KB) | `peak=1.000`, `rms=0.098` | 2,288 MB / 319 MB |
+| **Redmi Note 9** (`M2003J15SC`) | MediaTek Helio G85 (`MT6769Z`) · CPU · **3.7 GB** | `Qwen3-TTS` standalone (`autoStart: false`) | Cloned (`clone:sfera-ebbasta`, ICL 181f) | **100.77 s** (14.6 s load) | 85.7 s | **585 ms/f** (93f) | 7,151 ms | 23.9 s | 7.44 s (357 KB) | `peak=0.617`, `rms=0.069` | 2,030 MB / 367 MB |
+
+**Zero-copy native KV-cache impact (POCO F7, `clone:marco-andreacchio`, ICL 250f):**
+- *Before (JVM copy)*: `600 ms/f` → `1,790 ms/f`, crashing with `OutOfMemoryError` (`55 MB` alloc) around ~115 frames.
+- *After (native zero-copy)*: **249 frames** (`19.92 s` audio) in **54.54 s**, flat **148 → 156 ms/f**, **zero crashes**.
+- On **Redmi Note 9 (3.7 GB RAM)**, loading `LFM3-Omni` (~2 GB) and `QwenTTS-Base-int4` (~2.1 GB) together triggers Android LMK: keep `autoStart: false` to run `Qwen3-TTS` standalone.
+
+#### API examples (drop-in identical to PC)
+
+```bash
+# Built-in preset male voice (ryan)
+curl -X POST http://<PHONE_IP>:17500/v1/audio/speech \
+  -H "Content-Type: application/json" \
+  -d '{"input":"Ciao, questa è una prova comparativa della sintesi vocale locale su Android.","voice":"ryan","language":"it"}' \
+  --output ryan.wav
+
+# Preset voice with Kotlin DSP effect and speed scaling
+curl -X POST http://<PHONE_IP>:17500/v1/audio/speech \
+  -H "Content-Type: application/json" \
+  -d '{"input":"Attenzione, prova effetto radio.","voice":"serena","language":"it","effect":"radio","speed":1.15}' \
+  --output serena_radio.wav
+
+# Local cloned voice (full ICL)
+curl -X POST http://<PHONE_IP>:17500/v1/audio/speech \
+  -H "Content-Type: application/json" \
+  -d '{"input":"Ciao, questa è una prova comparativa della sintesi vocale locale su Android.","voice":"clone:sfera-ebbasta","language":"it"}' \
+  --output sfera.wav
 ```
 
 ### Debug
