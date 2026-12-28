@@ -39,8 +39,18 @@ public partial class SpeechToTextService
             UseShellExecute = false,
             WorkingDirectory = Path.GetDirectoryName(exe),
         };
+        if (ngl == 0)
+        {
+            // Guarantee 0 VRAM / 0% GPU usage (prevents mmproj offload and CUDA context init).
+            psi.Environment["CUDA_VISIBLE_DEVICES"] = "-1";
+        }
         psi.ArgumentList.Add("-m"); psi.ArgumentList.Add(_lfm3Model);
         psi.ArgumentList.Add("--mmproj"); psi.ArgumentList.Add(_lfm3Mmproj);
+        if (ngl == 0)
+        {
+            psi.ArgumentList.Add("--device"); psi.ArgumentList.Add("none");
+            psi.ArgumentList.Add("--no-mmproj-offload");
+        }
         psi.ArgumentList.Add("--host"); psi.ArgumentList.Add("127.0.0.1");
         psi.ArgumentList.Add("--port"); psi.ArgumentList.Add(_lfm3Port.ToString());
         psi.ArgumentList.Add("-ngl"); psi.ArgumentList.Add(ngl.ToString());

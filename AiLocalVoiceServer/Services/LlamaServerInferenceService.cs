@@ -169,8 +169,24 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
                 "--host", "127.0.0.1",
                 "--port", _port.ToString()
             };
+            // Strict CPU-only: -ngl 0 alone does NOT disable CUDA device selection or
+            // mmproj offloading (which defaults to following --device).
+            if (ngl == 0)
+            {
+                if (SupportsFlag(server, "--device"))
+                {
+                    args.Add("--device");
+                    args.Add("none");
+                }
+            }
             // The projector is what makes the server listen: without it there is no audio in.
-            if (mmprojPath != null) { args.Add("--mmproj"); args.Add(mmprojPath); }
+            if (mmprojPath != null)
+            {
+                args.Add("--mmproj");
+                args.Add(mmprojPath);
+                if (ngl == 0 && SupportsFlag(server, "--no-mmproj-offload"))
+                    args.Add("--no-mmproj-offload");
+            }
             // LFM3-Omni is not a reasoning model: with reasoning on its turns open with a
             // think block that the voice clients would hear. Older builds have no such flag.
             if (_isOmni)
@@ -196,6 +212,11 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
                 RedirectStandardOutput = false,
                 RedirectStandardError = false
             };
+            if (ngl == 0)
+            {
+                // Guarantee 0 VRAM / 0% GPU usage even with CUDA-enabled llama.cpp builds.
+                psi.Environment["CUDA_VISIBLE_DEVICES"] = "-1";
+            }
             foreach (var a in args) psi.ArgumentList.Add(a);
 
             _process = new Process { StartInfo = psi };
@@ -252,7 +273,9 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
     /// True when this llama-server knows --reasoning (b11960+). The omni model needs it,
     /// because it is not a reasoning model and its think blocks would be spoken.
     /// </summary>
-    private static bool SupportsReasoning(string server)
+    private static bool SupportsReasoning(string server) => SupportsFlag(server, "--reasoning");
+
+    private static bool SupportsFlag(string server, string flag)
     {
         try
         {
@@ -277,8 +300,8 @@ public sealed class LlamaServerInferenceService : IChatInferenceService, IAsyncD
                 return false;
             }
 
-            return stdout.GetAwaiter().GetResult().Contains("--reasoning", StringComparison.Ordinal)
-                || stderr.GetAwaiter().GetResult().Contains("--reasoning", StringComparison.Ordinal);
+            return stdout.GetAwaiter().GetResult().Contains(flag, StringComparison.Ordinal)
+                || stderr.GetAwaiter().GetResult().Contains(flag, StringComparison.Ordinal);
         }
         catch
         {

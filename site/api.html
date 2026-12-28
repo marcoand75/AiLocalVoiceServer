@@ -265,7 +265,12 @@ curl http://localhost:17500/v1/chat/completions \
             <tr><td><span class="method get">GET</span></td><td><code>/api/llm/models</code></td><td><span class="it">Elenco dei modelli GGUF trovati in <code>models/</code>.</span><span class="en">The GGUF models found in <code>models/</code>.</span></td></tr>
             <tr><td><span class="method post">POST</span></td><td><code>/api/llm/select</code></td><td><span class="it">Sceglie il modello GGUF attivo.</span><span class="en">Selects the active GGUF model.</span></td></tr>
             <tr><td><span class="method get">GET</span></td><td><code>/api/tts/info</code></td><td><span class="it">Motore TTS attivo, voci, lingue e provider (CPU/CUDA).</span><span class="en">Active TTS engine, voices, languages and provider (CPU/CUDA).</span></td></tr>
-            <tr><td><span class="method get">GET</span></td><td><code>/api/tts/qwen/voices</code></td><td><span class="it">Voci predefinite e clonate di Qwen3-TTS.</span><span class="en">Preset and cloned voices of Qwen3-TTS.</span></td></tr>
+            <tr><td><span class="method get">GET</span></td><td><code>/api/tts/qwen/voices</code></td><td><span class="it">Voci predefinite (9) e clonate locali di Qwen3-TTS (con stato embedding e ICL).</span><span class="en">Preset (9) and local cloned voices of Qwen3-TTS (with embedding and ICL status).</span></td></tr>
+            <tr><td><span class="method post">POST</span></td><td><code>/api/tts/qwen/voices</code></td><td><span class="it">Crea una voce clonata locale (<code>multipart/form-data</code>) con pre-codifica <code>embedding.f32</code> + <code>codes.bin</code>.</span><span class="en">Creates a local cloned voice (<code>multipart/form-data</code>) with <code>embedding.f32</code> + <code>codes.bin</code> pre-encoding.</span></td></tr>
+            <tr><td><span class="method put">PUT</span></td><td><code>/api/tts/qwen/voices/{id}</code></td><td><span class="it">Modifica metadati della voce clonata (<code>DELETE /{id}</code> per eliminare, <code>GET /{id}/audio</code> per anteprima).</span><span class="en">Updates cloned voice metadata (<code>DELETE /{id}</code> to remove, <code>GET /{id}/audio</code> for preview).</span></td></tr>
+            <tr><td><span class="method post">POST</span></td><td><code>/api/tts/qwen/voices/{id}/encode</code></td><td><span class="it">Pre-codifica/ricodifica una voce clonata (<code>POST /encode-all</code> per tutte le voci incomplete).</span><span class="en">Pre-encodes/re-encodes a cloned voice (<code>POST /encode-all</code> for all incomplete voices).</span></td></tr>
+            <tr><td><span class="method get">GET</span></td><td><code>/api/status/live</code></td><td><span class="it">Telemetria realtime: richieste in corso, RAM server/motori/sistema e GPU/VRAM.</span><span class="en">Realtime telemetry: active requests, server/engine/system RAM and GPU/VRAM.</span></td></tr>
+            <tr><td><span class="method post">POST</span></td><td><code>/api/service/shutdown</code></td><td><span class="it">Arresto pulito del server (usato dal launcher desktop con system tray).</span><span class="en">Graceful server shutdown (used by the desktop system tray launcher).</span></td></tr>
             <tr><td><span class="method post">POST</span></td><td><code>/api/tts/qwen/download-base</code></td><td><span class="it">Scarica in background il modello Base (~5,5 GB) per il voice cloning.</span><span class="en">Downloads the Base model (~5.5 GB) in the background for voice cloning.</span></td></tr>
             <tr><td><span class="method get">GET</span></td><td><code>/api/activity?take=80</code></td><td><span class="it">Le operazioni recenti con durata e motore.</span><span class="en">Recent operations with duration and engine.</span></td></tr>
             <tr><td><span class="method get">GET</span></td><td><code>/api/defaults</code></td><td><span class="it">Voce, lingua, velocità e prompt di sistema predefiniti.</span><span class="en">Default voice, language, speed and system prompt.</span></td></tr>
@@ -294,7 +299,7 @@ curl http://localhost:17500/v1/chat/completions \
           </p>
 <pre class="ex"><code>{
   "status": "ok",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "uptime": "2026-11-26T15:04:21.123Z",
   "hardware": {
     "llmMode": "CUDA",
@@ -326,7 +331,7 @@ curl http://localhost:17500/v1/chat/completions \
 
 {
   "service": "AiLocalVoiceServer",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "docs": "/openapi/v1.json",
   "health": "/health",
   "dashboard": "/"

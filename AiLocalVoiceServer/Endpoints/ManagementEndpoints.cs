@@ -78,7 +78,6 @@ public static class ManagementEndpoints
                 || beforeEngines.Qwen?.Speaker != afterEngines.Qwen?.Speaker
                 || beforeEngines.Qwen?.Effects != afterEngines.Qwen?.Effects
                 || beforeEngines.Qwen?.ReferencesDir != afterEngines.Qwen?.ReferencesDir
-                || beforeEngines.Qwen?.VoiceBoxDir != afterEngines.Qwen?.VoiceBoxDir
                 || EngineSettingsComparer.SameTtsLfm3(beforeEngines.Lfm3, afterEngines.Lfm3) == false;
 
             var reloaded = new List<string>();
@@ -188,13 +187,27 @@ public static class ManagementEndpoints
             if (StartupOf(settings.Current, key) == "disabled")
                 return Results.Conflict(new { error = $"the service '{key}' is disabled" });
 
+            bool loaded = false;
             switch (key)
             {
-                case "llm": await llm.ReloadAsync(ct); break;
-                case "stt": await stt.ReloadAsync(ct); break;
-                case "tts": await tts.ReloadAsync(ct); break;
+                case "llm":
+                    await llm.ReloadAsync(ct);
+                    loaded = await llm.IsLoaded;
+                    break;
+                case "stt":
+                    if (string.Equals(settings.Current.Engines?.Llm?.Provider, "omni", StringComparison.OrdinalIgnoreCase) && !await llm.IsLoaded)
+                        await llm.LoadAsync(ct);
+                    await stt.ReloadAsync(ct);
+                    loaded = await stt.IsLoaded;
+                    break;
+                case "tts":
+                    if (string.Equals(settings.Current.Engines?.Llm?.Provider, "omni", StringComparison.OrdinalIgnoreCase) && !await llm.IsLoaded)
+                        await llm.LoadAsync(ct);
+                    await tts.ReloadAsync(ct);
+                    loaded = await tts.IsLoaded;
+                    break;
             }
-            return Results.Ok(new { name = key, started = true });
+            return Results.Ok(new { name = key, started = loaded, loaded });
         });
 
         group.MapPost("/services/{name}/stop", async (string name, IChatInferenceService llm,
@@ -315,6 +328,9 @@ public static class ManagementEndpoints
             return Results.Ok(tracker.Recent(take ?? 50));
         });
 
+        group.MapGet("/status/live", async (LiveTelemetryService telemetry, CancellationToken ct) =>
+            Results.Ok(await telemetry.GetSnapshotAsync(ct)));
+
         group.MapGet("/logs", (IServerLogStore logs, int? take, string? level) =>
         {
             return Results.Ok(logs.Recent(take ?? 150, level));
@@ -431,6 +447,18 @@ public static class ManagementEndpoints
         group.MapPost("/models/download/{id}/cancel", (string id, ModelCatalogService catalog) =>
             Results.Ok(new { cancelled = catalog.CancelDownload(id) }));
 
+        // Graceful shutdown (used by the desktop tray launcher and the "Stop service" button).
+        group.MapPost("/service/shutdown", (IHostApplicationLifetime lifetime, ILogger<Program> logger) =>
+        {
+            logger.LogInformation("Shutdown requested via /api/service/shutdown");
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(250);
+                lifetime.StopApplication();
+            });
+            return Results.Ok(new { stopping = true });
+        });
+
         // ---- the defaults (the web page writes them, the API uses them) --------------
         group.MapGet("/defaults", (IDefaultsService defaults) => Results.Ok(defaults.Current));
 
@@ -449,9 +477,136 @@ public static class ManagementEndpoints
         // What the TTS engine can do: the web page builds the voice list from it.
         group.MapGet("/tts/info", (ITextToSpeechService tts) => Results.Ok(tts.GetInfo()));
 
-        // The Qwen3-TTS voices: the nine presets plus the cloned ones (reference WAV).
+        // The Qwen3-TTS voices: the nine presets plus the custom cloned ones managed locally.
         // Independent of the loaded engine, so the settings always show the custom voices.
         group.MapGet("/tts/qwen/voices", (ITextToSpeechService tts) => Results.Ok(tts.GetQwenVoices()));
+
+        // Create a new cloned voice (multipart/form-data: file, name, language, referenceText, effect).
+        group.MapPost("/tts/qwen/voices", async (HttpRequest request, IQwenVoiceStore store,
+            ITextToSpeechService tts, ILogger<Program> logger, CancellationToken ct) =>
+        {
+            if (!request.HasFormContentType)
+                return Results.BadRequest(new { error = "Richiesta multipart/form-data richiesta." });
+
+            var form = await request.ReadFormAsync(ct);
+            var file = form.Files.GetFile("file") ?? form.Files.FirstOrDefault();
+            if (file == null || file.Length == 0)
+                return Results.BadRequest(new { error = "Seleziona un file audio di riferimento (.wav, .mp3, .ogg, .m4a, .flac)." });
+
+            var name = form["name"].ToString();
+            var language = form["language"].ToString();
+            var referenceText = form["referenceText"].ToString();
+            var effect = form["effect"].ToString();
+
+            QwenCustomVoice created;
+            try
+            {
+                await using var stream = file.OpenReadStream();
+                created = await store.CreateAsync(name, language, referenceText, effect, stream, file.FileName, ct: ct);
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Qwen voice creation failed");
+                return Results.BadRequest(new { error = "Impossibile elaborare l'audio di riferimento: " + ex.Message });
+            }
+
+            string? encodeWarning = null;
+            try
+            {
+                var encoded = await tts.EncodeQwenVoiceAsync(created.Id, ct);
+                if (encoded != null) created = encoded;
+            }
+            catch (Exception ex)
+            {
+                encodeWarning = ex.Message;
+                logger.LogWarning(ex, "Qwen voice '{Id}' created, but pre-encoding failed", created.Id);
+            }
+
+            return Results.Ok(new { voice = created, voices = tts.GetQwenVoices(), encodeWarning });
+        }).DisableAntiforgery();
+
+        // Update metadata of a cloned voice (name, language, referenceText, effect).
+        group.MapPut("/tts/qwen/voices/{id}", (string id, QwenVoiceUpdateRequest req,
+            IQwenVoiceStore store, ITextToSpeechService tts) =>
+        {
+            try
+            {
+                var updated = store.Update(id, req.Name, req.Language, req.ReferenceText, req.Effect);
+                return Results.Ok(new { voice = updated, voices = tts.GetQwenVoices() });
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return Results.NotFound(new { error = ex.Message });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        // Delete a cloned voice and its local directory.
+        group.MapDelete("/tts/qwen/voices/{id}", (string id, IQwenVoiceStore store, ITextToSpeechService tts) =>
+        {
+            var deleted = store.Delete(id);
+            return deleted
+                ? Results.Ok(new { deleted = true, voices = tts.GetQwenVoices() })
+                : Results.NotFound(new { error = $"Voce '{id}' non trovata." });
+        });
+
+        // Stream the normalized reference WAV for preview in the dashboard.
+        group.MapGet("/tts/qwen/voices/{id}/audio", (string id, IQwenVoiceStore store) =>
+        {
+            var path = store.GetReferenceAudioPath(id);
+            if (string.IsNullOrEmpty(path) || !File.Exists(path))
+                return Results.NotFound(new { error = "Audio di riferimento non trovato." });
+            return Results.File(path, "audio/wav", enableRangeProcessing: true);
+        });
+
+        // Pre-encode (or re-encode) a single cloned voice's speaker embedding.
+        group.MapPost("/tts/qwen/voices/{id}/encode", async (string id, ITextToSpeechService tts, CancellationToken ct) =>
+        {
+            try
+            {
+                var encoded = await tts.EncodeQwenVoiceAsync(id, ct);
+                if (encoded == null)
+                    return Results.NotFound(new { error = $"Voce '{id}' non trovata." });
+                return Results.Ok(new { voice = encoded, voices = tts.GetQwenVoices() });
+            }
+            catch (ModelNotLoadedException ex)
+            {
+                return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+            catch (FileNotFoundException ex)
+            {
+                return Results.NotFound(new { error = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                return Results.Problem(ex.Message, statusCode: 500);
+            }
+        });
+
+        // Pre-encode all cloned voices missing embedding.f32.
+        group.MapPost("/tts/qwen/voices/encode-all", async (ITextToSpeechService tts, CancellationToken ct) =>
+        {
+            try
+            {
+                var count = await tts.EncodeAllQwenVoicesAsync(ct);
+                return Results.Ok(new { encoded = count, voices = tts.GetQwenVoices() });
+            }
+            catch (ModelNotLoadedException ex)
+            {
+                return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+            catch (Exception ex)
+            {
+                return Results.Problem(ex.Message, statusCode: 500);
+            }
+        });
 
         // Downloads the Qwen3-TTS Base model (voice cloning, ~5.5 GB) in the background:
         // the answer is immediate, the progress is in the server console.
@@ -518,6 +673,7 @@ public static class ManagementEndpoints
 public record StartupTypeRequest(string? Type);
 public record LlmSelectRequest(string? FileName);
 public record PromptUpsertRequest(string? Id, string? Name, string? Description, string? Prompt, bool? SetAsDefault);
+public record QwenVoiceUpdateRequest(string? Name, string? Language, string? ReferenceText, string? Effect);
 
 /// <summary>Compares the settings that make an engine reload (they are value objects).</summary>
 internal static class EngineSettingsComparer

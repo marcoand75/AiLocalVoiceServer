@@ -71,6 +71,18 @@ public interface ITextToSpeechService : IAsyncDisposable
     /// reloads the engine. Returns true when the model is available afterwards.
     /// </summary>
     Task<bool> DownloadQwenBaseAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Pre-encodes the speaker embedding (embedding.f32) of a single local Qwen3-TTS cloned voice.
+    /// Works both when Qwen3-TTS Base is loaded and offline (using speaker_encoder.onnx on CPU).
+    /// </summary>
+    Task<QwenCustomVoice?> EncodeQwenVoiceAsync(string id, CancellationToken ct = default);
+
+    /// <summary>
+    /// Pre-encodes speaker embeddings for all local Qwen3-TTS cloned voices missing embedding.f32.
+    /// Returns the number of voices encoded.
+    /// </summary>
+    Task<int> EncodeAllQwenVoicesAsync(CancellationToken ct = default);
 }
 
 public interface IAudioConverterService

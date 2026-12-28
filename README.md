@@ -466,7 +466,25 @@ Le stesse chiavi esistono per LFM3-Audio: `Models:Tts:Lfm3:MaxChars` e `Models:T
 
 ## Avvio rapido
 
-**Windows (doppio clic o terminale):**
+**Modalità Desktop con icona nella tray (consigliata su Windows, come AdaStrata Studio):**
+
+```bat
+launch-ailocal.vbs
+```
+
+Avvia il server in background senza finestra console, apre la dashboard come finestra app Edge dedicata e mostra l'icona **AiLocalVoiceServer** nell'area di notifica (tray) con menu:
+- **Apri AiLocalVoiceServer** (anche con doppio clic sull'icona)
+- **Riduci nella tray**
+- **Apri cartella log** (`%LOCALAPPDATA%\AiLocalVoiceServer\logs`)
+- **Ferma server ed esci** (con conferma e arresto pulito via `POST /api/service/shutdown`)
+
+In **Impostazioni → Finestra e area di notifica (Tray)** puoi regolare in tempo reale:
+- Mostra icona nella tray (`ui.trayEnabled`)
+- Riduci a icona nella tray (`ui.minimizeToTray`)
+- Chiudendo la finestra mantieni il servizio nella tray (`ui.closeToTray`)
+- Chiedi conferma prima di fermare il servizio (`ui.confirmClose`)
+
+**Modalità console (test locale):**
 
 ```bat
 start-local.bat
@@ -593,8 +611,14 @@ curl http://localhost:17500/transcribe -F "file=@voce.wav"
 | `GET /api/settings` · `PUT /api/settings` | Tutte le impostazioni (motori, hardware, servizi, default) |
 | `GET /api/defaults` · `PUT /api/defaults` | Preferenze (voce, lingua, velocità, token, system prompt) |
 | `GET /api/tts/info` | Capabilities TTS (engine, rate, voci, lingue) |
-| `GET /api/tts/qwen/voices` | Voci Qwen3-TTS disponibili |
+| `GET /api/tts/qwen/voices` | Voci Qwen3-TTS (9 preset + voci clonate locali pre-codificate) |
+| `POST /api/tts/qwen/voices` | Crea voce clonata locale (`multipart/form-data`: audio + trascrizione ICL) |
+| `PUT /api/tts/qwen/voices/{id}` · `DELETE /{id}` | Modifica o elimina una voce clonata locale |
+| `GET /api/tts/qwen/voices/{id}/audio` | Anteprima WAV normalizzato (mono 24 kHz) |
+| `POST /api/tts/qwen/voices/{id}/encode` · `encode-all` | Pre-codifica `embedding.f32` e `codes.bin` (ICL) |
 | `POST /api/tts/qwen/download-base` | Scarica il modello base Qwen |
+| `GET /api/status/live` | Telemetria realtime (richieste in corso, RAM server/motori/sistema, GPU/VRAM) |
+| `POST /api/service/shutdown` | Arresto pulito del server (usato dal launcher tray) |
 | `GET /api/llm/models` · `POST /api/llm/select` | Elenco e selezione del GGUF di testo |
 | `GET /api/activity` · `GET /api/config` · `GET /api/info` | Diagnostica |
 
@@ -636,10 +660,12 @@ La suite copre: health, modelli, chat non-streaming e streaming SSE, STT WAV, TT
 ## Stato attuale
 
 - Target: **net10.0**; progetto web (`Microsoft.NET.Sdk.Web`).
-- Build Release: **0 errori**; test **50/50**.
-- ✅ LLM reale: `llama-server` (GGUF) con GPU offload e fallback CPU.
+- Build Release: **0 errori**; test **73/73**.
+- ✅ LLM reale: `llama-server` (GGUF) con GPU offload e fallback CPU stretto (`--device none`, `--no-mmproj-offload`, `CUDA_VISIBLE_DEVICES=-1`).
 - ✅ STT reale: Parakeet (sherpa-onnx), LFM3-Audio e LFM3-Omni (llama.cpp).
-- ✅ TTS reale: Supertonic, Kokoro, Qwen3-TTS (ONNX, voci clonate) e LFM3-Audio/Omni (GGUF).
+- ✅ TTS reale: Supertonic, Kokoro, Qwen3-TTS (ONNX, voci clonate locali autonome con pre-codifica `embedding.f32` + `codes.bin` ICL) e LFM3-Audio/Omni (GGUF).
+- ✅ Monitoraggio realtime in **Panoramica** (`GET /api/status/live`).
+- ✅ Launcher desktop Windows con icona nella **system tray** (`launch-ailocal.vbs`, `run-ailocal.bat`, `scripts/launcher.ps1`).
 - ✅ Modalità **omni**: un solo modello per chat + STT + TTS; `/v1/voice/chat` con storico e anti-loop.
 - ✅ Impostazioni persistenti: `%LOCALAPPDATA%\AiLocalVoiceServer\settings.json` + `appsettings.json` come base.
 - ✅ Scoperta in rete mDNS/DNS-SD (`_ailocalvoice._tcp`) con nome device, IP e porta; client ESP32 in `clients/esp32-discovery/`.

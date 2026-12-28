@@ -167,7 +167,7 @@ public sealed class EnvironmentCheckService
                 ? "Accelerazione GPU completa per TTS ONNX (Supertonic/Qwen)."
                 : "Senza cuDNN 9 il TTS Supertonic ripiega automaticamente sulla CPU."));
 
-        // 6. ffmpeg (optional, used for Qwen VoiceBox effects / extra audio formats)
+        // 6. ffmpeg (optional, used for Qwen cloned voice effects / extra audio formats)
         var ffmpegFound = CommandExists("ffmpeg");
         checks.Add(new EnvironmentCheckItem(
             "ffmpeg",
@@ -175,8 +175,8 @@ public sealed class EnvironmentCheckService
             ffmpegFound ? "ok" : "warn",
             ffmpegFound ? "disponibile nel PATH" : "non trovato nel PATH (opzionale)",
             ffmpegFound
-                ? "Supporto completo per effetti voce Qwen/VoiceBox."
-                : "Necessario solo per applicare gli effetti voce di VoiceBox su Qwen3-TTS."));
+                ? "Supporto completo per effetti audio sulle voci clonate Qwen3-TTS."
+                : "Necessario solo per applicare effetti audio opzionali sulle voci clonate Qwen3-TTS."));
 
         // 7. Settings file
         var settingsOk = !string.IsNullOrWhiteSpace(_settings.FilePath);

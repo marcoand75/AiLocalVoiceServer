@@ -228,7 +228,7 @@ Server status, hardware and loaded models.
 ```json
 {
   "status": "ok",
-  "version": "1.1.0",
+  "version": "1.3.0",
   "uptime": "2026-11-16T21:59:01.3334346Z",
   "hardware": {
     "llmMode": "CUDA", "sttMode": "CUDA", "ttsMode": "CPU",
@@ -362,8 +362,8 @@ All the settings (engines, hardware, services, defaults, interface). `PUT` accep
                "provider": "text" },
       "sttProvider": "cuda", "sttThreads": 2,
       "ttsProvider": "cuda", "ttsThreads": 6,
-      "qwen": { "mode": "presets", "variant": "0.6b", "device": "cuda", "speaker": "ryan",
-                "modelDir": "", "effects": "auto", "referencesDir": "", "voiceBoxDir": "" },
+      "qwen": { "mode": "presets", "variant": "0.6b_int4", "device": "cpu", "speaker": "ryan",
+                "modelDir": "", "effects": "none", "referencesDir": "" },
       "lfm3": { "voice": "female", "model": "", "mmproj": "", "speakerFile": "",
                 "nGpuLayers": 99, "threads": 4, "llamaDir": "" },
       "sttLfm3": { "model": "", "mmproj": "", "port": 17610, "nGpuLayers": 0, "threads": 4, "llamaDir": "" },
@@ -436,20 +436,43 @@ Capabilities of the TTS engine.
 
 ### 4.9 `GET /api/tts/qwen/voices`
 
-The Qwen3-TTS voices: the model presets plus the cloned voices found in the references folder. The list does not depend on the loaded engine.
+The Qwen3-TTS voices: **always** the 9 model presets plus all cloned voices managed locally by the app (`<Models:BasePath>/tts/qwen/voices/<id>/`). Independent of the loaded engine; `/api/tts/info` (Playground) exposes cloned voices only when the Base model is actually loaded.
 
 ```json
 {
-  "referencesDir": "C:\\Users\\<user>\\AppData\\Roaming\\sh.voicebox.app\\profiles",
-  "modelDir": "",
-  "presets": ["ryan", "seth", "..."],
-  "cloned": [ { "id": "clone:Marco.wav", "name": "Marco", "kind": "clone" } ],
-  "cloneLoaded": false,
-  "baseAvailable": false
+  "referencesDir": "<Models:BasePath>/tts/qwen/voices",
+  "modelDir": "<Models:BasePath>/tts/ElBruno/QwenTTS-Base-int4",
+  "presets": ["ryan", "serena", "vivian", "..."],
+  "cloned": [ { "id": "clone:marco", "name": "Marco", "kind": "cloned" } ],
+  "customVoices": [
+    {
+      "id": "marco",
+      "name": "Marco",
+      "language": "it",
+      "referenceText": "Reference transcript for ICL...",
+      "effect": "none",
+      "durationSec": 12.4,
+      "audioAvailable": true,
+      "encoded": true,
+      "embeddingDim": 1024,
+      "iclEncoded": true,
+      "iclFrames": 155
+    }
+  ],
+  "cloneLoaded": true,
+  "baseAvailable": true
 }
 ```
 
-`cloneLoaded` is true when the Base model is loaded in memory, `baseAvailable` when its files are present on disk.
+Each local cloned voice stores `profile.json`, `reference.wav` (normalized 24 kHz mono 16-bit PCM), `embedding.f32` (1024-dim ECAPA-TDNN), and `codes.bin` (`[1, T, 16]` quantized ICL codec codes from `tokenizer12hz_encode.onnx`).
+
+Cloned voice management endpoints:
+- `POST /api/tts/qwen/voices` (`multipart/form-data`: `file`, `name`, `language`, `referenceText`, `effect`) — creates, normalizes, and pre-encodes a new voice.
+- `PUT /api/tts/qwen/voices/{id}` (JSON: `name`, `language`, `referenceText`, `effect`) — updates metadata.
+- `DELETE /api/tts/qwen/voices/{id}` — deletes the voice and its local folder.
+- `GET /api/tts/qwen/voices/{id}/audio` — streams the normalized `reference.wav`.
+- `POST /api/tts/qwen/voices/{id}/encode` — pre-encodes/re-encodes `embedding.f32` and `codes.bin`.
+- `POST /api/tts/qwen/voices/encode-all` — pre-encodes all incomplete voices.
 
 ### 4.10 `POST /api/tts/qwen/download-base`
 
@@ -502,7 +525,7 @@ Essential service information.
 
 **Response 200:**
 ```json
-{ "service": "AiLocalVoiceServer", "version": "1.1.0", "docs": "/openapi/v1.json", "health": "/health", "dashboard": "/" }
+{ "service": "AiLocalVoiceServer", "version": "1.3.0", "docs": "/openapi/v1.json", "health": "/health", "dashboard": "/" }
 ```
 
 ---
@@ -566,6 +589,14 @@ curl -X POST http://localhost:17500/v1/voice/chat \
 
 | Method | Endpoint | Description |
 |---|---|---|
+| `GET` | `/api/status/live` | Realtime telemetry: `idle/busy` state, active requests, server/engine/system RAM, and GPU/VRAM |
+| `POST` | `/api/service/shutdown` | Graceful server shutdown (used by the Windows tray launcher) |
+| `POST` | `/api/tts/qwen/voices` | Creates a local cloned voice (`multipart/form-data`) with `embedding.f32` + `codes.bin` pre-encoding |
+| `PUT` | `/api/tts/qwen/voices/{id}` | Updates name, language, ICL transcript, and effect of a cloned voice |
+| `DELETE` | `/api/tts/qwen/voices/{id}` | Deletes a local cloned voice and its folder |
+| `GET` | `/api/tts/qwen/voices/{id}/audio` | Streams the normalized `reference.wav` (24 kHz mono) |
+| `POST` | `/api/tts/qwen/voices/{id}/encode` | Pre-encodes/re-encodes a cloned voice (`embedding.f32` + `codes.bin`) |
+| `POST` | `/api/tts/qwen/voices/encode-all` | Pre-encodes all incomplete cloned voices |
 | `GET` | `/api/models/status` | Checks configured/resolved models folder, `llm/stt/tts` subfolders, GGUF count and `llama.cpp` binaries |
 | `POST` | `/api/models/folder/init` | Creates `llm/`, `stt/`, `tts/` subfolders inside `Models:BasePath` |
 | `GET` | `/api/environment/check` | Full environment diagnostics (models, disk, GPU, cuDNN, ffmpeg, settings, engines, network) |

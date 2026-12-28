@@ -280,6 +280,10 @@ public sealed class AppSettingsStore : IAppSettingsStore
         SetString(root, "Models:Tts:Lfm3:MaxChars", "Models", "Tts", "Lfm3", "MaxChars");
         SetString(root, "Models:Tts:Lfm3:GapMs", "Models", "Tts", "Lfm3", "GapMs");
         SetString(root, "Ui:Language", "Ui", "Language");
+        SetString(root, "Ui:TrayEnabled", "Ui", "TrayEnabled");
+        SetString(root, "Ui:MinimizeToTray", "Ui", "MinimizeToTray");
+        SetString(root, "Ui:CloseToTray", "Ui", "CloseToTray");
+        SetString(root, "Ui:ConfirmClose", "Ui", "ConfirmClose");
         SetString(root, "Models:Stt:Provider", "Models", "Stt", "Provider");
         SetString(root, "Models:Stt:Parakeet:Provider", "Models", "Stt", "Parakeet", "Provider");
         SetString(root, "Models:Stt:Parakeet:NumThreads", "Models", "Stt", "Parakeet", "NumThreads");
@@ -417,6 +421,10 @@ public sealed class AppSettingsStore : IAppSettingsStore
             Ui = new UiSettings
             {
                 Language = _config["Ui:Language"] ?? "it",
+                TrayEnabled = ReadBool(_config["Ui:TrayEnabled"], true),
+                MinimizeToTray = ReadBool(_config["Ui:MinimizeToTray"], true),
+                CloseToTray = ReadBool(_config["Ui:CloseToTray"], true),
+                ConfirmClose = ReadBool(_config["Ui:ConfirmClose"], true),
             },
         };
     }
@@ -515,6 +523,10 @@ public sealed class AppSettingsStore : IAppSettingsStore
 
         var ui = GetOrAddObject(root, "Ui");
         ui["Language"] = settings.Ui?.Language ?? "it";
+        ui["TrayEnabled"] = settings.Ui?.TrayEnabled ?? true;
+        ui["MinimizeToTray"] = settings.Ui?.MinimizeToTray ?? true;
+        ui["CloseToTray"] = settings.Ui?.CloseToTray ?? true;
+        ui["ConfirmClose"] = settings.Ui?.ConfirmClose ?? true;
 
         var hardware = GetOrAddObject(root, "Hardware");
         hardware["Device"] = hardwareSettings.Device ?? "auto";
@@ -676,6 +688,10 @@ public sealed class AppSettingsStore : IAppSettingsStore
             Ui = new UiSettings
             {
                 Language = Pick(requestUi?.Language, current.Ui?.Language),
+                TrayEnabled = requestUi?.TrayEnabled ?? current.Ui?.TrayEnabled,
+                MinimizeToTray = requestUi?.MinimizeToTray ?? current.Ui?.MinimizeToTray,
+                CloseToTray = requestUi?.CloseToTray ?? current.Ui?.CloseToTray,
+                ConfirmClose = requestUi?.ConfirmClose ?? current.Ui?.ConfirmClose,
             },
         };
     }
@@ -839,6 +855,10 @@ public sealed class AppSettingsStore : IAppSettingsStore
             Ui = new UiSettings
             {
                 Language = string.Equals(source.Ui?.Language, "en", StringComparison.OrdinalIgnoreCase) ? "en" : "it",
+                TrayEnabled = source.Ui?.TrayEnabled ?? true,
+                MinimizeToTray = source.Ui?.MinimizeToTray ?? true,
+                CloseToTray = source.Ui?.CloseToTray ?? true,
+                ConfirmClose = source.Ui?.ConfirmClose ?? true,
             },
         };
     }

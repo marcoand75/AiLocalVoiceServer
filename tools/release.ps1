@@ -67,7 +67,23 @@ function Add-CommonFiles {
   Copy-Item (Join-Path $root 'API.en.md') (Join-Path $PackageRoot 'API.en.md') -Force
   Copy-Item (Join-Path $root 'LICENSE') (Join-Path $PackageRoot 'LICENSE') -Force
   Copy-Item (Join-Path $root 'SECURITY.md') (Join-Path $PackageRoot 'SECURITY.md') -Force
+  if (Test-Path (Join-Path $root 'CHANGELOG.md')) {
+    Copy-Item (Join-Path $root 'CHANGELOG.md') (Join-Path $PackageRoot 'CHANGELOG.md') -Force
+  }
   Set-Content -Path (Join-Path $PackageRoot 'VERSION') -Value $Version -Encoding UTF8
+
+  # Desktop tray launcher (zero-flash Edge app window + NotifyIcon + graceful stop).
+  foreach ($f in @('launch-ailocal.vbs', 'run-ailocal.bat')) {
+    $src = Join-Path $root $f
+    if (Test-Path $src) { Copy-Item $src (Join-Path $PackageRoot $f) -Force }
+  }
+  New-Item -ItemType Directory -Path (Join-Path $PackageRoot 'scripts'), (Join-Path $PackageRoot 'assets') -Force | Out-Null
+  if (Test-Path (Join-Path $root 'scripts/launcher.ps1')) {
+    Copy-Item (Join-Path $root 'scripts/launcher.ps1') (Join-Path $PackageRoot 'scripts/launcher.ps1') -Force
+  }
+  if (Test-Path (Join-Path $root 'assets/ailocal.ico')) {
+    Copy-Item (Join-Path $root 'assets/ailocal.ico') (Join-Path $PackageRoot 'assets/ailocal.ico') -Force
+  }
 
   # Note di rilascio (obbligatorie: il rilascio non e' pubblicabile senza).
   $notes = Join-Path $root "docs/RELEASE_NOTES/$Version.md"

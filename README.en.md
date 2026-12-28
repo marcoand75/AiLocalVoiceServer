@@ -201,6 +201,10 @@ Or via PowerShell:
 ```
 
 From the dashboard (`http://127.0.0.1:17500/`):
+- **Overview → Realtime monitor**: live `idle`/`busy` state, in-flight requests with elapsed time, active engines, server + child process RAM, system RAM, and GPU/VRAM usage (`GET /api/status/live`).
+- **Desktop tray launcher (Windows)**: launch via `launch-ailocal.vbs` or `run-ailocal.bat` for a dedicated Edge app window with system tray icon, minimize/close-to-tray, confirmation dialog, and graceful shutdown (`POST /api/service/shutdown`).
+- **Autonomous Qwen3-TTS cloned voices**: manage custom cloned voices directly inside **Settings → Qwen3-TTS** (no external VoiceBox app needed). Upload audio (3–15 s clean recommended, max 20 s) + transcript to normalize (24 kHz mono WAV) and pre-encode both `embedding.f32` (1024-dim ECAPA-TDNN) and `codes.bin` (`[1, T, 16]` ICL codec codes) under `<Models:BasePath>/tts/qwen/voices/<id>/`.
+- **Strict CPU-only mode**: setting `Hardware:Device = "cpu"` sets `CUDA_VISIBLE_DEVICES=-1` and enforces `--device none` / `--no-mmproj-offload` across `llama.cpp` and ONNX Runtime (0 MB VRAM).
 - **Setup → Environment check**: validates models folder (`llm/stt/tts`), disk space, `llama-server.exe` / `llama-tts.exe`, CUDA GPU, cuDNN 9, `ffmpeg`, settings file, and network binding. Includes **Create llm/stt/tts** for initializing any empty folder.
 - **Setup → Download models**: downloads supported models directly into `Models:BasePath` with progress bars and cancellation (`GET /api/models/catalog`, `POST /api/models/download/{id}`).
 - **Settings → System prompts (API profiles)**: create multiple system prompts, pick a default (`GET/POST/PUT/DELETE /api/prompts`, `PUT /api/prompts/{id}/default`), and select one per request via `"system_prompt_id": "<id>"` on `/v1/chat/completions` or the `system_prompt_id` / `prompt_id` form field on `/v1/voice/chat`.

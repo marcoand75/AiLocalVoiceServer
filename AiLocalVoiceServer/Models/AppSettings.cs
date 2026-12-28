@@ -54,11 +54,19 @@ public sealed class AppEngineSettings
     public OmniEngineSettings? Omni { get; set; }
 }
 
-/// <summary>Preferences of the dashboard.</summary>
+/// <summary>Preferences of the dashboard and Windows tray launcher.</summary>
 public sealed class UiSettings
 {
     /// <summary>Language code of the interface: it (default) or en.</summary>
     public string? Language { get; set; }
+    /// <summary>Show the notification-area (tray) icon when launched with the desktop launcher.</summary>
+    public bool? TrayEnabled { get; set; }
+    /// <summary>Hide the app window into the tray when minimized.</summary>
+    public bool? MinimizeToTray { get; set; }
+    /// <summary>Keep the server running in the tray when the app window is closed.</summary>
+    public bool? CloseToTray { get; set; }
+    /// <summary>Ask confirmation before closing and stopping the server service.</summary>
+    public bool? ConfirmClose { get; set; }
 }
 
 /// <summary>The LFM3-Audio TTS engine: a single GGUF + mmproj run by llama-tts, no Python.</summary>
@@ -109,12 +117,12 @@ public sealed class QwenTtsSettings
     public string? Speaker { get; set; }
     /// <summary>Where the model files are (empty: the shared LocalAppData folder).</summary>
     public string? ModelDir { get; set; }
-    /// <summary>auto (chain of the VoiceBox profile, else Deep Voice), none, deep, radio, robotic, echo.</summary>
+    /// <summary>none, deep, radio, robotic or echo (default effect for cloned voices when a voice has none set).</summary>
     public string? Effects { get; set; }
-    /// <summary>The reference audio of the cloned voices (empty: models/tts/qwen/references, then VoiceBox).</summary>
+    /// <summary>Local folder containing autonomous Qwen3-TTS cloned voices (empty: Models:BasePath/tts/qwen/voices).</summary>
     public string? ReferencesDir { get; set; }
 
-    /// <summary>The VoiceBox data folder: profiles, reference audio, texts and effects. Empty: %APPDATA%\sh.voicebox.app.</summary>
+    /// <summary>Deprecated / ignored (retained only so legacy settings.json files remain readable).</summary>
     public string? VoiceBoxDir { get; set; }
 }
 

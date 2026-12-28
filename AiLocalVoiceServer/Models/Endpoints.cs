@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using AiLocalVoiceServer.Services;
 
 namespace AiLocalVoiceServer.Models;
 
@@ -235,9 +236,13 @@ public class QwenVoicesInfo
     [JsonPropertyName("presets")]
     public List<string> Presets { get; set; } = new();
 
-    /// <summary>The cloned voices (one per reference WAV).</summary>
+    /// <summary>The cloned voices (one per custom voice in the local store).</summary>
     [JsonPropertyName("cloned")]
     public List<TtsVoiceInfo> Cloned { get; set; } = new();
+
+    /// <summary>Detailed metadata of all custom cloned voices managed locally by Qwen3-TTS.</summary>
+    [JsonPropertyName("customVoices")]
+    public List<QwenCustomVoice> CustomVoices { get; set; } = new();
 
     /// <summary>True when the Base model is loaded and the cloned voices can be used.</summary>
     [JsonPropertyName("cloneLoaded")]

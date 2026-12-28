@@ -228,7 +228,7 @@ Stato del server, hardware e modelli caricati.
 ```json
 {
   "status": "ok",
-  "version": "1.1.0",
+  "version": "1.3.0",
   "uptime": "2026-11-16T21:59:01.3334346Z",
   "hardware": {
     "llmMode": "CUDA", "sttMode": "CUDA", "ttsMode": "CPU",
@@ -362,8 +362,8 @@ Tutte le impostazioni (motori, hardware, servizi, default, interfaccia). `PUT` a
                "provider": "text" },
       "sttProvider": "cuda", "sttThreads": 2,
       "ttsProvider": "cuda", "ttsThreads": 6,
-      "qwen": { "mode": "presets", "variant": "0.6b", "device": "cuda", "speaker": "ryan",
-                "modelDir": "", "effects": "auto", "referencesDir": "", "voiceBoxDir": "" },
+      "qwen": { "mode": "presets", "variant": "0.6b_int4", "device": "cpu", "speaker": "ryan",
+                "modelDir": "", "effects": "none", "referencesDir": "" },
       "lfm3": { "voice": "female", "model": "", "mmproj": "", "speakerFile": "",
                 "nGpuLayers": 99, "threads": 4, "llamaDir": "" },
       "sttLfm3": { "model": "", "mmproj": "", "port": 17610, "nGpuLayers": 0, "threads": 4, "llamaDir": "" },
@@ -436,20 +436,43 @@ Capabilities del motore TTS.
 
 ### 4.9 `GET /api/tts/qwen/voices`
 
-Voci Qwen3-TTS: i preset del modello più le voci clonate trovate nella cartella delle referenze. L'elenco non dipende dal motore caricato.
+Voci Qwen3-TTS: **sempre** i 9 preset del modello più tutte le voci clonate gestite in locale dall'app (`<Models:BasePath>/tts/qwen/voices/<id>/`). L'elenco non dipende dal motore caricato; `/api/tts/info` (Playground) mostra invece le voci clonate solo quando il modello Base è effettivamente caricato.
 
 ```json
 {
-  "referencesDir": "C:\\Users\\<utente>\\AppData\\Roaming\\sh.voicebox.app\\profiles",
-  "modelDir": "",
-  "presets": ["ryan", "seth", "..."],
-  "cloned": [ { "id": "clone:Marco.wav", "name": "Marco", "kind": "clone" } ],
-  "cloneLoaded": false,
-  "baseAvailable": false
+  "referencesDir": "<Models:BasePath>/tts/qwen/voices",
+  "modelDir": "<Models:BasePath>/tts/ElBruno/QwenTTS-Base-int4",
+  "presets": ["ryan", "serena", "vivian", "..."],
+  "cloned": [ { "id": "clone:marco", "name": "Marco", "kind": "cloned" } ],
+  "customVoices": [
+    {
+      "id": "marco",
+      "name": "Marco",
+      "language": "it",
+      "referenceText": "Trascrizione di riferimento per ICL...",
+      "effect": "none",
+      "durationSec": 12.4,
+      "audioAvailable": true,
+      "encoded": true,
+      "embeddingDim": 1024,
+      "iclEncoded": true,
+      "iclFrames": 155
+    }
+  ],
+  "cloneLoaded": true,
+  "baseAvailable": true
 }
 ```
 
-`cloneLoaded` è vero quando il modello Base è caricato in memoria, `baseAvailable` quando i suoi file sono presenti su disco.
+Ogni voce clonata locale salva `profile.json`, `reference.wav` (normalizzato mono 24 kHz 16-bit PCM), `embedding.f32` (ECAPA-TDNN `dim=1024`) e `codes.bin` (codici codec ICL `[1, T, 16]` estratti da `tokenizer12hz_encode.onnx`).
+
+Endpoint di gestione delle voci clonate:
+- `POST /api/tts/qwen/voices` (`multipart/form-data`: `file`, `name`, `language`, `referenceText`, `effect`) — crea, normalizza e pre-codifica una nuova voce.
+- `PUT /api/tts/qwen/voices/{id}` (JSON: `name`, `language`, `referenceText`, `effect`) — aggiorna metadati.
+- `DELETE /api/tts/qwen/voices/{id}` — elimina voce e cartella locale.
+- `GET /api/tts/qwen/voices/{id}/audio` — anteprima `reference.wav`.
+- `POST /api/tts/qwen/voices/{id}/encode` — pre-codifica/ricodifica `embedding.f32` e `codes.bin`.
+- `POST /api/tts/qwen/voices/encode-all` — pre-codifica tutte le voci incomplete.
 
 ### 4.10 `POST /api/tts/qwen/download-base`
 
@@ -502,7 +525,7 @@ Info essenziali del servizio.
 
 **Response 200:**
 ```json
-{ "service": "AiLocalVoiceServer", "version": "1.1.0", "docs": "/openapi/v1.json", "health": "/health", "dashboard": "/" }
+{ "service": "AiLocalVoiceServer", "version": "1.3.0", "docs": "/openapi/v1.json", "health": "/health", "dashboard": "/" }
 ```
 
 ---
@@ -566,6 +589,14 @@ curl -X POST http://localhost:17500/v1/voice/chat \
 
 | Metodo | Endpoint | Descrizione |
 |---|---|---|
+| `GET` | `/api/status/live` | Telemetria realtime: stato `idle/busy`, richieste attive, RAM server/motori/sistema e GPU/VRAM |
+| `POST` | `/api/service/shutdown` | Arresto pulito del server (usato dal launcher Windows con tray) |
+| `POST` | `/api/tts/qwen/voices` | Crea una voce clonata locale (`multipart/form-data`) con pre-codifica `embedding.f32` + `codes.bin` |
+| `PUT` | `/api/tts/qwen/voices/{id}` | Aggiorna nome, lingua, trascrizione ICL ed effetto di una voce clonata |
+| `DELETE` | `/api/tts/qwen/voices/{id}` | Elimina una voce clonata locale e la relativa cartella |
+| `GET` | `/api/tts/qwen/voices/{id}/audio` | Restituisce il `reference.wav` normalizzato (24 kHz mono) |
+| `POST` | `/api/tts/qwen/voices/{id}/encode` | Pre-codifica/ricodifica una voce clonata (`embedding.f32` + `codes.bin`) |
+| `POST` | `/api/tts/qwen/voices/encode-all` | Pre-codifica tutte le voci clonate incomplete |
 | `GET` | `/api/models/status` | Verifica percorso modelli configurato/risolto, sottocartelle `llm/stt/tts`, conteggio GGUF e binari `llama.cpp` |
 | `POST` | `/api/models/folder/init` | Crea le sottocartelle `llm/`, `stt/`, `tts/` dentro `Models:BasePath` |
 | `GET` | `/api/environment/check` | Diagnostica ambiente completa (modelli, disco, GPU, cuDNN, ffmpeg, settings, motori, rete) |

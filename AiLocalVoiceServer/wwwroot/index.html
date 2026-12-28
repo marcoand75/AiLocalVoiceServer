@@ -634,6 +634,62 @@
   }
   .setup-banner[hidden] { display: none !important; }
 
+  /* ----------------------------- live realtime monitor ----------------------------- */
+  .live-card {
+    margin-bottom: 16px;
+    border-left: 3px solid var(--ok);
+    transition: border-color .2s ease;
+  }
+  .live-card.busy { border-left-color: var(--accent); }
+  .live-card.offline { border-left-color: var(--err); }
+
+  .live-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    flex-wrap: wrap; margin-bottom: 14px;
+  }
+  .live-state-wrap { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .live-pulse {
+    width: 11px; height: 11px; border-radius: 50%; flex: 0 0 auto;
+    background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft);
+  }
+  .live-card.busy .live-pulse {
+    background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft);
+    animation: livePulse 1.2s ease-in-out infinite;
+  }
+  .live-card.offline .live-pulse { background: var(--err); box-shadow: 0 0 0 3px var(--err-soft); }
+  @keyframes livePulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.22); opacity: .75; }
+  }
+  .live-title { font-weight: 650; font-size: 14.5px; }
+  .live-sub { font-size: 12px; color: var(--muted); }
+
+  .live-meters {
+    display: grid; gap: 14px;
+    grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  }
+  .live-meter {
+    background: var(--surface-alt); border: 1px solid var(--stroke);
+    border-radius: 10px; padding: 11px 13px;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .live-meter-top { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--muted); font-weight: 600; }
+  .live-meter-val { font-size: 16.5px; font-weight: 660; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .live-meter-sub { font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
+
+  .live-active-list {
+    margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--stroke);
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .live-active-list[hidden] { display: none !important; }
+  .live-req {
+    display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
+    padding: 6px 10px; border-radius: 8px;
+    background: var(--accent-soft); font-size: 12px;
+  }
+  .live-req code { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .live-req .elapsed { margin-left: auto; font-family: var(--mono); font-size: 11px; font-weight: 650; color: var(--accent); font-variant-numeric: tabular-nums; }
+
   /* ----------------------------- forms ----------------------------- */
   .field { display: flex; flex-direction: column; gap: 6px; margin-top: 13px; min-width: 0; }
   .field > label, .field-label { font-size: 12px; color: var(--muted); font-weight: 550; }
@@ -878,7 +934,10 @@
             <h1 data-i18n="overview.title">Panoramica</h1>
             <p data-i18n="overview.subtitle">Stato del server, dei motori e dell'accelerazione hardware.</p>
           </div>
-          <button class="btn ghost" id="overviewConsoleBtn"><span class="ico ico-sm" data-icon="terminal"></span><span data-i18n="overview.openConsole">Apri console</span></button>
+          <div class="card-head-tools">
+            <button class="btn ghost sm" id="overviewStopServerBtn" data-i18n="server.stopService">Ferma servizio</button>
+            <button class="btn ghost sm" id="overviewConsoleBtn"><span class="ico ico-sm" data-icon="terminal"></span><span data-i18n="overview.openConsole">Apri console</span></button>
+          </div>
         </div>
 
         <div class="setup-banner" id="overviewSetupBanner" hidden>
@@ -887,6 +946,56 @@
             <p class="hint" id="overviewSetupText" style="margin-top:3px;"></p>
           </div>
           <button class="btn sm" data-goto="setup" data-i18n="setup.openWizard">Apri Setup guidato</button>
+        </div>
+
+        <div class="card live-card" id="liveMonitorCard">
+          <div class="live-head">
+            <div class="live-state-wrap">
+              <span class="live-pulse" aria-hidden="true"></span>
+              <div>
+                <div class="live-title" id="liveStateTitle" data-i18n="live.idle">In attesa di richieste</div>
+                <div class="live-sub" id="liveStateSub" data-i18n="live.connecting">Monitoraggio in tempo reale…</div>
+              </div>
+            </div>
+            <div class="card-head-tools">
+              <span class="badge" id="liveUpdatedBadge">—</span>
+              <button type="button" class="console-pill active" id="liveToggleBtn" data-i18n="live.active">Live</button>
+            </div>
+          </div>
+
+          <div class="live-meters">
+            <div class="live-meter">
+              <div class="live-meter-top">
+                <span data-i18n="live.appRam">RAM app (server + motori)</span>
+                <span id="liveAppRamPct">—</span>
+              </div>
+              <div class="live-meter-val" id="liveAppRamVal">—</div>
+              <div class="progress-bar"><div class="progress-fill" id="liveAppRamBar" style="width:0%"></div></div>
+              <div class="live-meter-sub" id="liveAppRamSub">—</div>
+            </div>
+
+            <div class="live-meter">
+              <div class="live-meter-top">
+                <span data-i18n="live.sysRam">RAM sistema</span>
+                <span id="liveSysRamPct">—</span>
+              </div>
+              <div class="live-meter-val" id="liveSysRamVal">—</div>
+              <div class="progress-bar"><div class="progress-fill" id="liveSysRamBar" style="width:0%"></div></div>
+              <div class="live-meter-sub" id="liveSysRamSub">—</div>
+            </div>
+
+            <div class="live-meter">
+              <div class="live-meter-top">
+                <span data-i18n="live.vram">GPU / VRAM</span>
+                <span id="liveGpuUtil">—</span>
+              </div>
+              <div class="live-meter-val" id="liveVramVal">—</div>
+              <div class="progress-bar"><div class="progress-fill" id="liveVramBar" style="width:0%"></div></div>
+              <div class="live-meter-sub" id="liveVramSub">—</div>
+            </div>
+          </div>
+
+          <div class="live-active-list" id="liveActiveList" hidden></div>
         </div>
 
         <div class="stat-grid" id="overviewStats"></div>
@@ -1416,12 +1525,11 @@
               <div class="field">
                 <label for="sQwenEffects" data-i18n="settings.sQwenEffects">Effetti voce (clonate)</label>
                 <select id="sQwenEffects">
-                  <option value="auto">Auto (VoiceBox / Deep)</option>
+                  <option value="none">Nessuno (default per voce)</option>
                   <option value="deep">Deep Voice</option>
                   <option value="radio">Radio</option>
                   <option value="robotic">Robotic</option>
                   <option value="echo">Echo Chamber</option>
-                  <option value="none">Nessuno</option>
                 </select>
               </div>
             </div>
@@ -1434,6 +1542,68 @@
                 <span class="hint" id="qwenDownloadMsg"></span>
               </div>
             </div>
+            <div class="card" id="qwenVoiceManager" style="margin-top:14px;padding:14px;background:var(--surface-2);box-shadow:none;">
+              <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                <div>
+                  <strong style="font-size:13px;" data-i18n="qwenVoices.title">Voci clonate Qwen3-TTS (gestione locale)</strong>
+                  <p class="hint" style="margin-top:3px;" data-i18n="qwenVoices.subtitle">Crea voci personalizzate da audio di riferimento + trascrizione: vengono normalizzate (24 kHz mono) e pre-codificate in locale.</p>
+                  <div class="hint" id="qvDirHint" style="margin-top:4px;font-family:var(--mono);font-size:11px;"></div>
+                </div>
+                <div class="actions">
+                  <button type="button" class="btn sm secondary" id="qvEncodeAll" data-i18n="qwenVoices.encodeAll">Pre-codifica tutte</button>
+                  <button type="button" class="btn sm secondary" id="qvRefresh" data-i18n="qwenVoices.refresh">Aggiorna</button>
+                </div>
+              </div>
+              <div id="qvList" style="display:grid;gap:9px;margin-top:12px;"></div>
+              <form id="qvForm" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+                <input type="hidden" id="qvEditId" value="" />
+                <strong style="font-size:12.5px;" id="qvFormTitle" data-i18n="qwenVoices.newTitle">Nuova voce clonata</strong>
+                <div class="row-3" style="margin-top:8px;">
+                  <div class="field" style="margin-top:0;">
+                    <label for="qvName" data-i18n="qwenVoices.name">Nome voce</label>
+                    <input type="text" id="qvName" placeholder="Es. Marco" maxlength="80" />
+                  </div>
+                  <div class="field" style="margin-top:0;">
+                    <label for="qvLang" data-i18n="qwenVoices.language">Lingua</label>
+                    <select id="qvLang">
+                      <option value="it">it · Italiano</option>
+                      <option value="en">en · English</option>
+                      <option value="fr">fr · Français</option>
+                      <option value="es">es · Español</option>
+                      <option value="de">de · Deutsch</option>
+                      <option value="pt">pt · Português</option>
+                      <option value="ja">ja · 日本語</option>
+                      <option value="ko">ko · 한국어</option>
+                      <option value="ru">ru · Русский</option>
+                      <option value="zh">zh · 中文</option>
+                    </select>
+                  </div>
+                  <div class="field" style="margin-top:0;">
+                    <label for="qvEffect" data-i18n="qwenVoices.effect">Effetto audio</label>
+                    <select id="qvEffect">
+                      <option value="none">Nessuno</option>
+                      <option value="deep">Deep Voice</option>
+                      <option value="radio">Radio</option>
+                      <option value="robotic">Robotic</option>
+                      <option value="echo">Echo Chamber</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="field" id="qvFileWrap">
+                  <label for="qvFile" data-i18n="qwenVoices.audio">Audio di riferimento (consigliato 3–15 s puliti, max 20 s: .wav, .mp3, .ogg, .m4a, .flac)</label>
+                  <input type="file" id="qvFile" accept=".wav,.mp3,.ogg,.m4a,.flac,audio/*" />
+                </div>
+                <div class="field">
+                  <label for="qvRefText" data-i18n="qwenVoices.refText">Testo pronunciato nell'audio (consigliato per ICL / fedeltà alta)</label>
+                  <textarea id="qvRefText" rows="2" placeholder="Trascrizione esatta di ciò che viene detto nel campione audio..."></textarea>
+                </div>
+                <div class="actions" style="margin-top:10px;">
+                  <button type="submit" class="btn sm" id="qvSave" data-i18n="qwenVoices.createBtn">Crea e pre-codifica</button>
+                  <button type="button" class="btn sm secondary" id="qvCancel" hidden data-i18n="qwenVoices.cancelEdit">Annulla modifica</button>
+                  <span class="hint" id="qvMsg"></span>
+                </div>
+              </form>
+            </div>
             <details class="advanced">
               <summary data-i18n="settings.advanced">Opzioni avanzate</summary>
               <div class="field">
@@ -1441,12 +1611,8 @@
                 <input type="text" id="sQwenModelDir" spellcheck="false" placeholder="Vuoto = Models:BasePath/tts/ElBruno" />
               </div>
               <div class="field">
-                <label for="sQwenVoiceBoxDir" data-i18n="settings.sQwenVoiceBoxDir">Cartella dati VoiceBox</label>
-                <input type="text" id="sQwenVoiceBoxDir" spellcheck="false" placeholder="%APPDATA%\sh.voicebox.app" />
-              </div>
-              <div class="field">
-                <label for="sQwenRefsDir" data-i18n="settings.sQwenRefsDir">Cartella degli audio di riferimento (voci clonate)</label>
-                <input type="text" id="sQwenRefsDir" spellcheck="false" placeholder="models/tts/qwen/references" />
+                <label for="sQwenRefsDir" data-i18n="settings.sQwenRefsDir">Cartella voci clonate locali (opzionale)</label>
+                <input type="text" id="sQwenRefsDir" spellcheck="false" placeholder="Vuoto = Models:BasePath/tts/qwen/voices" />
               </div>
             </details>
           </div>
@@ -1578,6 +1744,37 @@
                 <div class="log" id="promptApiExample" style="min-height:0;padding:8px 11px;"></div>
               </div>
             </div>
+          </div>
+        </div>
+
+        <!-- ======================= FINESTRA E TRAY ======================= -->
+        <div class="card">
+          <div class="card-head">
+            <h2><span class="ico" data-icon="layers"></span><span data-i18n="settings.card.tray">Finestra e area di notifica (Tray)</span></h2>
+            <button type="button" class="btn ghost sm" id="settingsStopServerBtn" data-i18n="server.stopService">Ferma servizio</button>
+          </div>
+          <p class="hint" style="margin-bottom:6px;" data-i18n="settings.trayHint" data-i18n-html>Applicato in tempo reale dal launcher desktop (<code>launch-ailocal.vbs</code> / <code>run-ailocal.bat</code>).</p>
+          <div class="row-2">
+            <label class="switch">
+              <input type="checkbox" id="sUiTrayEnabled" />
+              <span class="track" aria-hidden="true"></span>
+              <span data-i18n="settings.trayEnabled">Mostra icona nella tray</span>
+            </label>
+            <label class="switch">
+              <input type="checkbox" id="sUiMinimizeToTray" />
+              <span class="track" aria-hidden="true"></span>
+              <span data-i18n="settings.minimizeToTray">Riduci a icona nella tray</span>
+            </label>
+            <label class="switch">
+              <input type="checkbox" id="sUiCloseToTray" />
+              <span class="track" aria-hidden="true"></span>
+              <span data-i18n="settings.closeToTray">Chiudendo la finestra mantieni il servizio nella tray</span>
+            </label>
+            <label class="switch">
+              <input type="checkbox" id="sUiConfirmClose" />
+              <span class="track" aria-hidden="true"></span>
+              <span data-i18n="settings.confirmClose">Chiedi conferma prima di fermare il servizio</span>
+            </label>
           </div>
         </div>
 
@@ -1791,6 +1988,8 @@ const state = {
   defaultPromptId: "default",
   selectedPromptId: null,
   promptCreating: false,
+  liveEnabled: true,
+  liveStatus: null,
   settingsDirty: false,
   ttsEngine: "supertonic",
   sttEngine: "parakeet",
@@ -1933,6 +2132,7 @@ function setView(name) {
   $("content").scrollTop = 0;
 
   if (name === "settings" && !state.settingsDirty) fillSettingsForm();
+  if (name === "overview") refreshLiveStatus();
   if (name === "settings") { loadQwenVoices(); refreshPrompts(); }
   if (name === "setup") { refreshEnvCheck(); refreshCatalog(); }
   if (name === "playground") { loadTtsInfo(); refreshPrompts(); }
@@ -2092,6 +2292,7 @@ async function refreshAll() {
     loadTtsInfo(),
     refreshEnvCheck(),
     refreshPrompts(),
+    refreshLiveStatus(),
   ];
   if (state.view === "setup") tasks.push(refreshCatalog());
   if (state.consoleOpen) {
@@ -2100,6 +2301,112 @@ async function refreshAll() {
   await Promise.allSettled(tasks);
   render();
   renderConsole();
+}
+
+function fmtMb(mb) {
+  const n = Number(mb) || 0;
+  return n >= 1024 ? (n / 1024).toFixed(2) + " GB" : Math.round(n) + " MB";
+}
+
+function fmtElapsed(ms) {
+  const v = Math.max(0, Number(ms) || 0);
+  return v >= 1000 ? (v / 1000).toFixed(1) + " s" : Math.round(v) + " ms";
+}
+
+async function refreshLiveStatus() {
+  if (!state.liveEnabled) return;
+  try {
+    state.liveStatus = await api("/api/status/live");
+    renderLiveStatus();
+  } catch {
+    state.liveStatus = null;
+    const card = $("liveMonitorCard");
+    if (card) card.className = "card live-card offline";
+    if ($("liveStateTitle")) $("liveStateTitle").textContent = t("server.offline");
+    if ($("liveStateSub")) $("liveStateSub").textContent = t("live.unreachable");
+  }
+}
+
+function renderLiveStatus() {
+  const s = state.liveStatus;
+  const card = $("liveMonitorCard");
+  if (!s || !card) return;
+
+  const busy = s.activeCount > 0;
+  card.className = "card live-card " + (busy ? "busy" : "");
+
+  const kindLabel = (k) => t("live.kind." + (k || "api")) || k;
+  if (busy) {
+    const first = s.active[0];
+    $("liveStateTitle").textContent = s.activeCount === 1
+      ? `${kindLabel(first.kind)} · ${fmtElapsed(first.elapsedMs)}`
+      : t("live.busyCount", { count: s.activeCount });
+    $("liveStateSub").textContent = t("live.busySub");
+  } else {
+    $("liveStateTitle").textContent = t("live.idle");
+    const activeEng = [s.engines?.llm ? "LLM" : null, s.engines?.stt ? "STT" : null, s.engines?.tts ? "TTS" : null].filter(Boolean);
+    $("liveStateSub").textContent = activeEng.length
+      ? `${t("live.readyEngines")}: ${activeEng.join(" · ")}${s.engines?.isOmni ? " (Omni)" : ""}`
+      : t("live.noEngines");
+  }
+
+  const locale = I18N.lang === "en" ? "en-US" : "it-IT";
+  $("liveUpdatedBadge").textContent = new Date(s.timestamp).toLocaleTimeString(locale);
+
+  const mem = s.memory || {};
+  const sysTotal = mem.systemTotalMb || 0;
+  const appPct = sysTotal > 0 ? Math.min(100, Math.round((mem.totalAppRamMb / sysTotal) * 100)) : 0;
+  $("liveAppRamVal").textContent = fmtMb(mem.totalAppRamMb);
+  $("liveAppRamPct").textContent = sysTotal > 0 ? `${appPct}%` : "";
+  $("liveAppRamBar").style.width = `${appPct}%`;
+  $("liveAppRamSub").textContent = t("live.appRamBreak", {
+    server: fmtMb(mem.serverRamMb),
+    engines: fmtMb(mem.enginesRamMb),
+    procs: mem.childProcessCount || 0,
+  });
+
+  const sysPct = sysTotal > 0 ? Math.min(100, Math.round((mem.systemUsedMb / sysTotal) * 100)) : 0;
+  $("liveSysRamVal").textContent = sysTotal > 0 ? `${fmtMb(mem.systemUsedMb)} / ${fmtMb(sysTotal)}` : "—";
+  $("liveSysRamPct").textContent = sysTotal > 0 ? `${sysPct}%` : "";
+  $("liveSysRamBar").style.width = `${sysPct}%`;
+  $("liveSysRamSub").textContent = sysTotal > 0 ? t("live.sysRamFree", { free: fmtMb(mem.systemFreeMb) }) : "";
+
+  const gpu = s.gpu || {};
+  if (gpu.cpuOnlyMode) {
+    $("liveVramVal").textContent = t("live.cpuOnlyVal");
+    $("liveGpuUtil").textContent = "CPU";
+    $("liveVramBar").style.width = "0%";
+    $("liveVramSub").textContent = t("live.cpuOnlySub");
+  } else if (gpu.available && gpu.vramTotalMb > 0) {
+    const vPct = Math.min(100, Math.round((gpu.vramUsedMb / gpu.vramTotalMb) * 100));
+    $("liveVramVal").textContent = `${fmtMb(gpu.vramUsedMb)} / ${fmtMb(gpu.vramTotalMb)}`;
+    $("liveGpuUtil").textContent = `${gpu.utilizationPct || 0}% GPU`;
+    $("liveVramBar").style.width = `${vPct}%`;
+    $("liveVramSub").textContent = t("live.vramAppSub", {
+      app: fmtMb(gpu.appVramMb || 0),
+      free: fmtMb(gpu.vramFreeMb || 0),
+    });
+  } else {
+    $("liveVramVal").textContent = t("live.noGpu");
+    $("liveGpuUtil").textContent = "—";
+    $("liveVramBar").style.width = "0%";
+    $("liveVramSub").textContent = t("live.cpuOnlySub");
+  }
+
+  const list = $("liveActiveList");
+  if (!busy) {
+    list.hidden = true;
+    list.innerHTML = "";
+  } else {
+    list.hidden = false;
+    list.innerHTML = s.active.map(r => `
+      <div class="live-req">
+        <span class="spin" aria-hidden="true"></span>
+        <strong>${esc(kindLabel(r.kind))}</strong>
+        <code>${esc(r.method)} ${esc(r.path)}</code>
+        <span class="elapsed">${esc(fmtElapsed(r.elapsedMs))}</span>
+      </div>`).join("");
+  }
 }
 
 async function refreshEnvCheck() {
@@ -2495,59 +2802,207 @@ async function loadTtsInfo() {
 }
 
 // The Qwen3-TTS voices for the "default voice" setting: the nine presets and the custom
-// (cloned) ones found in the reference folder. The endpoint is independent of the loaded
-// engine, so the custom voices are listed even when Qwen is not the active engine.
+// (cloned) ones managed locally. The endpoint is independent of the loaded engine, so
+// the settings always reflect the selected mode (presets / clone / both) immediately.
 async function loadQwenVoices() {
-  const select = $("sQwenSpeaker");
-  if (!select) return;
   try {
     const data = await api("/api/tts/qwen/voices");
-    const keep = select.value || state.settings?.engines?.qwen?.speaker || "ryan";
+    state.qwenVoicesData = data;
+    syncQwenSpeakerOptions();
+    renderQwenVoiceManager(data);
+  } catch (error) {
+    // The endpoint is optional: the card still shows the configured value.
+  }
+}
+
+function syncQwenSpeakerOptions(preferredValue) {
+  const data = state.qwenVoicesData;
+  const select = $("sQwenSpeaker");
+  const mode = $("sQwenMode")?.value || state.settings?.engines?.qwen?.mode || "presets";
+  if (select && data) {
+    const keep = preferredValue !== undefined
+      ? preferredValue
+      : (select.value || state.settings?.engines?.qwen?.speaker || "ryan");
     select.innerHTML = "";
 
-    const presets = document.createElement("optgroup");
-    presets.label = t("settings.qwenPresets");
-    for (const name of data.presets || []) presets.appendChild(new Option(name, name));
-    if (presets.children.length > 0) select.appendChild(presets);
+    const includePresets = mode === "presets" || mode === "both";
+    const includeCloned = mode === "clone" || mode === "both";
 
-    const cloned = data.cloned || [];
-    if (cloned.length > 0) {
+    if (includePresets) {
+      const presets = document.createElement("optgroup");
+      presets.label = t("settings.qwenPresets");
+      for (const name of data.presets || []) presets.appendChild(new Option(name, name));
+      if (presets.children.length > 0) select.appendChild(presets);
+    }
+
+    if (includeCloned) {
+      const cloned = data.cloned || [];
       const group = document.createElement("optgroup");
       group.label = data.cloneLoaded
         ? t("settings.qwenClonedLoaded")
         : t("settings.qwenClonedUnloaded");
       for (const voice of cloned) group.appendChild(new Option(voice.name, voice.id));
-      select.appendChild(group);
+      if (group.children.length > 0) select.appendChild(group);
     }
 
-    if ([...select.options].some(o => o.value === keep)) select.value = keep;
-    else if (select.options.length > 0) select.selectedIndex = 0;
+    if (select.options.length === 0) {
+      const opt = new Option(
+        mode === "clone" ? t("settings.qwenNoCloned") : t("settings.qwenNoPresets"),
+        "");
+      opt.disabled = true;
+      select.appendChild(opt);
+    } else if ([...select.options].some(o => o.value === keep && !o.disabled)) {
+      select.value = keep;
+    } else {
+      select.selectedIndex = 0;
+    }
+  }
 
-    // The cloned voices need the Base model: if it is present but not loaded (mode
-    // "presets") say so, otherwise offer the download.
-    const warn = $("qwenCloneWarn");
-    if (warn) {
-      const cloned = data.cloned || [];
-      const show = !data.cloneLoaded && cloned.length > 0;
-      warn.style.display = show ? "block" : "none";
-      if (show) {
-        const text = $("qwenCloneWarnText");
-        const activate = $("qwenActivateClone");
-        const download = $("qwenDownloadBase");
-        if (data.baseAvailable) {
-          text.textContent = t("settings.qwenBaseReady");
-          activate.style.display = "inline-flex";
-          download.style.display = "none";
-        } else {
-          text.textContent = t("settings.qwenBaseMissing");
-          activate.style.display = "none";
-          download.style.display = "inline-flex";
-        }
+  // Show Base model warning only when clone or both mode is selected and Base is not loaded.
+  const warn = $("qwenCloneWarn");
+  if (warn && data) {
+    const wantsClone = mode === "clone" || mode === "both";
+    const show = wantsClone && !data.cloneLoaded;
+    warn.style.display = show ? "block" : "none";
+    if (show) {
+      const text = $("qwenCloneWarnText");
+      const activate = $("qwenActivateClone");
+      const download = $("qwenDownloadBase");
+      if (data.baseAvailable) {
+        text.textContent = t("settings.qwenBaseReady");
+        activate.style.display = mode === "clone" ? "none" : "inline-flex";
+        download.style.display = "none";
+      } else {
+        text.textContent = t("settings.qwenBaseMissing");
+        activate.style.display = "none";
+        download.style.display = "inline-flex";
       }
     }
-  } catch (error) {
-    // The endpoint is optional: the card still shows the configured value.
   }
+}
+
+function renderQwenVoiceManager(data) {
+  const listEl = $("qvList");
+  const dirEl = $("qvDirHint");
+  if (!listEl) return;
+  if (dirEl) dirEl.textContent = data?.referencesDir ? `${t("qwenVoices.folder")}: ${data.referencesDir}` : "";
+
+  const voices = Array.isArray(data?.customVoices) ? data.customVoices : [];
+  if (voices.length === 0) {
+    listEl.innerHTML = `<div class="hint" style="padding:8px 2px;">${esc(t("qwenVoices.empty"))}</div>`;
+    return;
+  }
+
+  listEl.innerHTML = voices.map(v => {
+    const encBadge = v.encoded
+      ? `<span class="badge ok"><span class="dot ok"></span>${esc(t("qwenVoices.encoded"))} (${v.embeddingDim || 0}${v.iclEncoded ? ` · ICL ${v.iclFrames || 0}` : ""})</span>`
+      : `<span class="badge warn"><span class="dot warn"></span>${esc(t("qwenVoices.notEncoded"))}</span>`;
+    const fxBadge = v.effect && v.effect !== "none"
+      ? `<span class="badge">${esc(v.effect)}</span>`
+      : "";
+    const dur = v.durationSec ? `${Number(v.durationSec).toFixed(1)}s` : "";
+    const preview = v.audioAvailable
+      ? `<audio controls preload="none" src="/api/tts/qwen/voices/${encodeURIComponent(v.id)}/audio" style="height:30px;max-width:240px;"></audio>`
+      : `<span class="hint">${esc(t("qwenVoices.noAudio"))}</span>`;
+    const refSnippet = v.referenceText
+      ? `<div class="hint" style="margin-top:4px;font-size:11.5px;">“${esc(v.referenceText.slice(0, 140))}${v.referenceText.length > 140 ? "…" : ""}”</div>`
+      : "";
+    return `
+      <div style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:var(--surface);">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+            <strong style="font-size:13px;">${esc(v.name)}</strong>
+            <code style="font-size:11px;">clone:${esc(v.id)}</code>
+            <span class="badge">${esc((v.language || "it").toUpperCase())}</span>
+            ${dur ? `<span class="badge">${esc(dur)}</span>` : ""}
+            ${fxBadge}
+            ${encBadge}
+          </div>
+          <div class="actions" style="gap:6px;">
+            <button type="button" class="btn sm secondary" data-qv-edit="${esc(v.id)}">${esc(t("qwenVoices.edit"))}</button>
+            <button type="button" class="btn sm secondary" data-qv-encode="${esc(v.id)}">${esc(v.encoded ? t("qwenVoices.reencode") : t("qwenVoices.encode"))}</button>
+            <button type="button" class="btn sm secondary" data-qv-delete="${esc(v.id)}">${esc(t("qwenVoices.delete"))}</button>
+          </div>
+        </div>
+        ${refSnippet}
+        <div style="margin-top:7px;">${preview}</div>
+      </div>`;
+  }).join("");
+
+  listEl.querySelectorAll("[data-qv-edit]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.qvEdit;
+      const v = voices.find(x => x.id === id);
+      if (!v) return;
+      $("qvEditId").value = v.id;
+      $("qvName").value = v.name || "";
+      $("qvLang").value = (v.language || "it").slice(0, 2).toLowerCase();
+      $("qvEffect").value = v.effect || "none";
+      $("qvRefText").value = v.referenceText || "";
+      $("qvFile").value = "";
+      $("qvFileWrap").hidden = true;
+      $("qvFormTitle").textContent = `${t("qwenVoices.editTitle")}: ${v.name}`;
+      $("qvSave").textContent = t("qwenVoices.saveEdit");
+      $("qvCancel").hidden = false;
+      $("qvMsg").textContent = "";
+      $("qvName").focus();
+    });
+  });
+
+  listEl.querySelectorAll("[data-qv-encode]").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const id = btn.dataset.qvEncode;
+      const msg = $("qvMsg");
+      btn.disabled = true;
+      if (msg) msg.textContent = t("qwenVoices.encoding");
+      try {
+        await api(`/api/tts/qwen/voices/${encodeURIComponent(id)}/encode`, { method: "POST" });
+        if (msg) msg.textContent = t("qwenVoices.encodedOk");
+        toast(t("qwenVoices.encodedOk"));
+        await loadQwenVoices();
+        await loadTtsInfo();
+      } catch (err) {
+        if (msg) msg.textContent = err.message;
+        toast(`${t("toast.error")}: ${err.message}`);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  });
+
+  listEl.querySelectorAll("[data-qv-delete]").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const id = btn.dataset.qvDelete;
+      const v = voices.find(x => x.id === id);
+      if (!confirm(t("qwenVoices.confirmDelete", { name: v?.name || id }))) return;
+      btn.disabled = true;
+      try {
+        await api(`/api/tts/qwen/voices/${encodeURIComponent(id)}`, { method: "DELETE" });
+        toast(t("qwenVoices.deleted"));
+        if ($("qvEditId").value === id) resetQwenVoiceForm();
+        await loadQwenVoices();
+        await loadTtsInfo();
+      } catch (err) {
+        toast(`${t("toast.error")}: ${err.message}`);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  });
+}
+
+function resetQwenVoiceForm() {
+  if (!$("qvEditId")) return;
+  $("qvEditId").value = "";
+  $("qvName").value = "";
+  $("qvLang").value = "it";
+  $("qvEffect").value = "none";
+  $("qvRefText").value = "";
+  $("qvFile").value = "";
+  $("qvFileWrap").hidden = false;
+  $("qvFormTitle").textContent = t("qwenVoices.newTitle");
+  $("qvSave").textContent = t("qwenVoices.createBtn");
+  $("qvCancel").hidden = true;
 }
 
 function fillVoices(select, info) {
@@ -2925,9 +3380,8 @@ function fillSettingsForm() {
   $("sQwenVariant").value = qwen.variant || "0.6b";
   $("sQwenDevice").value = qwen.device || "cuda";
   $("sQwenRefsDir").value = qwen.referencesDir || "";
-  $("sQwenVoiceBoxDir").value = qwen.voiceBoxDir || "";
   $("sQwenModelDir").value = qwen.modelDir || "";
-  $("sQwenEffects").value = qwen.effects || "auto";
+  $("sQwenEffects").value = (qwen.effects && qwen.effects !== "auto") ? qwen.effects : "none";
 
   const lfm3 = engines.lfm3 || {};
   $("sLfm3Voice").value = lfm3.voice || "female";
@@ -2950,16 +3404,18 @@ function fillSettingsForm() {
 
   syncEngineChoice();
 
-  const qwenSpeaker = $("sQwenSpeaker");
-  if (qwenSpeaker) {
-    const keep = qwen.speaker || "ryan";
-    if ([...qwenSpeaker.options].some(o => o.value === keep)) qwenSpeaker.value = keep;
-  }
+  syncQwenSpeakerOptions(qwen.speaker || "ryan");
 
   $("sSttLang").value = defaults.sttLanguage || "auto";
   $("sSpeed").value = defaults.ttsSpeed ?? 1.0;
   $("sMaxTokens").value = defaults.chatMaxTokens ?? 256;
   $("sSystemPrompt").value = defaults.systemPrompt || "";
+
+  const ui = settings.ui || {};
+  if ($("sUiTrayEnabled")) $("sUiTrayEnabled").checked = ui.trayEnabled !== false;
+  if ($("sUiMinimizeToTray")) $("sUiMinimizeToTray").checked = ui.minimizeToTray !== false;
+  if ($("sUiCloseToTray")) $("sUiCloseToTray").checked = ui.closeToTray !== false;
+  if ($("sUiConfirmClose")) $("sUiConfirmClose").checked = ui.confirmClose !== false;
 
   const voice = defaults.ttsVoice || "default";
   if ([...$("sVoice").options].some(o => o.value === voice)) $("sVoice").value = voice;
@@ -3107,9 +3563,8 @@ function collectSettings() {
         device: $("sQwenDevice").value,
         speaker: $("sQwenSpeaker").value || state.settings?.engines?.qwen?.speaker || "ryan",
         modelDir: $("sQwenModelDir").value.trim() || state.settings?.engines?.qwen?.modelDir || "",
-        effects: $("sQwenEffects").value || "auto",
+        effects: $("sQwenEffects").value || "none",
         referencesDir: $("sQwenRefsDir").value.trim(),
-        voiceBoxDir: $("sQwenVoiceBoxDir").value.trim() || state.settings?.engines?.qwen?.voiceBoxDir || "",
       },
       lfm3: {
         voice: $("sLfm3Voice").value,
@@ -3154,6 +3609,12 @@ function collectSettings() {
       sttLanguage: $("sSttLang").value || "auto",
       chatMaxTokens: Number($("sMaxTokens").value) || 256,
       systemPrompt: $("sSystemPrompt").value,
+    },
+    ui: {
+      trayEnabled: $("sUiTrayEnabled") ? $("sUiTrayEnabled").checked : true,
+      minimizeToTray: $("sUiMinimizeToTray") ? $("sUiMinimizeToTray").checked : true,
+      closeToTray: $("sUiCloseToTray") ? $("sUiCloseToTray").checked : true,
+      confirmClose: $("sUiConfirmClose") ? $("sUiConfirmClose").checked : true,
     },
   };
 }
@@ -3392,9 +3853,10 @@ function bindStaticEvents() {
    "sLlmProvider", "sOmniModel", "sOmniMmproj", "sOmniContext", "sOmniNGpu", "sOmniThreads",
    "sOmniVoice", "sOmniLanguage", "sOmniForceLanguage", "sOmniForceVoice", "sOmniTemperature", "sOmniSystemPrompt", "sOmniLlamaDir",
    "sOmniTtsMaxChars", "sOmniTtsGapMs",
-   "sQwenMode", "sQwenVariant", "sQwenDevice", "sQwenSpeaker", "sQwenRefsDir", "sQwenModelDir", "sQwenEffects", "sQwenVoiceBoxDir",
+   "sQwenMode", "sQwenVariant", "sQwenDevice", "sQwenSpeaker", "sQwenRefsDir", "sQwenModelDir", "sQwenEffects",
    "sLfm3Voice", "sLfm3Model", "sLfm3Mmproj", "sLfm3SpeakerFile", "sLfm3NGpu", "sLfm3Threads", "sLfm3LlamaDir", "sLfm3MaxChars", "sLfm3GapMs",
    "sSttLfm3Model", "sSttLfm3Mmproj", "sSttLfm3Port", "sSttLfm3NGpu", "sSttLfm3Threads", "sSttLfm3LlamaDir",
+   "sUiTrayEnabled", "sUiMinimizeToTray", "sUiCloseToTray", "sUiConfirmClose",
    "accelCudaId", "accelHeadroom", "accelProbe"]
     .forEach(id => {
       const node = $(id);
@@ -3447,6 +3909,29 @@ function bindStaticEvents() {
   });
 
   $("llmModelApply").addEventListener("click", (event) => applyLlmModel(event.currentTarget));
+
+  const requestStopServer = async () => {
+    const confirmNeeded = state.settings?.ui?.confirmClose !== false;
+    if (confirmNeeded && !window.confirm(t("server.stopConfirm"))) return;
+    try {
+      await api("/api/service/shutdown", { method: "POST" });
+      toast(t("server.stopping"));
+      $("serverDot").className = "dot warn";
+      $("serverState").textContent = t("server.stopping");
+    } catch (e) {
+      toast(e.message, "err");
+    }
+  };
+  $("overviewStopServerBtn")?.addEventListener("click", requestStopServer);
+  $("settingsStopServerBtn")?.addEventListener("click", requestStopServer);
+
+  $("liveToggleBtn")?.addEventListener("click", () => {
+    state.liveEnabled = !state.liveEnabled;
+    const btn = $("liveToggleBtn");
+    btn.classList.toggle("active", state.liveEnabled);
+    btn.textContent = state.liveEnabled ? t("live.active") : t("live.paused");
+    if (state.liveEnabled) refreshLiveStatus();
+  });
 
   // Setup wizard navigation & actions
   document.querySelectorAll("[data-setup-step]").forEach(btn => {
@@ -3624,6 +4109,9 @@ function bindStaticEvents() {
     });
   });
 
+  // Immediately filter #sQwenSpeaker when switching between presets / clone / both.
+  $("sQwenMode").addEventListener("change", () => syncQwenSpeakerOptions());
+
   // Choosing a cloned voice as the default only works with the Base model: switch the
   // mode automatically, so the choice is honoured instead of silently falling back.
   $("sQwenSpeaker").addEventListener("change", () => {
@@ -3631,8 +4119,95 @@ function bindStaticEvents() {
     if (value.startsWith("clone:") && $("sQwenMode").value === "presets") {
       $("sQwenMode").value = "both";
       $("settingsMsg").textContent = t("settings.qwenCloneAutoBoth");
+      syncQwenSpeakerOptions(value);
     }
   });
+
+  // Autonomous local Qwen3-TTS cloned voice manager events.
+  if ($("qvRefresh")) $("qvRefresh").addEventListener("click", () => loadQwenVoices());
+  if ($("qvCancel")) $("qvCancel").addEventListener("click", () => resetQwenVoiceForm());
+  if ($("qvEncodeAll")) {
+    $("qvEncodeAll").addEventListener("click", async () => {
+      const btn = $("qvEncodeAll");
+      const msg = $("qvMsg");
+      btn.disabled = true;
+      if (msg) msg.textContent = t("qwenVoices.encodingAll");
+      try {
+        const res = await api("/api/tts/qwen/voices/encode-all", { method: "POST" });
+        const text = t("qwenVoices.encodedAllOk", { count: res?.encoded ?? 0 });
+        if (msg) msg.textContent = text;
+        toast(text);
+        await loadQwenVoices();
+        await loadTtsInfo();
+      } catch (err) {
+        if (msg) msg.textContent = err.message;
+        toast(`${t("toast.error")}: ${err.message}`);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
+  if ($("qvForm")) {
+    $("qvForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const editId = $("qvEditId").value.trim();
+      const name = $("qvName").value.trim();
+      const language = $("qvLang").value || "it";
+      const effect = $("qvEffect").value || "none";
+      const referenceText = $("qvRefText").value.trim();
+      const msg = $("qvMsg");
+      const saveBtn = $("qvSave");
+
+      if (!name) {
+        if (msg) msg.textContent = t("qwenVoices.nameRequired");
+        $("qvName").focus();
+        return;
+      }
+
+      saveBtn.disabled = true;
+      try {
+        if (editId) {
+          if (msg) msg.textContent = t("qwenVoices.saving");
+          await api(`/api/tts/qwen/voices/${encodeURIComponent(editId)}`, {
+            method: "PUT",
+            body: JSON.stringify({ name, language, effect, referenceText }),
+          });
+          if (msg) msg.textContent = t("qwenVoices.saved");
+          toast(t("qwenVoices.saved"));
+        } else {
+          const file = $("qvFile").files?.[0];
+          if (!file) {
+            if (msg) msg.textContent = t("qwenVoices.fileRequired");
+            return;
+          }
+          if (msg) msg.textContent = t("qwenVoices.creating");
+          const fd = new FormData();
+          fd.append("file", file);
+          fd.append("name", name);
+          fd.append("language", language);
+          fd.append("effect", effect);
+          fd.append("referenceText", referenceText);
+          const resp = await fetch("/api/tts/qwen/voices", { method: "POST", body: fd });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) throw new Error(data.error || `HTTP ${resp.status}`);
+          if (data.encodeWarning) {
+            if (msg) msg.textContent = t("qwenVoices.createdNoEncode", { warn: data.encodeWarning });
+          } else {
+            if (msg) msg.textContent = t("qwenVoices.created");
+          }
+          toast(t("qwenVoices.created"));
+        }
+        resetQwenVoiceForm();
+        await loadQwenVoices();
+        await loadTtsInfo();
+      } catch (err) {
+        if (msg) msg.textContent = err.message;
+        toast(`${t("toast.error")}: ${err.message}`);
+      } finally {
+        saveBtn.disabled = false;
+      }
+    });
+  }
 
   document.querySelectorAll("#pgTabs .tab-pill").forEach(tab => {
     tab.addEventListener("click", () => {
@@ -3686,6 +4261,11 @@ renderConsole();
   setInterval(() => {
     if (document.visibilityState === "visible") refreshAll();
   }, 8000);
+  setInterval(() => {
+    if (document.visibilityState === "visible" && state.view === "overview" && state.liveEnabled) {
+      refreshLiveStatus();
+    }
+  }, 1500);
 })().catch((error) => {
   state.online = false;
   $("serverState").textContent = t("server.offline");

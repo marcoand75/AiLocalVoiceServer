@@ -55,6 +55,7 @@ builder.Services.AddSingleton<IVoiceboxStore, VoiceboxStore>();
     builder.Services.AddSingleton<IChatInferenceService, LlamaServerInferenceService>();
 builder.Services.AddSingleton<ChatCompletionService>();
 builder.Services.AddSingleton<ISpeechToTextService, SpeechToTextService>();
+builder.Services.AddSingleton<IQwenVoiceStore, QwenVoiceStore>();
 builder.Services.AddSingleton<ITextToSpeechService, TextToSpeechService>();
 // One speech-to-speech turn with the omni model (llama-server /v1/realtime).
 builder.Services.AddSingleton<OmniRealtimeService>();
@@ -65,6 +66,7 @@ builder.Services.AddSingleton<IDefaultsService, DefaultsService>();
 builder.Services.AddSingleton<IPromptStore, PromptStore>();
 builder.Services.AddSingleton<EnvironmentCheckService>();
 builder.Services.AddSingleton<ModelCatalogService>();
+builder.Services.AddSingleton<LiveTelemetryService>();
 builder.Services.AddHostedService<StartupLoader>();
 // Advertise the server on the LAN via mDNS/DNS-SD so that clients
 // (e.g. ESP32) can discover it without fixed IP configuration.
@@ -123,9 +125,20 @@ if (Directory.Exists(cudnnDir) && File.Exists(Path.Combine(cudnnDir, "cudnn64_9.
     }
 }
 var llamacppDll = llamacppDir != null ? Path.Combine(llamacppDir, "llama.dll") : null;
+var isStrictCpu = string.Equals(builder.Configuration["Hardware:Device"], "cpu", StringComparison.OrdinalIgnoreCase)
+    || string.Equals(builder.Configuration["Hardware:ForceCpuOnly"], "true", StringComparison.OrdinalIgnoreCase);
+if (isStrictCpu)
+{
+    Environment.SetEnvironmentVariable("CUDA_VISIBLE_DEVICES", "-1");
+    Console.WriteLine("Hardware: CUDA_VISIBLE_DEVICES=-1 (strict CPU mode: GPU/VRAM completely hidden)");
+}
 try
 {
-    if (llamacppDll != null && File.Exists(llamacppDll))
+    if (isStrictCpu)
+    {
+        Console.WriteLine("llama.cpp: strict CPU mode active (in-process CUDA initialization skipped)");
+    }
+    else if (llamacppDll != null && File.Exists(llamacppDll))
     {
         // The dependencies (ggml*.dll, cudart) are in the same folder: the process must
         // find them, and the default search path does not include it.
@@ -211,6 +224,7 @@ static bool IsPollingEndpoint(string path) =>
     path.StartsWith("/health", StringComparison.Ordinal)
     || path.StartsWith("/api/activity", StringComparison.Ordinal)
     || path.StartsWith("/api/logs", StringComparison.Ordinal)
+    || path.StartsWith("/api/status/live", StringComparison.Ordinal)
     || path.StartsWith("/api/models/status", StringComparison.Ordinal)
     || path.StartsWith("/api/models/downloads", StringComparison.Ordinal)
     || path.StartsWith("/api/models/catalog", StringComparison.Ordinal)
@@ -229,7 +243,8 @@ app.Use(async (ctx, next) =>
     var tracker = ctx.RequestServices.GetRequiredService<IOperationTracker>();
     var path = ctx.Request.Path.Value ?? "";
     var skip = path.StartsWith("/openapi") || path.StartsWith("/swagger")
-        || path.Contains('.') || path == "/favicon.ico";
+        || path.Contains('.') || path == "/favicon.ico"
+        || (ctx.Request.Method == "GET" && IsPollingEndpoint(path));
     OperationEntry? op = skip ? null : tracker.Start(ctx.Request.Method, path);
     try
     {

@@ -311,4 +311,49 @@ public class AppSettingsAndHardwareTests : IClassFixture<SettingsOnlyTestWebAppl
             Assert.True(doc.RootElement.GetProperty("items").GetArrayLength() >= 5);
         }
     }
+
+    [Fact]
+    public async Task PutSettings_PersistsTrayUiPreferences()
+    {
+        var resp = await _client.PutAsJsonAsync("/api/settings", new
+        {
+            ui = new
+            {
+                trayEnabled = true,
+                minimizeToTray = false,
+                closeToTray = true,
+                confirmClose = false
+            }
+        });
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+
+        // Partial update must keep the saved tray preferences untouched.
+        var partial = await _client.PutAsJsonAsync("/api/settings", new
+        {
+            ui = new { language = "en" }
+        });
+        Assert.Equal(HttpStatusCode.OK, partial.StatusCode);
+
+        using var doc = JsonDocument.Parse(await partial.Content.ReadAsStringAsync());
+        var ui = doc.RootElement.GetProperty("settings").GetProperty("ui");
+        Assert.True(ui.GetProperty("trayEnabled").GetBoolean());
+        Assert.False(ui.GetProperty("minimizeToTray").GetBoolean());
+        Assert.True(ui.GetProperty("closeToTray").GetBoolean());
+        Assert.False(ui.GetProperty("confirmClose").GetBoolean());
+    }
+
+    [Fact]
+    public async Task LiveStatusEndpoint_ReturnsMemoryAndIdleState()
+    {
+        var resp = await _client.GetAsync("/api/status/live");
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+
+        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+        var root = doc.RootElement;
+        Assert.Equal("idle", root.GetProperty("state").GetString());
+        Assert.Equal(0, root.GetProperty("activeCount").GetInt32());
+        Assert.True(root.GetProperty("memory").GetProperty("serverRamMb").GetInt64() >= 0);
+        Assert.True(root.TryGetProperty("gpu", out _));
+        Assert.True(root.TryGetProperty("engines", out _));
+    }
 }

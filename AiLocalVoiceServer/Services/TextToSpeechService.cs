@@ -4,7 +4,6 @@ using System.Globalization;
 using System.Text;
 using AiLocalVoiceServer.Models;
 using ElBruno.QwenTTS.Models;
-using Microsoft.Data.Sqlite;
 using ElBruno.QwenTTS.Pipeline;
 using ElBruno.QwenTTS.VoiceCloning.Models;
 using ElBruno.QwenTTS.VoiceCloning.Pipeline;
@@ -33,6 +32,7 @@ public class TextToSpeechService : ITextToSpeechService
     private readonly IHardwareCapabilityService _hw;
     private readonly IAudioConverterService _audio;
     private readonly IWebHostEnvironment? _env;
+    private readonly IQwenVoiceStore _voiceStore;
     private readonly object _lock = new();
     private OfflineTts? _tts;          // Kokoro or Supertonic (both use OfflineTts)
     private bool _isSupertonic;
@@ -54,8 +54,7 @@ public class TextToSpeechService : ITextToSpeechService
     private string _qwenSpeaker = "ryan";
     private string _qwenReferencesDir = "";
     private string _qwenVocoderDevice = "cpu";
-    private string _qwenEffects = "auto";
-    private string _voiceBoxDir = "";
+    private string _qwenEffects = "none";
 
     // ---- LFM3-Audio (LiquidAI): GGUF + mmproj, executed with llama-tts (no Python).
     private bool _isLfm3;
@@ -75,40 +74,135 @@ public class TextToSpeechService : ITextToSpeechService
     private readonly IChatInferenceService? _llm;
     private static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan };
 
-    /// <summary>The reference text of every VoiceBox profile (profileId -> text).</summary>
-    private Dictionary<string, string> _voiceBoxReferenceTexts = new(StringComparer.OrdinalIgnoreCase);
-
     public Task<bool> IsLoaded =>
         _isOmni ? (_llm?.IsLoaded ?? Task.FromResult(false))
                 : Task.FromResult(_tts != null || _qwenTts != null || _qwenClone != null || _isLfm3);
 
     /// <summary>
     /// The Qwen3-TTS voices, for the settings page: the nine presets of the model and the
-    /// cloned ones found in the reference folder (one per WAV). It does not need the model
-    /// to be loaded: the presets come from the enumeration, the cloned ones from the disk.
+    /// custom cloned voices managed locally by the app. Independent of the loaded engine.
     /// </summary>
     public QwenVoicesInfo GetQwenVoices()
     {
-        var referencesDir = ResolveQwenReferencesDir(_config["Models:Tts:Qwen:ReferencesDir"]);
+        var referencesDir = _voiceStore.GetVoicesDir();
 
+        // Always expose all built-in presets (even if Qwen is currently in clone mode or
+        // stopped) so the Settings selector can switch cleanly between presets / clone / both.
         var presets = _qwenTts?.Speakers is { Count: > 0 } loaded
             ? loaded.ToList()
-            : (_qwenMode == "clone"
-                ? new List<string>() // only the cloned voices are available in this mode
-                : Enum.GetValues<QwenVoicePreset>().Select(preset => preset.ToSpeakerName()).ToList());
+            : Enum.GetValues<QwenVoicePreset>().Select(preset => preset.ToSpeakerName()).ToList();
 
         var (activeVariant, activeInt4) = ResolveQwenModel(_qwenVariant);
         var (_, baseDir) = ResolveQwenDirs(activeVariant, activeInt4, _config["Models:Tts:Qwen:ModelDir"]);
+        var customVoices = _voiceStore.List().ToList();
 
         return new QwenVoicesInfo
         {
             ReferencesDir = referencesDir,
             ModelDir = baseDir,
             Presets = presets,
-            Cloned = ListQwenCloned(),
+            Cloned = customVoices.Select(v => new TtsVoiceInfo
+            {
+                Id = "clone:" + v.Id,
+                Name = v.Name,
+                Kind = "cloned",
+            }).ToList(),
+            CustomVoices = customVoices,
             CloneLoaded = _qwenClone != null,
             BaseAvailable = VoiceCloningDownloader.IsModelDownloaded(baseDir),
         };
+    }
+
+    /// <summary>
+    /// Pre-encodes both the ECAPA-TDNN speaker embedding (embedding.f32) and, when the
+    /// speech tokenizer ONNX model (tokenizer12hz_encode.onnx) is available, the quantized
+    /// ICL codec codes (codes.bin) for zero-overhead full In-Context Learning cloning.
+    /// Works both when the Base pipeline is loaded and offline on CPU.
+    /// </summary>
+    public async Task<QwenCustomVoice?> EncodeQwenVoiceAsync(string id, CancellationToken ct = default)
+    {
+        var voice = _voiceStore.Get(id);
+        if (voice == null) return null;
+
+        var refPath = _voiceStore.GetReferenceAudioPath(voice.Id);
+        if (string.IsNullOrEmpty(refPath) || !File.Exists(refPath))
+            throw new FileNotFoundException($"Audio di riferimento non trovato per la voce '{voice.Name}'.", refPath);
+
+        return await Task.Run(() =>
+        {
+            ct.ThrowIfCancellationRequested();
+            var (variant, int4) = ResolveQwenModel(_qwenVariant);
+            var (_, baseDir) = ResolveQwenDirs(variant, int4, _config["Models:Tts:Qwen:ModelDir"]);
+
+            float[] embedding;
+            if (_qwenClone != null)
+            {
+                embedding = _qwenClone.ExtractSpeakerEmbedding(refPath);
+            }
+            else
+            {
+                var encoderPath = Path.Combine(baseDir, "speaker_encoder.onnx");
+                if (!File.Exists(encoderPath))
+                    throw new ModelNotLoadedException(
+                        $"Modello speaker_encoder.onnx non trovato in {baseDir}. Scarica Qwen3-TTS Base per pre-codificare le voci.");
+
+                using var encoder = new SpeakerEncoder(encoderPath, () => new Microsoft.ML.OnnxRuntime.SessionOptions());
+                embedding = encoder.EncodeFromWav(refPath);
+            }
+
+            if (embedding == null || embedding.Length == 0)
+                throw new InvalidOperationException($"Speaker embedding vuoto per la voce '{voice.Name}'.");
+
+            _voiceStore.SaveEmbedding(voice.Id, embedding);
+
+            // Also pre-encode quantized ICL codec codes [1, T, 16] when tokenizer12hz_encode.onnx exists.
+            int iclFrames = 0;
+            try
+            {
+                var tokenizerPath = Path.Combine(baseDir, "tokenizer12hz_encode.onnx");
+                if (File.Exists(tokenizerPath))
+                {
+                    var codes = QwenVoiceStore.EncodeIclAudioCodes(tokenizerPath, refPath);
+                    if (codes is { Length: > 0 })
+                    {
+                        _voiceStore.SaveAudioCodes(voice.Id, codes);
+                        iclFrames = codes.GetLength(1);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Qwen3-TTS ICL codec pre-encoding skipped for '{Id}'", voice.Id);
+            }
+
+            lock (_lock)
+            {
+                if (_isQwen) BuildQwenVoices();
+            }
+            _logger.LogInformation("Qwen3-TTS voice pre-encoded: {Id} ({Name}, dim={Dim}, iclFrames={Frames})",
+                voice.Id, voice.Name, embedding.Length, iclFrames);
+            return _voiceStore.Get(voice.Id);
+        }, ct);
+    }
+
+    /// <summary>Pre-encodes all local cloned voices missing embedding.f32 or ICL codes.bin.</summary>
+    public async Task<int> EncodeAllQwenVoicesAsync(CancellationToken ct = default)
+    {
+        var (variant, int4) = ResolveQwenModel(_qwenVariant);
+        var (_, baseDir) = ResolveQwenDirs(variant, int4, _config["Models:Tts:Qwen:ModelDir"]);
+        var hasTokenizer = File.Exists(Path.Combine(baseDir, "tokenizer12hz_encode.onnx"));
+
+        var missing = _voiceStore.List()
+            .Where(v => v.AudioAvailable && (!v.Encoded || (hasTokenizer && !v.IclEncoded)))
+            .ToList();
+        var count = 0;
+        foreach (var v in missing)
+        {
+            ct.ThrowIfCancellationRequested();
+            await EncodeQwenVoiceAsync(v.Id, ct);
+            count++;
+        }
+        return count;
     }
 
     /// <summary>
@@ -118,8 +212,6 @@ public class TextToSpeechService : ITextToSpeechService
     public async Task<bool> DownloadQwenBaseAsync(CancellationToken ct = default)
     {
         var section = _config.GetSection("Models:Tts:Qwen");
-        _voiceBoxDir = VoiceBoxDir;
-        _voiceBoxReferenceTexts = LoadVoiceBoxReferenceTexts(_voiceBoxDir);
         var (variant, int4) = ResolveQwenModel(_qwenVariant);
         var (_, dir) = ResolveQwenDirs(variant, int4, section["ModelDir"]);
 
@@ -172,7 +264,7 @@ public class TextToSpeechService : ITextToSpeechService
                         "hi", "id", "th", "vi",
                     },
                     Provider = "llama.cpp",
-                    Loaded = _isOmni,
+                    Loaded = _llm != null && _llm.IsLoaded.GetAwaiter().GetResult(),
                 };
             }
 
@@ -230,7 +322,7 @@ public class TextToSpeechService : ITextToSpeechService
         }
     }
 
-    public TextToSpeechService(ILogger<TextToSpeechService> logger, IConfiguration config, IAudioConverterService audio, IHardwareCapabilityService hw, IWebHostEnvironment? env = null, IChatInferenceService? llm = null)
+    public TextToSpeechService(ILogger<TextToSpeechService> logger, IConfiguration config, IAudioConverterService audio, IHardwareCapabilityService hw, IWebHostEnvironment? env = null, IChatInferenceService? llm = null, IQwenVoiceStore? voiceStore = null)
     {
         _logger = logger;
         _config = config;
@@ -238,6 +330,7 @@ public class TextToSpeechService : ITextToSpeechService
         _audio = audio;
         _env = env;
         _llm = llm;
+        _voiceStore = voiceStore ?? new QwenVoiceStore(config, Microsoft.Extensions.Logging.Abstractions.NullLogger<QwenVoiceStore>.Instance, env);
     }
 
     public Task LoadAsync(CancellationToken ct = default)
@@ -409,17 +502,17 @@ public class TextToSpeechService : ITextToSpeechService
     {
         _qwenSelected = true;
         var section = _config.GetSection("Models:Tts:Qwen");
-        _voiceBoxDir = VoiceBoxDir;
-        _voiceBoxReferenceTexts = LoadVoiceBoxReferenceTexts(_voiceBoxDir);
         _qwenVariant = NormalizeVariant(section["Variant"]);
         var (variant, int4) = ResolveQwenModel(_qwenVariant);
-        _qwenDevice = (!_hw.UseGpu || !_hw.CudaAvailable || string.Equals(section["Device"], "cpu", StringComparison.OrdinalIgnoreCase)) ? "cpu" : "cuda";
+        var forceCpu = _hw.ForceCpuOnly || !_hw.UseGpu;
+        _qwenDevice = (forceCpu || !_hw.CudaAvailable || string.Equals(section["Device"], "cpu", StringComparison.OrdinalIgnoreCase)) ? "cpu" : "cuda";
         _qwenSpeaker = string.IsNullOrWhiteSpace(section["Speaker"]) ? "ryan" : section["Speaker"]!.Trim();
         _qwenCudaDeviceId = int.TryParse(_config["Hardware:CudaDeviceId"], out var cudaId) ? cudaId : 0;
-        _qwenReferencesDir = ResolveQwenReferencesDir(section["ReferencesDir"]);
-        _qwenVocoderDevice = (_hw.UseGpu && _hw.CudaAvailable && string.Equals(section["VocoderDevice"], "cuda", StringComparison.OrdinalIgnoreCase)) ? "cuda" : "cpu";
-        _qwenEffects = (section["Effects"] ?? "auto").Trim().ToLowerInvariant();
-        if (_qwenEffects is not ("auto" or "none" or "deep" or "radio" or "robotic" or "echo")) _qwenEffects = "auto";
+        _qwenReferencesDir = _voiceStore.GetVoicesDir();
+        _qwenVocoderDevice = (!forceCpu && _hw.CudaAvailable && string.Equals(section["VocoderDevice"], "cuda", StringComparison.OrdinalIgnoreCase)) ? "cuda" : "cpu";
+        _qwenEffects = VoiceEffects.Normalize(section["Effects"]);
+        if (forceCpu)
+            _logger.LogInformation("Qwen3-TTS: strict CPU mode active (GPU/VRAM untouched)");
 
         var mode = (section["Mode"] ?? "presets").Trim().ToLowerInvariant();
         if (mode is not ("presets" or "clone" or "both")) mode = "presets";
@@ -428,6 +521,12 @@ public class TextToSpeechService : ITextToSpeechService
 
         var configuredDir = section["ModelDir"];
         var (presetDir, baseDir) = ResolveQwenDirs(variant, int4, configuredDir);
+        if (int4 && mode is "clone" or "both" && !baseDir.Contains("int4", StringComparison.OrdinalIgnoreCase))
+        {
+            _logger.LogWarning(
+                "Qwen3-TTS: variant '0.6b_int4' requested, but QwenTTS-Base-int4 is incomplete (missing embeddings/ or tokenizer/). Falling back to {Dir}.",
+                baseDir);
+        }
         var presetRepo = ModelDownloader.ResolveForVariant(variant, presetDir, null).RepoId;
 
         try
@@ -483,7 +582,29 @@ public class TextToSpeechService : ITextToSpeechService
                     _qwenClone = CreateQwenClone(dir);
                     if (_qwenClone != null)
                     {
-                        _logger.LogInformation("Qwen3-TTS voice cloning ready: {Dir} (references: {Refs})", dir, _qwenReferencesDir);
+                        _logger.LogInformation("Qwen3-TTS voice cloning ready: {Dir} (voices store: {Refs})", dir, _qwenReferencesDir);
+                        // Best-effort pre-encoding of any local voice missing embedding.f32.
+                        try
+                        {
+                            var encoded = 0;
+                            foreach (var v in _voiceStore.List().Where(v => v.AudioAvailable && !v.Encoded))
+                            {
+                                var refPath = _voiceStore.GetReferenceAudioPath(v.Id);
+                                if (string.IsNullOrEmpty(refPath)) continue;
+                                var emb = _qwenClone.ExtractSpeakerEmbedding(refPath);
+                                if (emb is { Length: > 0 })
+                                {
+                                    _voiceStore.SaveEmbedding(v.Id, emb);
+                                    encoded++;
+                                }
+                            }
+                            if (encoded > 0)
+                                _logger.LogInformation("Qwen3-TTS: pre-encoded {Count} cloned voice(s)", encoded);
+                        }
+                        catch (Exception ex)
+                        {
+                            _logger.LogWarning(ex, "Qwen3-TTS: automatic voice pre-encoding skipped");
+                        }
                     }
                 }
             }
@@ -643,7 +764,10 @@ public class TextToSpeechService : ITextToSpeechService
             ["voice"] = chosenVoice,
         };
         if (lang.Length > 0) body["lang"] = lang;
-        if (speed > 0 && Math.Abs(speed - 1.0f) > 0.01f) body["speed"] = speed;
+        // LFM3-Omni in llama-server rejects "speed" with HTTP 400 ("the model may not support speed"):
+        // ignore non-1.0 speed gracefully instead of breaking synthesis.
+        if (speed > 0 && Math.Abs(speed - 1.0f) > 0.01f)
+            _logger.LogDebug("Omni speech: ignoring unsupported speed={Speed} for LFM3-Omni", speed);
         if (float.TryParse(omni["AudioTemperature"], NumberStyles.Float, CultureInfo.InvariantCulture, out var at))
             body["temperature"] = at;
         if (float.TryParse(omni["AudioRepeatPenalty"], NumberStyles.Float, CultureInfo.InvariantCulture, out var arp))
@@ -672,7 +796,9 @@ public class TextToSpeechService : ITextToSpeechService
             {
                 var err = await resp.Content.ReadAsStringAsync(ct);
                 _logger.LogWarning("Omni speech answered {Code}: {Body}", (int)resp.StatusCode, err);
-                throw new ModelNotLoadedException($"Omni speech error {(int)resp.StatusCode}");
+                if (resp.StatusCode == System.Net.HttpStatusCode.BadRequest)
+                    throw new InvalidOperationException($"Omni speech rejected the request (HTTP 400): {err}");
+                throw new ModelNotLoadedException($"Omni speech error {(int)resp.StatusCode}: {err}");
             }
 
             return await resp.Content.ReadAsByteArrayAsync(ct);
@@ -708,6 +834,11 @@ public class TextToSpeechService : ITextToSpeechService
             UseShellExecute = false,
             WorkingDirectory = Path.GetDirectoryName(_lfm3TtsExe),
         };
+        if (_lfm3NGpu == 0)
+        {
+            // Guarantee 0 VRAM / 0% GPU usage even with CUDA-enabled llama-tts builds.
+            psi.Environment["CUDA_VISIBLE_DEVICES"] = "-1";
+        }
         psi.ArgumentList.Add("-m");
         psi.ArgumentList.Add(_lfm3Model);
         psi.ArgumentList.Add("-mm");
@@ -899,7 +1030,7 @@ public class TextToSpeechService : ITextToSpeechService
 
     private TtsPipeline? CreateQwenTts(string modelDir, QwenModelVariant variant)
     {
-        if (_qwenDevice == "cuda")
+        if (_qwenDevice == "cuda" && _hw.UseGpu && !_hw.ForceCpuOnly)
         {
             try
             {
@@ -929,7 +1060,7 @@ public class TextToSpeechService : ITextToSpeechService
 
     private VoiceClonePipeline? CreateQwenClone(string modelDir)
     {
-        if (_qwenDevice == "cuda")
+        if (_qwenDevice == "cuda" && _hw.UseGpu && !_hw.ForceCpuOnly)
         {
             try
             {
@@ -1085,40 +1216,13 @@ public class TextToSpeechService : ITextToSpeechService
         return Path.Combine(root, order[0]); // nothing installed: download target
     }
 
-    /// <summary>
-    /// The folder with the reference audio for the cloned voices. Empty configuration:
-    /// models/tts/qwen/references, and if that does not exist the VoiceBox profiles
-    /// (mono 24 kHz WAV), so the existing recordings are usable straight away.
-    /// </summary>
+    /// <summary>The local autonomous Qwen3-TTS cloned voices folder.</summary>
     private string ResolveQwenReferencesDir(string? configured)
-    {
-        // Cached only while Qwen is active: otherwise settings changes (BasePath /
-        // ReferencesDir) must be reflected immediately when listing voices.
-        if (_isQwen && !string.IsNullOrWhiteSpace(_qwenReferencesDir)) return _qwenReferencesDir;
-
-        var basePath = ModelPaths.ResolveBasePath(_config, _env);
-        if (!string.IsNullOrWhiteSpace(configured))
-        {
-            var path = configured.Trim();
-            return Path.IsPathRooted(path) ? path : Path.GetFullPath(Path.Combine(basePath, path));
-        }
-
-        var local = Path.Combine(basePath, "tts", "qwen", "references");
-        if (Directory.Exists(local) && Directory.GetFiles(local, "*.wav").Length > 0) return local;
-
-        var voicebox = Path.Combine(VoiceBoxDir, "profiles");
-        if (Directory.Exists(voicebox) && Directory.GetFiles(voicebox, "*.wav", SearchOption.AllDirectories).Length > 0)
-        {
-            _logger.LogInformation("Qwen3-TTS: reference voices taken from {Dir}", voicebox);
-            return voicebox;
-        }
-
-        return local;
-    }
+        => _voiceStore.GetVoicesDir();
 
     /// <summary>
-    /// A private copy of a reference audio, opened with FileShare.ReadWrite: VoiceBox can keep
-    /// the original open, and the synthesis must not fail because of that.
+    /// A private copy of a reference audio, opened with FileShare.ReadWrite so synthesis
+    /// never contends with simultaneous reads or updates.
     /// </summary>
     private static string CopyReferenceToTemp(string path)
     {
@@ -1130,9 +1234,8 @@ public class TextToSpeechService : ITextToSpeechService
     }
 
     /// <summary>
-    /// Prepares a reference audio for the speaker encoder: mono 24 kHz, without the leading
-    /// silence, at most 12 seconds. VoiceBox profiles are 11-20 s recordings (often with an
-    /// intro or background noise): a shorter, clean segment gives a much closer clone.
+    /// Prepares a reference audio for the speaker encoder: mono 24 kHz, without leading
+    /// silence, at most 12 seconds.
     /// Returns a temporary WAV path, or the original path when the file cannot be processed.
     /// </summary>
     private string PrepareReferenceAudio(string path)
@@ -1196,75 +1299,6 @@ public class TextToSpeechService : ITextToSpeechService
         }
     }
 
-    /// <summary>
-    /// The VoiceBox data folder: profiles, reference audio, texts and effects chains.
-    /// Empty configuration means %APPDATA%\sh.voicebox.app.
-    /// </summary>
-    private string VoiceBoxDir
-    {
-        get
-        {
-            if (!string.IsNullOrWhiteSpace(_voiceBoxDir)) return _voiceBoxDir;
-            var configured = _config["Models:Tts:Qwen:VoiceBoxDir"];
-            if (!string.IsNullOrWhiteSpace(configured))
-            {
-                var path = configured.Trim();
-                var root = _env?.ContentRootPath ?? AppContext.BaseDirectory;
-                _voiceBoxDir = Path.IsPathRooted(path) ? path : Path.GetFullPath(Path.Combine(root, path));
-            }
-            else
-            {
-                _voiceBoxDir = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    "sh.voicebox.app");
-            }
-            return _voiceBoxDir;
-        }
-    }
-
-    /// <summary>
-    /// The reference text of each VoiceBox profile: the ICL prompt needs to know what is said
-    /// in the reference audio. Read-only, best effort.
-    /// </summary>
-    private Dictionary<string, string> LoadVoiceBoxReferenceTexts(string voiceBoxDir)
-    {
-        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        try
-        {
-            var db = Path.Combine(voiceBoxDir, "voicebox.db");
-            if (!File.Exists(db)) return map;
-
-            using var connection = new SqliteConnection($"Data Source={db};Mode=ReadOnly");
-            connection.Open();
-
-            using var command = connection.CreateCommand();
-            command.CommandText = "SELECT profile_id, reference_text FROM profile_samples " +
-                                  "WHERE reference_text IS NOT NULL AND TRIM(reference_text) <> ''";
-            using var reader = command.ExecuteReader();
-            while (reader.Read())
-            {
-                var profileId = reader.GetString(0);
-                var text = reader.GetString(1);
-                if (!string.IsNullOrWhiteSpace(text)) map[profileId] = text.Trim();
-            }
-        }
-        catch
-        {
-            // No VoiceBox: the cloned voices fall back to the speaker embedding only.
-        }
-
-        return map;
-    }
-
-    /// <summary>The reference text of the profile that owns a reference audio.</summary>
-    private string? ReferenceTextFor(string referencePath)
-    {
-        var profileId = Path.GetFileName(Path.GetDirectoryName(referencePath) ?? string.Empty);
-        return !string.IsNullOrEmpty(profileId) && _voiceBoxReferenceTexts.TryGetValue(profileId, out var text)
-            ? text
-            : null;
-    }
-
     private Microsoft.ML.OnnxRuntime.SessionOptions CreateQwenVocoderOptions()
     {
         // The vocoder is a 2.7 MB model: on the processor it is fast enough and it does
@@ -1286,107 +1320,36 @@ public class TextToSpeechService : ITextToSpeechService
                 voices.Add(new TtsVoiceInfo { Id = speaker, Name = speaker, Kind = "preset" });
         }
 
-        // The cloned voices are always listed: they can be selected in the playground too,
-        // and if the Base model is not loaded the request says so instead of failing silently.
-        voices.AddRange(ListQwenCloned());
+        // Only expose cloned voices in /api/tts/info when the Base model is actually loaded,
+        // so the Playground selector matches the active mode (presets / clone / both).
+        // Settings always sees all custom voices via /api/tts/qwen/voices.
+        if (_qwenClone != null)
+        {
+            voices.AddRange(ListQwenCloned());
+        }
 
         _qwenVoices = voices;
     }
 
-    /// <summary>
-    /// The cloned voices: one per reference WAV, searched recursively (VoiceBox stores them
-    /// in profiles/&lt;id&gt;/&lt;sample&gt;.wav). When the VoiceBox database is readable the friendly
-    /// name of the profile is used instead of the file name.
-    /// </summary>
+    /// <summary>The local cloned voices stored in QwenVoiceStore.</summary>
     private List<TtsVoiceInfo> ListQwenCloned()
     {
-        var result = new List<TtsVoiceInfo>();
-        if (string.IsNullOrWhiteSpace(_qwenReferencesDir) || !Directory.Exists(_qwenReferencesDir))
-            return result;
-
-        var profileNames = ReadVoiceBoxProfileNames(_qwenReferencesDir);
-
-        foreach (var file in Directory.GetFiles(_qwenReferencesDir, "*.wav", SearchOption.AllDirectories)
-                     .OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
-        {
-            var relative = Path.GetRelativePath(_qwenReferencesDir, file).Replace('\\', '/');
-            var profileId = Directory.GetParent(file)?.Name ?? string.Empty;
-
-            var name = profileNames != null && profileNames.TryGetValue(profileId, out var profile)
-                       && !string.IsNullOrWhiteSpace(profile.Name)
-                ? profile.Name
-                : Path.GetFileNameWithoutExtension(file);
-
-            result.Add(new TtsVoiceInfo
+        return _voiceStore.List()
+            .Select(v => new TtsVoiceInfo
             {
-                Id = "clone:" + relative,
-                Name = name,
+                Id = "clone:" + v.Id,
+                Name = v.Name,
                 Kind = "cloned",
-            });
-        }
-
-        return result;
+            })
+            .ToList();
     }
 
-    /// <summary>
-    /// Reads the profile names of VoiceBox (voicebox.db next to the profiles folder) so the
-    /// cloned voices show a real name. Read-only and best effort: any problem (locked file,
-    /// different schema, another app) just means the file names are used.
-    /// </summary>
-    private static Dictionary<string, VoiceBoxProfile>? ReadVoiceBoxProfileNames(string referencesDir)
-    {
-        try
-        {
-            var parent = Directory.GetParent(referencesDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-            var dbPath = parent == null ? null : Path.Combine(parent.FullName, "voicebox.db");
-            if (dbPath == null || !File.Exists(dbPath)) return null;
-
-            var map = new Dictionary<string, VoiceBoxProfile>(StringComparer.OrdinalIgnoreCase);
-            using var connection = new SqliteConnection($"Data Source={dbPath};Mode=ReadOnly");
-            connection.Open();
-
-            using var command = connection.CreateCommand();
-            command.CommandText = "SELECT id, name, language FROM profiles";
-            using var reader = command.ExecuteReader();
-            while (reader.Read())
-            {
-                map[reader.GetString(0)] = new VoiceBoxProfile
-                {
-                    Name = reader.GetString(1),
-                    Language = reader.IsDBNull(2) ? null : reader.GetString(2),
-                };
-            }
-
-            return map.Count > 0 ? map : null;
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    private sealed class VoiceBoxProfile
-    {
-        public string Name { get; set; } = string.Empty;
-        public string? Language { get; set; }
-    }
-
-    /// <summary>The reference audio of a cloned voice: the id holds the path relative to the folder.</summary>
+    /// <summary>The reference audio path of a local cloned voice.</summary>
     private string ResolveQwenReferencePath(string voiceId)
     {
-        var relative = voiceId.StartsWith("clone:", StringComparison.OrdinalIgnoreCase)
-            ? voiceId["clone:".Length..]
-            : voiceId;
-
-        var parts = relative.Replace('\\', '/')
-            .Split('/', StringSplitOptions.RemoveEmptyEntries)
-            .Where(part => part is not ("." or ".."))
-            .ToArray();
-
-        var segments = new string[parts.Length + 1];
-        segments[0] = _qwenReferencesDir;
-        Array.Copy(parts, 0, segments, 1, parts.Length);
-        return Path.Combine(segments);
+        var voice = _voiceStore.Get(voiceId);
+        if (voice == null) return string.Empty;
+        return _voiceStore.GetReferenceAudioPath(voice.Id) ?? string.Empty;
     }
 
     private (bool Cloned, string Speaker, string ReferencePath) ResolveQwenVoice(string? voice)
@@ -1520,55 +1483,78 @@ public class TextToSpeechService : ITextToSpeechService
         {
             if (_qwenClone == null)
                 throw new ModelNotLoadedException("Qwen3-TTS voice cloning is not loaded (the Base model is missing).");
-            if (!File.Exists(selected.ReferencePath))
-                throw new ModelNotLoadedException($"The reference audio of the cloned voice does not exist: {selected.ReferencePath}");
 
-            // Qwen3-TTS Base clones with the full ICL: the speaker embedding AND the reference
-            // codes extracted from the sample. Models without the speech tokenizer fall back
-            // to the embedding-only path, which is worse but still works.
-            // VoiceBox (or another app) can keep the reference file open: read a private copy
-            // with explicit sharing, so the clone works anyway.
-            var safeReference = CopyReferenceToTemp(selected.ReferencePath);
-            var reference = PrepareReferenceAudio(safeReference);
+            var profile = _voiceStore.Get(selected.Speaker);
+            var refPath = !string.IsNullOrEmpty(selected.ReferencePath) && File.Exists(selected.ReferencePath)
+                ? selected.ReferencePath
+                : (profile != null ? _voiceStore.GetReferenceAudioPath(profile.Id) : null);
+
+            var cachedEmbedding = profile != null ? _voiceStore.LoadEmbedding(profile.Id) : null;
+            var cachedCodes = profile != null ? _voiceStore.LoadAudioCodes(profile.Id) : null;
+            if ((string.IsNullOrEmpty(refPath) || !File.Exists(refPath)) && cachedEmbedding == null)
+                throw new ModelNotLoadedException($"Audio di riferimento e embedding mancanti per la voce clonata '{selected.Speaker}'.");
+
+            var safeReference = !string.IsNullOrEmpty(refPath) && File.Exists(refPath) ? CopyReferenceToTemp(refPath) : null;
+            var reference = safeReference != null ? PrepareReferenceAudio(safeReference) : null;
             var temporary = Path.Combine(Path.GetTempPath(), $"ailocal-qwen-{Guid.NewGuid():N}.wav");
             try
             {
-                // ICL: the reference text tells the model what is said in the sample, and the
-                // reference codes (Mimi tokenizer) carry how it is said. Without them the clone
-                // only keeps the speaker embedding and the timbre does not match VoiceBox.
-                var refText = ReferenceTextFor(selected.ReferencePath);
+                var refText = profile?.ReferenceText;
                 var usedIcl = false;
 
-                if (!string.IsNullOrWhiteSpace(refText))
+                // Best & fastest path (official ElBruno.QwenTTS.VoiceCloning API):
+                // pre-encoded speaker embedding + pre-encoded ICL codec codes [1, T, 16] + refText.
+                if (!string.IsNullOrWhiteSpace(refText) && cachedEmbedding is { Length: > 0 } && cachedCodes is { Length: > 0 })
+                {
+                    await _qwenClone.SynthesizeWithEmbeddingAsync(text, cachedEmbedding, temporary, refText, cachedCodes, lang, progress, ct);
+                    usedIcl = true;
+                    _logger.LogInformation("Qwen3-TTS: cloned '{Voice}' with pre-encoded ICL (embedding + {Frames} frames + refText)",
+                        profile?.Name ?? selected.Speaker, cachedCodes.GetLength(1));
+                }
+                else if (!string.IsNullOrWhiteSpace(refText) && safeReference != null)
                 {
                     try
                     {
                         await _qwenClone.SynthesizeAsync(text, safeReference, temporary, refText, lang, progress, ct);
                         usedIcl = true;
-                        _logger.LogInformation("Qwen3-TTS: cloned with ICL (reference text + codes)");
+                        _logger.LogInformation("Qwen3-TTS: cloned '{Voice}' with on-the-fly ICL (reference text + audio)",
+                            profile?.Name ?? selected.Speaker);
                     }
                     catch (Exception ex) when (ex is ModelNotLoadedException or FileNotFoundException)
                     {
-                        _logger.LogWarning("Qwen3-TTS: ICL not available ({Message}), the speaker embedding only is used", ex.Message);
+                        _logger.LogWarning("Qwen3-TTS: ICL not available ({Message}), falling back to pre-encoded embedding", ex.Message);
                     }
                 }
 
                 if (!usedIcl)
                 {
-                    var embedding = _qwenClone.ExtractSpeakerEmbedding(reference);
+                    var embedding = cachedEmbedding;
+                    if (embedding == null || embedding.Length == 0)
+                    {
+                        if (reference == null)
+                            throw new ModelNotLoadedException($"Impossibile calcolare l'embedding per '{selected.Speaker}'.");
+                        embedding = _qwenClone.ExtractSpeakerEmbedding(reference);
+                        if (profile != null && embedding is { Length: > 0 })
+                        {
+                            try { _voiceStore.SaveEmbedding(profile.Id, embedding); } catch { }
+                        }
+                    }
                     await _qwenClone.SynthesizeWithEmbeddingAsync(text, embedding, temporary, lang, null, ct);
+                    _logger.LogInformation("Qwen3-TTS: cloned '{Voice}' with speaker embedding (cached={Cached})",
+                        profile?.Name ?? selected.Speaker, cachedEmbedding != null);
                 }
 
-                // VoiceBox does not return the raw model output: every profile has an effects
-                // chain (typically pitch_shift -3, lowpass 6 kHz, compressor) that gives the
-                // voice its final timbre. Applying the same chain makes the clone match.
-                var finalPath = VoiceBoxEffects.Apply(_logger, temporary, selected.ReferencePath, _qwenEffects, VoiceBoxDir);
+                var effectiveEffect = !string.IsNullOrWhiteSpace(profile?.Effect)
+                    && !string.Equals(profile.Effect, "none", StringComparison.OrdinalIgnoreCase)
+                    ? profile.Effect
+                    : _qwenEffects;
+                var finalPath = VoiceEffects.Apply(_logger, temporary, effectiveEffect);
                 try
                 {
                     var clonedWav = await File.ReadAllBytesAsync(finalPath, ct);
                     sw.Stop();
                     _logger.LogInformation("Qwen3-TTS cloned {Voice} synthesized {Bytes} bytes in {Ms:F0}ms",
-                        selected.Speaker, clonedWav.Length, sw.Elapsed.TotalMilliseconds);
+                        profile?.Name ?? selected.Speaker, clonedWav.Length, sw.Elapsed.TotalMilliseconds);
                     return clonedWav;
                 }
                 finally
@@ -1581,11 +1567,14 @@ public class TextToSpeechService : ITextToSpeechService
             }
             finally
             {
-                if (!string.Equals(reference, safeReference, StringComparison.OrdinalIgnoreCase))
+                if (reference != null && !string.Equals(reference, safeReference, StringComparison.OrdinalIgnoreCase))
                 {
                     try { File.Delete(reference); } catch { /* temp file */ }
                 }
-                try { File.Delete(safeReference); } catch { /* temp file */ }
+                if (safeReference != null)
+                {
+                    try { File.Delete(safeReference); } catch { /* temp file */ }
+                }
                 try { File.Delete(temporary); } catch { /* the temp file is not important */ }
             }
         }
@@ -1622,8 +1611,6 @@ public class TextToSpeechService : ITextToSpeechService
             _qwenClone?.Dispose(); _qwenClone = null;
             _qwenVoices = new List<TtsVoiceInfo>();
             _qwenReferencesDir = string.Empty;
-            _voiceBoxDir = string.Empty;
-            _voiceBoxReferenceTexts.Clear();
             _isSupertonic = false;
             _isQwen = false;
             _qwenSelected = false;
