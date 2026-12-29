@@ -174,6 +174,32 @@ public sealed class ModelCatalogService
             InfoUrl: "https://huggingface.co/LiquidAI",
             IsArchive: false,
             Recommended: false),
+        new(
+            Id: "voxcpm2-q8",
+            Category: "tts",
+            Name: "VoxCPM2 2B (Q8_0 · 48 kHz)",
+            Description: "TTS 48 kHz nativo con Voice Design e clonazione vocale condivisa (richiede mmproj BF16).",
+            SizeLabel: "~1.5 GB (+1.9 GB mmproj)",
+            Languages: "30+ lingue (IT incl.)",
+            RelativeTarget: "tts/voxcpm2/VoxCPM2-Q8_0.gguf",
+            CheckRelativePath: "tts/voxcpm2/VoxCPM2-Q8_0.gguf",
+            DownloadUrl: "https://huggingface.co/ggml-org/VoxCPM2-GGUF/resolve/main/VoxCPM2-Q8_0.gguf",
+            InfoUrl: "https://huggingface.co/ggml-org/VoxCPM2-GGUF",
+            IsArchive: false,
+            Recommended: true),
+        new(
+            Id: "voxcpm2-mmproj-bf16",
+            Category: "tts",
+            Name: "VoxCPM2 Acoustic mmproj (BF16)",
+            Description: "Encoder/decoder AudioVAE BF16 obbligatorio per VoxCPM2 48 kHz.",
+            SizeLabel: "~1.9 GB",
+            Languages: "Universale",
+            RelativeTarget: "tts/voxcpm2/mmproj-VoxCPM2-BF16.gguf",
+            CheckRelativePath: "tts/voxcpm2/mmproj-VoxCPM2-BF16.gguf",
+            DownloadUrl: "https://huggingface.co/ggml-org/VoxCPM2-GGUF/resolve/main/mmproj-VoxCPM2-BF16.gguf",
+            InfoUrl: "https://huggingface.co/ggml-org/VoxCPM2-GGUF",
+            IsArchive: false,
+            Recommended: true),
     };
 
     private readonly IConfiguration _config;

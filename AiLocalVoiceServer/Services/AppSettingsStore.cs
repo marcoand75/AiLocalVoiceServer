@@ -303,6 +303,19 @@ public sealed class AppSettingsStore : IAppSettingsStore
         SetString(root, "Models:Tts:Lfm3:NGpuLayers", "Models", "Tts", "Lfm3", "NGpuLayers");
         SetString(root, "Models:Tts:Lfm3:Threads", "Models", "Tts", "Lfm3", "Threads");
         SetString(root, "Models:Tts:Lfm3:LlamaDir", "Models", "Tts", "Lfm3", "LlamaDir");
+        SetString(root, "Models:Tts:VoxCpm2:Model", "Models", "Tts", "VoxCpm2", "Model");
+        SetString(root, "Models:Tts:VoxCpm2:Mmproj", "Models", "Tts", "VoxCpm2", "Mmproj");
+        SetString(root, "Models:Tts:VoxCpm2:Port", "Models", "Tts", "VoxCpm2", "Port");
+        SetString(root, "Models:Tts:VoxCpm2:NGpuLayers", "Models", "Tts", "VoxCpm2", "NGpuLayers");
+        SetString(root, "Models:Tts:VoxCpm2:Threads", "Models", "Tts", "VoxCpm2", "Threads");
+        SetString(root, "Models:Tts:VoxCpm2:FlowSteps", "Models", "Tts", "VoxCpm2", "FlowSteps");
+        SetString(root, "Models:Tts:VoxCpm2:CfgScale", "Models", "Tts", "VoxCpm2", "CfgScale");
+        SetString(root, "Models:Tts:VoxCpm2:Temperature", "Models", "Tts", "VoxCpm2", "Temperature");
+        SetString(root, "Models:Tts:VoxCpm2:Voice", "Models", "Tts", "VoxCpm2", "Voice");
+        SetString(root, "Models:Tts:VoxCpm2:MaxChars", "Models", "Tts", "VoxCpm2", "MaxChars");
+        SetString(root, "Models:Tts:VoxCpm2:CrossfadeMs", "Models", "Tts", "VoxCpm2", "CrossfadeMs");
+        SetString(root, "Models:Tts:VoxCpm2:Effects", "Models", "Tts", "VoxCpm2", "Effects");
+        SetString(root, "Models:Tts:VoxCpm2:LlamaDir", "Models", "Tts", "VoxCpm2", "LlamaDir");
         SetString(root, "Models:Tts:Qwen:Mode", "Models", "Tts", "Qwen", "Mode");
         SetString(root, "Models:Tts:Qwen:Variant", "Models", "Tts", "Qwen", "Variant");
         SetString(root, "Models:Tts:Qwen:Device", "Models", "Tts", "Qwen", "Device");
@@ -388,6 +401,22 @@ public sealed class AppSettingsStore : IAppSettingsStore
                     LlamaDir = _config["Models:Tts:Lfm3:LlamaDir"] ?? string.Empty,
                     MaxChars = ReadInt(_config["Models:Tts:Lfm3:MaxChars"], 200),
                     GapMs = ReadInt(_config["Models:Tts:Lfm3:GapMs"], 120),
+                },
+                VoxCpm2 = new VoxCpm2TtsSettings
+                {
+                    Model = _config["Models:Tts:VoxCpm2:Model"] ?? string.Empty,
+                    Mmproj = _config["Models:Tts:VoxCpm2:Mmproj"] ?? string.Empty,
+                    Port = ReadInt(_config["Models:Tts:VoxCpm2:Port"], 18085),
+                    NGpuLayers = ReadInt(_config["Models:Tts:VoxCpm2:NGpuLayers"], 99),
+                    Threads = ReadInt(_config["Models:Tts:VoxCpm2:Threads"], 6),
+                    FlowSteps = ReadInt(_config["Models:Tts:VoxCpm2:FlowSteps"], 10),
+                    CfgScale = ReadFloat(_config["Models:Tts:VoxCpm2:CfgScale"], 2.0f),
+                    Temperature = ReadFloat(_config["Models:Tts:VoxCpm2:Temperature"], 1.0f),
+                    Voice = _config["Models:Tts:VoxCpm2:Voice"] ?? "design:radio_m",
+                    MaxChars = ReadInt(_config["Models:Tts:VoxCpm2:MaxChars"], 180),
+                    CrossfadeMs = ReadInt(_config["Models:Tts:VoxCpm2:CrossfadeMs"], 15),
+                    Effects = _config["Models:Tts:VoxCpm2:Effects"] ?? "none",
+                    LlamaDir = _config["Models:Tts:VoxCpm2:LlamaDir"] ?? string.Empty,
                 },
                 SttLfm3 = new Lfm3SttSettings
                 {
@@ -521,6 +550,22 @@ public sealed class AppSettingsStore : IAppSettingsStore
         lfm3["MaxChars"] = lfm3Settings.MaxChars ?? 200;
         lfm3["GapMs"] = lfm3Settings.GapMs ?? 120;
 
+        var voxSettings = engines.VoxCpm2 ?? new VoxCpm2TtsSettings();
+        var vox = GetOrAddObject(tts, "VoxCpm2");
+        vox["Model"] = voxSettings.Model ?? string.Empty;
+        vox["Mmproj"] = voxSettings.Mmproj ?? string.Empty;
+        vox["Port"] = voxSettings.Port ?? 18085;
+        vox["NGpuLayers"] = voxSettings.NGpuLayers ?? 99;
+        vox["Threads"] = voxSettings.Threads ?? 6;
+        vox["FlowSteps"] = voxSettings.FlowSteps ?? 10;
+        vox["CfgScale"] = voxSettings.CfgScale ?? 2.0f;
+        vox["Temperature"] = voxSettings.Temperature ?? 1.0f;
+        vox["Voice"] = voxSettings.Voice ?? "design:radio_m";
+        vox["MaxChars"] = voxSettings.MaxChars ?? 180;
+        vox["CrossfadeMs"] = voxSettings.CrossfadeMs ?? 15;
+        vox["Effects"] = voxSettings.Effects ?? "none";
+        vox["LlamaDir"] = voxSettings.LlamaDir ?? string.Empty;
+
         var ui = GetOrAddObject(root, "Ui");
         ui["Language"] = settings.Ui?.Language ?? "it";
         ui["TrayEnabled"] = settings.Ui?.TrayEnabled ?? true;
@@ -646,6 +691,22 @@ public sealed class AppSettingsStore : IAppSettingsStore
                     MaxChars = requestEngines?.Lfm3?.MaxChars ?? currentEngines.Lfm3?.MaxChars,
                     GapMs = requestEngines?.Lfm3?.GapMs ?? currentEngines.Lfm3?.GapMs,
                 },
+                VoxCpm2 = new VoxCpm2TtsSettings
+                {
+                    Model = PickAllowEmpty(requestEngines?.VoxCpm2?.Model, currentEngines.VoxCpm2?.Model) ?? string.Empty,
+                    Mmproj = PickAllowEmpty(requestEngines?.VoxCpm2?.Mmproj, currentEngines.VoxCpm2?.Mmproj) ?? string.Empty,
+                    Port = requestEngines?.VoxCpm2?.Port ?? currentEngines.VoxCpm2?.Port,
+                    NGpuLayers = requestEngines?.VoxCpm2?.NGpuLayers ?? currentEngines.VoxCpm2?.NGpuLayers,
+                    Threads = requestEngines?.VoxCpm2?.Threads ?? currentEngines.VoxCpm2?.Threads,
+                    FlowSteps = requestEngines?.VoxCpm2?.FlowSteps ?? currentEngines.VoxCpm2?.FlowSteps,
+                    CfgScale = requestEngines?.VoxCpm2?.CfgScale ?? currentEngines.VoxCpm2?.CfgScale,
+                    Temperature = requestEngines?.VoxCpm2?.Temperature ?? currentEngines.VoxCpm2?.Temperature,
+                    Voice = Pick(requestEngines?.VoxCpm2?.Voice, currentEngines.VoxCpm2?.Voice) ?? "design:radio_m",
+                    MaxChars = requestEngines?.VoxCpm2?.MaxChars ?? currentEngines.VoxCpm2?.MaxChars,
+                    CrossfadeMs = requestEngines?.VoxCpm2?.CrossfadeMs ?? currentEngines.VoxCpm2?.CrossfadeMs,
+                    Effects = Pick(requestEngines?.VoxCpm2?.Effects, currentEngines.VoxCpm2?.Effects) ?? "none",
+                    LlamaDir = PickAllowEmpty(requestEngines?.VoxCpm2?.LlamaDir, currentEngines.VoxCpm2?.LlamaDir) ?? string.Empty,
+                },
                 SttLfm3 = new Lfm3SttSettings
                 {
                     Model = Pick(requestEngines?.SttLfm3?.Model, currentEngines.SttLfm3?.Model) ?? string.Empty,
@@ -736,8 +797,8 @@ public sealed class AppSettingsStore : IAppSettingsStore
             throw new ArgumentException("The STT provider must be cpu, cuda or lfm3.");
 
         var ttsProvider = (engines.TtsProvider ?? "cpu").Trim().ToLowerInvariant();
-        if (ttsProvider is not ("cpu" or "cuda" or "qwen" or "lfm3"))
-            throw new ArgumentException("The TTS provider must be cpu, cuda, qwen or lfm3.");
+        if (ttsProvider is not ("cpu" or "cuda" or "qwen" or "lfm3" or "voxcpm2"))
+            throw new ArgumentException("The TTS provider must be cpu, cuda, qwen, lfm3 or voxcpm2.");
 
         var qwenMode = (engines.Qwen?.Mode ?? "presets").Trim().ToLowerInvariant();
         if (qwenMode is not ("presets" or "clone" or "both")) qwenMode = "presets";
@@ -808,6 +869,22 @@ public sealed class AppSettingsStore : IAppSettingsStore
                     LlamaDir = (lfm3.LlamaDir ?? string.Empty).Trim(),
                     MaxChars = Math.Clamp(lfm3.MaxChars ?? 200, 40, 2000),
                     GapMs = Math.Clamp(lfm3.GapMs ?? 120, 0, 2000),
+                },
+                VoxCpm2 = new VoxCpm2TtsSettings
+                {
+                    Model = (engines.VoxCpm2?.Model ?? string.Empty).Trim(),
+                    Mmproj = (engines.VoxCpm2?.Mmproj ?? string.Empty).Trim(),
+                    Port = Math.Clamp(engines.VoxCpm2?.Port ?? 18085, 1, 65535),
+                    NGpuLayers = Math.Clamp(engines.VoxCpm2?.NGpuLayers ?? 99, 0, 999),
+                    Threads = Math.Clamp(engines.VoxCpm2?.Threads ?? 6, 1, 512),
+                    FlowSteps = Math.Clamp(engines.VoxCpm2?.FlowSteps ?? 10, 2, 32),
+                    CfgScale = Math.Clamp(engines.VoxCpm2?.CfgScale ?? 2.0f, 0.5f, 10.0f),
+                    Temperature = Math.Clamp(engines.VoxCpm2?.Temperature ?? 1.0f, 0.0f, 2.0f),
+                    Voice = string.IsNullOrWhiteSpace(engines.VoxCpm2?.Voice) ? "design:radio_m" : engines.VoxCpm2!.Voice!.Trim(),
+                    MaxChars = Math.Clamp(engines.VoxCpm2?.MaxChars ?? 180, 60, 1000),
+                    CrossfadeMs = Math.Clamp(engines.VoxCpm2?.CrossfadeMs ?? 15, 0, 200),
+                    Effects = VoiceEffects.Normalize(engines.VoxCpm2?.Effects),
+                    LlamaDir = (engines.VoxCpm2?.LlamaDir ?? string.Empty).Trim(),
                 },
                 SttLfm3 = new Lfm3SttSettings
                 {

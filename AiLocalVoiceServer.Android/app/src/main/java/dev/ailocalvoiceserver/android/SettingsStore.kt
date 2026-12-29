@@ -25,12 +25,12 @@ object SettingsStore {
     fun load(context: Context): EngineSettings {
         val file = File(context.filesDir, FILE)
         if (!file.isFile) return EngineSettings()
-        return runCatching { json.decodeFromString<EngineSettings>(file.readText()) }
+        return runCatching { json.decodeFromString<EngineSettings>(file.readText()).sanitize() }
             .getOrElse { EngineSettings() }
     }
 
     fun save(context: Context, settings: EngineSettings) {
-        runCatching { File(context.filesDir, FILE).writeText(json.encodeToString(settings)) }
+        runCatching { File(context.filesDir, FILE).writeText(json.encodeToString(settings.sanitize())) }
     }
 
     /** Drops the file, reverting to defaults. */

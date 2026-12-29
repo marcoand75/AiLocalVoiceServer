@@ -146,21 +146,25 @@ Speech synthesis (OpenAI-compatible). Returns a WAV file.
 | `model` | string | no | — | Ignored (single-model server) |
 | `input` | string | yes | — | Text to synthesize |
 | `voice` | string | no | server default | See the table below |
-| `response_format` | string | no | `wav` | `wav` only |
+| `response_format` | string | no | `wav` | `wav` or `opus` (48 kHz OGG/Opus via `ffmpeg` on PC) |
 | `speed` | float | no | server default | 0.1–5.0 |
 | `language` | string | no | server default | `en`, `it`, `fr`, `es`, `de`, `pt`, … |
+| `effect` | string | no | `none` | `none`, `deep`, `radio`, `robotic`, `echo` |
+| `flow_steps` | int | no | `10` | `VoxCPM2` only (`2–32`) |
+| `cfg_scale` | float | no | `2.0` | `VoxCPM2` only (`0.5–10.0`) |
 
 **Voices per engine:**
 
 | Engine | `voice` |
 |---|---|
 | Supertonic / Kokoro | numeric index `0`–`9` or `default` |
-| Qwen3-TTS | preset name (`ryan`, `seth`, …) or `clone:filename.wav` |
+| Qwen3-TTS | preset name (`ryan`, `serena`, `vivian`, …) or `clone:<id>` |
+| VoxCPM2 *(PC only)* | Voice Design preset (`design:radio_m`, `design:calda_f`, `design:narratore`, `design:brillante_f`, `design:neutro_m`), inline `(description)`, or shared cloned voice `clone:<id>` |
 | LFM3-Audio / LFM3-Omni | `female` / `male` (a value meant for another engine falls back to the configured one) |
 
 **Defaults.** When `voice` / `language` / `speed` are missing (or are `"default"` / `"auto"`) the server uses the preferences saved with `PUT /api/defaults`.
 
-**Audio format.** The output is **always WAV 24 kHz / 16 bit / mono**, whatever the native rate of the engine is (Supertonic at 44.1 kHz is resampled; LFM3-Omni generates at 24 kHz).
+**Audio format.** Output is **WAV 24 kHz / 16-bit / mono** for all engines except **`VoxCPM2`**, which outputs **native 48 kHz** (or **48 kHz OGG/Opus** with `response_format: "opus"` when `ffmpeg` is available). **Android** supports local on-device engines only (`LFM3-Omni` and `Qwen3-TTS Base INT4`, no remote server failover).
 
 **Response 200:** `Content-Type: audio/wav`, body = WAV file (`RIFF…WAVE`).
 **Response 503:** the TTS is not loaded.
@@ -473,6 +477,10 @@ Cloned voice management endpoints:
 - `GET /api/tts/qwen/voices/{id}/audio` — streams the normalized `reference.wav`.
 - `POST /api/tts/qwen/voices/{id}/encode` — pre-encodes/re-encodes `embedding.f32` and `codes.bin`.
 - `POST /api/tts/qwen/voices/encode-all` — pre-encodes all incomplete voices.
+- `GET /api/tts/qwen/voices/{id}/export` — exports a portable `.zip` voice pack (`profile.json`, `reference.wav`, `embedding.f32`, `codes.bin`) compatible between PC and Android.
+- `POST /api/tts/qwen/voices/import` (`multipart/form-data`: `file`) — imports a cloned voice `.zip` archive.
+
+> Cloned voices in `<Models:BasePath>/tts/qwen/voices/<id>/` are **shared** automatically between **Qwen3-TTS** (ONNX pre-encoding) and **VoxCPM2** (PC: same `reference.wav` resampled and cached at 16 kHz mono via `speaker_ref_b64`, no transcript required).
 
 ### 4.10 `POST /api/tts/qwen/download-base`
 

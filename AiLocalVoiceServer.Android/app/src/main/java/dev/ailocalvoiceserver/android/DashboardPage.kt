@@ -170,8 +170,7 @@ internal object DashboardPage {
         <div class="field">
           <label for="stt" data-i18n="lbl.stt">Riconoscimento (STT)</label>
           <select id="stt">
-            <option value="omni">Omni</option>
-            <option value="sherpa">Sherpa-onnx (Parakeet)</option>
+            <option value="omni">LFM3-Omni (locale)</option>
           </select>
         </div>
       </div>
@@ -179,10 +178,8 @@ internal object DashboardPage {
         <div class="field">
           <label for="tts" data-i18n="lbl.tts">Sintesi vocale (TTS)</label>
           <select id="tts">
-            <option value="lfm3-omni">LFM3-Omni</option>
+            <option value="lfm3-omni">LFM3-Omni (locale)</option>
             <option value="qwen">Qwen3-TTS Base INT4 (locale)</option>
-            <option value="supertonic">Supertonic (sherpa-onnx)</option>
-            <option value="kokoro">Kokoro (sherpa-onnx)</option>
           </select>
         </div>
         <div class="field" id="qwenModeWrap" hidden>
@@ -219,10 +216,6 @@ internal object DashboardPage {
       </div>
       <div class="row">
         <div class="field">
-          <label for="steps" data-i18n="lbl.steps">Supertonic · step</label>
-          <input id="steps" type="number" min="4" max="32" step="1">
-        </div>
-        <div class="field">
           <label for="translate" data-i18n="lbl.translate">STT · traduci in inglese</label>
           <select id="translate">
             <option value="false" data-i18n="opt.no">No</option>
@@ -238,10 +231,6 @@ internal object DashboardPage {
         <button type="button" id="save" data-i18n="btn.save">Salva</button>
         <button type="button" id="reload" class="ghost" data-i18n="btn.reload">Ricarica</button>
         <span class="msg" id="msg"></span>
-      </div>
-      <div class="warn-note" id="sherpaWarn" hidden data-i18n="warn.sherpa">
-        Il motore sherpa-onnx non è ancora incluso in questa build: la selezione viene
-        salvata ma il servizio resta sull'Omni.
       </div>
       <div class="warn-note" id="qwenWarn" hidden data-i18n="warn.qwen">
         Qwen3-TTS Base INT4 gira on-device su CPU tramite ONNX Runtime (caricamento automatico alla prima sintesi, più lento di LFM3-Omni).
@@ -434,7 +423,6 @@ var DICT = {
     'lbl.lang': 'Lingua',
     'lbl.temp': 'LLM · temperatura',
     'lbl.speed': 'TTS · velocità',
-    'lbl.steps': 'Supertonic · step',
     'lbl.translate': 'STT · traduci in inglese',
     'lbl.sysPrompt': 'Prompt di sistema (vuoto = predefinito Sparky)',
     'opt.no': 'No',
@@ -442,7 +430,6 @@ var DICT = {
     'btn.save': 'Salva',
     'btn.reload': 'Ricarica',
     'btn.refresh': 'Aggiorna',
-    'warn.sherpa': 'Il motore sherpa-onnx non è ancora incluso in questa build: la selezione viene salvata ma il servizio resta sull’Omni.',
     'warn.qwen': 'Qwen3-TTS Base INT4 gira on-device su CPU tramite ONNX Runtime (caricamento automatico alla prima sintesi, più lento di LFM3-Omni).',
     'live.title': 'Monitoraggio realtime',
     'lbl.qwenMode': 'Modalità Qwen3-TTS',
@@ -495,7 +482,6 @@ var DICT = {
     'lbl.lang': 'Language',
     'lbl.temp': 'LLM · temperature',
     'lbl.speed': 'TTS · speed',
-    'lbl.steps': 'Supertonic · steps',
     'lbl.translate': 'STT · translate to English',
     'lbl.sysPrompt': 'System prompt (empty = default Sparky)',
     'opt.no': 'No',
@@ -503,7 +489,6 @@ var DICT = {
     'btn.save': 'Save',
     'btn.reload': 'Reload',
     'btn.refresh': 'Refresh',
-    'warn.sherpa': 'sherpa-onnx is not bundled in this build yet: the choice is saved while the service stays on Omni.',
     'warn.qwen': 'Qwen3-TTS Base INT4 runs on-device on CPU via ONNX Runtime (lazy-loaded on first synthesis, slower than LFM3-Omni).',
     'live.title': 'Realtime monitor',
     'lbl.qwenMode': 'Qwen3-TTS mode',
@@ -619,7 +604,6 @@ async function loadVoices(selected) {
 
 function updateSherpaNote() {
   var p = el('tts').value;
-  el('sherpaWarn').hidden = !(p === 'supertonic' || p === 'kokoro');
   el('qwenWarn').hidden = p !== 'qwen';
   el('qwenModeWrap').hidden = p !== 'qwen';
 }
@@ -632,7 +616,6 @@ function applySettings(s) {
   el('lang').value = (s.tts && s.tts.language) || 'it';
   el('temp').value = (s.llm && s.llm.temperature != null) ? s.llm.temperature : 0;
   el('speed').value = (s.tts && s.tts.speed != null) ? s.tts.speed : 1;
-  el('steps').value = (s.tts && s.tts.steps != null) ? s.tts.steps : 8;
   el('translate').value = String(!!(s.stt && s.stt.translate));
   el('sysPrompt').value = (s.llm && s.llm.systemPrompt) || '';
   el('pgTtsLang').value = (s.tts && s.tts.language) || 'it';
@@ -666,7 +649,6 @@ async function save() {
     s.llm.temperature = parseFloat(el('temp').value) || 0;
     s.llm.systemPrompt = el('sysPrompt').value.trim();
     s.tts.speed = parseFloat(el('speed').value) || 1;
-    s.tts.steps = parseInt(el('steps').value, 10) || 8;
     s.stt.translate = el('translate').value === 'true';
 
     var r = await fetch('api/settings', {

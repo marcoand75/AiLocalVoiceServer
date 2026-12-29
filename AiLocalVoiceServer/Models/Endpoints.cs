@@ -62,6 +62,18 @@ public class SpeechRequest
     /// <summary>Null when the client does not ask for a speed: the server default is used.</summary>
     [JsonPropertyName("speed")]
     public float? Speed { get; set; }
+
+    /// <summary>Optional voice post-effect: none, deep, radio, robotic or echo.</summary>
+    [JsonPropertyName("effect")]
+    public string? Effect { get; set; }
+
+    /// <summary>Optional VoxCPM2 flow-matching Euler steps (2..32).</summary>
+    [JsonPropertyName("flow_steps")]
+    public int? FlowSteps { get; set; }
+
+    /// <summary>Optional VoxCPM2 CFG scale (default 2.0).</summary>
+    [JsonPropertyName("cfg_scale")]
+    public float? CfgScale { get; set; }
 }
 
 /// <summary>

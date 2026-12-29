@@ -54,6 +54,8 @@ public partial class SpeechToTextService
         psi.ArgumentList.Add("--host"); psi.ArgumentList.Add("127.0.0.1");
         psi.ArgumentList.Add("--port"); psi.ArgumentList.Add(_lfm3Port.ToString());
         psi.ArgumentList.Add("-ngl"); psi.ArgumentList.Add(ngl.ToString());
+        psi.ArgumentList.Add("-c"); psi.ArgumentList.Add("4096");
+        psi.ArgumentList.Add("-np"); psi.ArgumentList.Add("1");
         psi.ArgumentList.Add("-t"); psi.ArgumentList.Add(threads.ToString());
         psi.ArgumentList.Add("--no-webui");
 

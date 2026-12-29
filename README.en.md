@@ -14,8 +14,7 @@
 plus the service endpoints (`/health`, `/`, `/api/info`, `/i18n/{lang}.json`, `/openapi/v1.json`)
 and the management API on `/api/*`.
 
-It also ships a web dashboard and a native Android app that runs the same engines on
-the device.
+It also ships a web dashboard (with 6-tab **Settings**: Overview, LLM, STT, TTS, Cloned Voices, General & Prompts) and a **100% local on-device Android app** bundling only engines that genuinely run on the phone (`LFM3-Omni`, text-only GGUF LLM, and `Qwen3-TTS Base INT4` ONNX CPU — no remote server failover).
 
 > **Italian version:** [`README.md`](README.md)
 
@@ -27,7 +26,7 @@ the device.
 |---|---|
 | **LLM** | `llama-server` (llama.cpp, GGUF) · **LFM3-Omni-2B** unified mode |
 | **STT** | **Parakeet** (sherpa-onnx, CPU/CUDA) · **LFM3-Audio** · **LFM3-Omni** (llama.cpp) |
-| **TTS** | **Supertonic** / **Kokoro** (sherpa-onnx) · **Qwen3-TTS** (ONNX, cloned voices) · **LFM3-Audio** / **LFM3-Omni** (GGUF) |
+| **TTS** | **Supertonic** / **Kokoro** (sherpa-onnx) · **Qwen3-TTS** (ONNX, cloned voices) · **VoxCPM2** (48 kHz native, GGUF + BF16 mmproj, shared cloned voices) · **LFM3-Audio** / **LFM3-Omni** (GGUF) |
 
 Audio uses `NAudio` (16 kHz / 16-bit / mono PCM + Silero VAD chunking), with SQLite + local
 JSON persistence for profiles, history and settings. Full API reference in [`API.md`](API.md)

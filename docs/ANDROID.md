@@ -18,8 +18,18 @@ desktop Windows.
 | ![Parametri](images/android/S4-settings.png) | Tab *Parametri*: contesto, top-k/top-p, temperatura, velocità TTS e traduttore inglese. |
 
 L'app usa le stesse API OpenAI-compatible del server desktop (`localhost:17500`), ma il
-server HTTP è incorporato direttamente nell'app tramite Ktor — nessun servizio esterno
-viene contattato dopo l'avvio.
+server HTTP è incorporato direttamente nell'app tramite Ktor — **100% locale on-device**,
+nessun failover o inoltro verso server remoti.
+
+#### Motori supportati su Android (solo locali)
+
+| Ruolo | Motori disponibili nell'APK | Note |
+|---|---|---|
+| **LLM / Chat** | `LFM3-Omni` (chat+STT+TTS) · `GGUF solo testo` | Caricati via `llama.cpp` JNI (Vulkan dove supportato, fallback CPU automatico) |
+| **STT (Microfono)** | `LFM3-Omni` (`/v1/audio/transcriptions`) | On-device |
+| **TTS (Voce)** | `LFM3-Omni` (`/tts`) · `Qwen3-TTS Base INT4` (ONNX CPU) | 9 preset integrati + voci clonate ICL condivisibili via `.zip` |
+
+> I motori solo-desktop (`VoxCPM2`, `Supertonic`, `Kokoro`, `Parakeet / sherpa-onnx`) **non** sono inclusi nell'APK Android e sono stati rimossi dall'interfaccia e dal routing API. Eventuali impostazioni legacy salvate da versioni precedenti vengono migrate automaticamente ai motori locali validi (`EngineSettings.sanitize()`).
 
 ### Build nativa
 
@@ -187,6 +197,8 @@ Frase usata su entrambi i dispositivi:
 | **POCO F7** (`25053PC47G`) | Snapdragon 8s Gen 4 (`SM8735`) · Adreno 825 · **11.2 GB** | `LFM3-Omni` (Vulkan GPU) + `Qwen3-TTS` (CPU) | Clonata (`clone:sfera-ebbasta`, ICL 181f) | **18.51 s** (warm) | 18.4 s | **158 ms/f** (73f) | 2,459 ms | 4.4 s | 5.84 s (280 KB) | `peak=0.760`, `rms=0.126` | 4,319 MB / 1,333 MB |
 | **Redmi Note 9** (`M2003J15SC`) | MediaTek Helio G85 (`MT6769Z`) · CPU · **3.7 GB** | Solo `Qwen3-TTS` standalone (`autoStart: false`) | Standard maschile (`ryan`) | **66.35 s** (load 14.3 s) | 52.0 s | **409 ms/f** (81f) | — | 17.9 s | 6.48 s (311 KB) | `peak=1.000`, `rms=0.098` | 2,288 MB / 319 MB |
 | **Redmi Note 9** (`M2003J15SC`) | MediaTek Helio G85 (`MT6769Z`) · CPU · **3.7 GB** | Solo `Qwen3-TTS` standalone (`autoStart: false`) | Clonata (`clone:sfera-ebbasta`, ICL 181f) | **100.77 s** (load 14.6 s) | 85.7 s | **585 ms/f** (93f) | 7,151 ms | 23.9 s | 7.44 s (357 KB) | `peak=0.617`, `rms=0.069` | 2,030 MB / 367 MB |
+| **OPPO CPH2069** (`b48cc1f1`) | Snapdragon (`trinket`) · Adreno 610 (Vulkan 1.1 → CPU) · **3.6 GB** | Solo `Qwen3-TTS` standalone (`autoStart: false`) | Standard maschile (`ryan`) | **85.03 s** (load 12.5 s) | 72.3 s | **863 ms/f** | — | — | 5.12 s | `peak=0.686`, `rms=0.106` | standalone |
+| **OPPO CPH2069** (`b48cc1f1`) | Snapdragon (`trinket`) · Adreno 610 (Vulkan 1.1 → CPU) · **3.6 GB** | Solo `Qwen3-TTS` standalone (`autoStart: false`) | Clonata (`clone:sfera-ebbasta`, ICL 181f) | **148.23 s** | 147.7 s | **1,107 ms/f** | — | — | 7.60 s | `peak=0.974`, `rms=0.086` | standalone |
 
 **Impatto della KV-cache nativa zero-copy (POCO F7, voce clonata `marco-andreacchio`, ICL 250f):**
 - *Prima (copia JVM)*: `600 ms/f` → `1,790 ms/f`, crash `OutOfMemoryError` (`55 MB` alloc) intorno a ~115 frame.
@@ -245,8 +257,18 @@ desktop server.
 | ![Settings](images/android/S4-settings.png) | *Parameters* tab: context size, top-k/top-p, temperature, TTS speed and English translation toggle. |
 
 The app exposes the same OpenAI-compatible API as the desktop server (`localhost:17500`),
-but the HTTP server is embedded directly inside the app via Ktor — no external service is
-contacted after startup.
+but the HTTP server is embedded directly inside the app via Ktor — **100% local on-device**,
+with no remote server forwarding or failover.
+
+#### Supported engines on Android (local-only)
+
+| Role | Engines bundled in the APK | Notes |
+|---|---|---|
+| **LLM / Chat** | `LFM3-Omni` (chat+STT+TTS) · `Text-only GGUF` | Loaded via `llama.cpp` JNI (Vulkan where supported, automatic CPU fallback) |
+| **STT (Mic)** | `LFM3-Omni` (`/v1/audio/transcriptions`) | On-device |
+| **TTS (Voice)** | `LFM3-Omni` (`/tts`) · `Qwen3-TTS Base INT4` (ONNX CPU) | 9 bundled presets + ICL cloned voices portable via `.zip` |
+
+> Desktop-only engines (`VoxCPM2`, `Supertonic`, `Kokoro`, `Parakeet / sherpa-onnx`) are **not** bundled in the Android APK and are excluded from both the UI and the API router. Any legacy saved provider value is automatically migrated to a valid local engine (`EngineSettings.sanitize()`).
 
 ### Native build
 
@@ -366,6 +388,8 @@ Test sentence on both devices:
 | **POCO F7** (`25053PC47G`) | Snapdragon 8s Gen 4 (`SM8735`) · Adreno 825 · **11.2 GB** | `LFM3-Omni` (Vulkan GPU) + `Qwen3-TTS` (CPU) | Cloned (`clone:sfera-ebbasta`, ICL 181f) | **18.51 s** (warm) | 18.4 s | **158 ms/f** (73f) | 2,459 ms | 4.4 s | 5.84 s (280 KB) | `peak=0.760`, `rms=0.126` | 4,319 MB / 1,333 MB |
 | **Redmi Note 9** (`M2003J15SC`) | MediaTek Helio G85 (`MT6769Z`) · CPU · **3.7 GB** | `Qwen3-TTS` standalone (`autoStart: false`) | Preset male (`ryan`) | **66.35 s** (14.3 s load) | 52.0 s | **409 ms/f** (81f) | — | 17.9 s | 6.48 s (311 KB) | `peak=1.000`, `rms=0.098` | 2,288 MB / 319 MB |
 | **Redmi Note 9** (`M2003J15SC`) | MediaTek Helio G85 (`MT6769Z`) · CPU · **3.7 GB** | `Qwen3-TTS` standalone (`autoStart: false`) | Cloned (`clone:sfera-ebbasta`, ICL 181f) | **100.77 s** (14.6 s load) | 85.7 s | **585 ms/f** (93f) | 7,151 ms | 23.9 s | 7.44 s (357 KB) | `peak=0.617`, `rms=0.069` | 2,030 MB / 367 MB |
+| **OPPO CPH2069** (`b48cc1f1`) | Snapdragon (`trinket`) · Adreno 610 (Vulkan 1.1 → CPU) · **3.6 GB** | `Qwen3-TTS` standalone (`autoStart: false`) | Preset male (`ryan`) | **85.03 s** (12.5 s load) | 72.3 s | **863 ms/f** | — | — | 5.12 s | `peak=0.686`, `rms=0.106` | standalone |
+| **OPPO CPH2069** (`b48cc1f1`) | Snapdragon (`trinket`) · Adreno 610 (Vulkan 1.1 → CPU) · **3.6 GB** | `Qwen3-TTS` standalone (`autoStart: false`) | Cloned (`clone:sfera-ebbasta`, ICL 181f) | **148.23 s** | 147.7 s | **1,107 ms/f** | — | — | 7.60 s | `peak=0.974`, `rms=0.086` | standalone |
 
 **Zero-copy native KV-cache impact (POCO F7, `clone:marco-andreacchio`, ICL 250f):**
 - *Before (JVM copy)*: `600 ms/f` → `1,790 ms/f`, crashing with `OutOfMemoryError` (`55 MB` alloc) around ~115 frames.

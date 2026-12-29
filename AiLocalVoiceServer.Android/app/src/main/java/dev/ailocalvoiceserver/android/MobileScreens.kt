@@ -417,7 +417,7 @@ internal fun VoicesScreen(
         // TTS engine + mode selector
         Card {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(Lang.s("android.voicesTitle", "Voci & Qwen3-TTS"), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
+                Text(Lang.s("android.voicesTitle", "Voci & Motori TTS (100% locale)"), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -432,16 +432,6 @@ internal fun VoicesScreen(
                         onClick = { onTtsProvider(EngineSettings.TTS_QWEN) },
                         label = { Text("Qwen3-TTS INT4") },
                     )
-                    FilterChip(
-                        selected = ttsProvider == EngineSettings.TTS_SUPERTONIC,
-                        onClick = { onTtsProvider(EngineSettings.TTS_SUPERTONIC) },
-                        label = { Text("Supertonic") },
-                    )
-                    FilterChip(
-                        selected = ttsProvider == EngineSettings.TTS_KOKORO,
-                        onClick = { onTtsProvider(EngineSettings.TTS_KOKORO) },
-                        label = { Text("Kokoro") },
-                    )
                 }
 
                 if (ttsProvider == EngineSettings.TTS_QWEN) {
@@ -449,7 +439,7 @@ internal fun VoicesScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
                             "presets" to "Preset (9)",
-                            "clone" to "Clonate",
+                            "clone" to "Clonate (${info.customVoices.size})",
                             "both" to "Entrambe",
                         ).forEach { (id, lbl) ->
                             FilterChip(
@@ -521,9 +511,13 @@ internal fun VoicesScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            Lang.s("android.clonedVoicesTitle", "Voci clonate locali ({count})")
+                            Lang.s("android.clonedVoicesTitle", "Voci clonate Qwen3-TTS ({count})")
                                 .replace("{count}", info.customVoices.size.toString()),
                             fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            "100% locali on-device (importa/esporta .zip compatibile con il server PC).",
+                            style = MaterialTheme.typography.labelSmall,
                         )
                         Text(
                             info.referencesDir,

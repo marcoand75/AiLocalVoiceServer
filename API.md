@@ -146,21 +146,25 @@ Sintesi vocale (OpenAI-compatible). Restituisce un file WAV.
 | `model` | string | no | — | Ignorato (mono-modello) |
 | `input` | string | sì | — | Testo da sintetizzare |
 | `voice` | string | no | default server | Vedi tabella sotto |
-| `response_format` | string | no | `wav` | Solo `wav` |
+| `response_format` | string | no | `wav` | `wav` oppure `opus` (OGG/Opus 48 kHz via `ffmpeg` su PC) |
 | `speed` | float | no | default server | 0.1–5.0 |
 | `language` | string | no | default server | `en`, `it`, `fr`, `es`, `de`, `pt`, … |
+| `effect` | string | no | `none` | `none`, `deep`, `radio`, `robotic`, `echo` |
+| `flow_steps` | int | no | `10` | Solo `VoxCPM2` (`2–32`) |
+| `cfg_scale` | float | no | `2.0` | Solo `VoxCPM2` (`0.5–10.0`) |
 
 **Voci per motore:**
 
 | Motore | `voice` |
 |---|---|
 | Supertonic / Kokoro | indice numerico `0`–`9` oppure `default` |
-| Qwen3-TTS | nome preset (`ryan`, `seth`, …) oppure `clone:nomefile.wav` |
+| Qwen3-TTS | nome preset (`ryan`, `serena`, `vivian`, …) oppure `clone:<id>` |
+| VoxCPM2 *(solo PC)* | preset Voice Design (`design:radio_m`, `design:calda_f`, `design:narratore`, `design:brillante_f`, `design:neutro_m`), descrizione `(testo)` oppure voce clonata condivisa `clone:<id>` |
 | LFM3-Audio / LFM3-Omni | `female` / `male` (se il client manda un valore di un altro motore viene usato quello configurato) |
 
 **Default.** Quando `voice` / `language` / `speed` mancano (o valgono `"default"` / `"auto"`) il server usa le preferenze salvate con `PUT /api/defaults`.
 
-**Formato dell'audio.** L'output è **sempre WAV 24 kHz / 16 bit / mono**, qualunque sia il rate nativo del motore (Supertonic a 44.1 kHz viene ricampionato; LFM3-Omni genera a 24 kHz).
+**Formato dell'audio.** Output **WAV 24 kHz / 16 bit / mono** per tutti i motori tranne **`VoxCPM2`**, che genera **48 kHz nativo** (o **OGG/Opus 48 kHz** con `response_format: "opus"` se `ffmpeg` è disponibile). Su **Android** sono supportati esclusivamente i motori locali on-device (`LFM3-Omni` e `Qwen3-TTS Base INT4`, zero failover remoto).
 
 **Response 200:** `Content-Type: audio/wav`, body = file WAV (`RIFF…WAVE`).
 **Response 503:** TTS non caricato.
@@ -473,6 +477,10 @@ Endpoint di gestione delle voci clonate:
 - `GET /api/tts/qwen/voices/{id}/audio` — anteprima `reference.wav`.
 - `POST /api/tts/qwen/voices/{id}/encode` — pre-codifica/ricodifica `embedding.f32` e `codes.bin`.
 - `POST /api/tts/qwen/voices/encode-all` — pre-codifica tutte le voci incomplete.
+- `GET /api/tts/qwen/voices/{id}/export` — esporta un pacchetto `.zip` portatile (`profile.json`, `reference.wav`, `embedding.f32`, `codes.bin`) condivisibile tra PC e Android.
+- `POST /api/tts/qwen/voices/import` (`multipart/form-data`: `file`) — importa un pacchetto `.zip` di voce clonata.
+
+> Le voci clonate in `<Models:BasePath>/tts/qwen/voices/<id>/` sono **condivise** automaticamente tra **Qwen3-TTS** (pre-codifica ONNX) e **VoxCPM2** (PC: stesso `reference.wav` ricampionato e in cache a 16 kHz mono via `speaker_ref_b64`, nessuna trascrizione richiesta).
 
 ### 4.10 `POST /api/tts/qwen/download-base`
 

@@ -47,6 +47,9 @@ public sealed class AppEngineSettings
     /// <summary>The LFM3-Audio TTS engine (used when TtsProvider is "lfm3").</summary>
     public Lfm3TtsSettings? Lfm3 { get; set; }
 
+    /// <summary>The VoxCPM2 48 kHz TTS engine (used when TtsProvider is "voxcpm2").</summary>
+    public VoxCpm2TtsSettings? VoxCpm2 { get; set; }
+
     /// <summary>The LFM3-Audio STT engine (used when SttProvider is "lfm3").</summary>
     public Lfm3SttSettings? SttLfm3 { get; set; }
 
@@ -80,6 +83,37 @@ public sealed class Lfm3TtsSettings : Lfm3SettingsBase
     public int? MaxChars { get; set; }
     /// <summary>Silence (ms) inserted between two chunks.</summary>
     public int? GapMs { get; set; }
+}
+
+/// <summary>The VoxCPM2 48 kHz TTS engine: GGUF + BF16 mmproj via llama-server sidecar or llama-tts (voice cloning).</summary>
+public sealed class VoxCpm2TtsSettings
+{
+    /// <summary>Backbone GGUF (empty: auto-detect Models:BasePath/tts/voxcpm2/VoxCPM2-Q8_0.gguf).</summary>
+    public string? Model { get; set; }
+    /// <summary>Acoustic mmproj GGUF (empty: auto-detect Models:BasePath/tts/voxcpm2/mmproj-VoxCPM2-BF16.gguf).</summary>
+    public string? Mmproj { get; set; }
+    /// <summary>Local sidecar port for llama-server (default 18085).</summary>
+    public int? Port { get; set; }
+    /// <summary>Layers offloaded to GPU (0 = strict CPU only).</summary>
+    public int? NGpuLayers { get; set; }
+    /// <summary>CPU threads.</summary>
+    public int? Threads { get; set; }
+    /// <summary>Flow-matching Euler steps (2..32; default 10 GPU / 5 CPU).</summary>
+    public int? FlowSteps { get; set; }
+    /// <summary>Classifier-free guidance scale (default 2.0).</summary>
+    public float? CfgScale { get; set; }
+    /// <summary>Flow-matching noise temperature (default 1.0).</summary>
+    public float? Temperature { get; set; }
+    /// <summary>Default voice: design:radio_m, clone:&lt;id&gt;, or custom (description).</summary>
+    public string? Voice { get; set; }
+    /// <summary>Max characters per chunk (140..220 recommended for Italian).</summary>
+    public int? MaxChars { get; set; }
+    /// <summary>Crossfade duration (ms) between chunks (default 15 ms).</summary>
+    public int? CrossfadeMs { get; set; }
+    /// <summary>Optional audio post-effect: none, deep, radio, robotic or echo.</summary>
+    public string? Effects { get; set; }
+    /// <summary>Folder of llama-server.exe / llama-tts.exe (empty: bundled build).</summary>
+    public string? LlamaDir { get; set; }
 }
 
 /// <summary>The LFM3-Audio STT engine: llama-server with the audio projector.</summary>

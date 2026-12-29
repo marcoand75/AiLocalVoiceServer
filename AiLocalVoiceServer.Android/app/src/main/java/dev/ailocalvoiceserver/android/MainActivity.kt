@@ -184,7 +184,6 @@ private fun Dashboard() {
     // Per-engine tunables, like the desktop Models:Llm/Stt/Tts sections.
     var temperature by remember { mutableFloatStateOf(initialSettings.llm.temperature) }
     var speed by remember { mutableFloatStateOf(initialSettings.tts.speed) }
-    var steps by remember { mutableFloatStateOf(initialSettings.tts.steps.toFloat()) }
     var translate by remember { mutableStateOf(initialSettings.stt.translate) }
     val customSystemPrompt = remember { initialSettings.llm.systemPrompt }
 
@@ -254,7 +253,6 @@ private fun Dashboard() {
             voice = voice,
             language = language,
             speed = speed,
-            steps = steps.toInt(),
             qwenMode = qwenMode,
             qwenVariant = "0.6b_int4",
             qwenEffect = qwenEffect,
@@ -274,7 +272,7 @@ private fun Dashboard() {
     LaunchedEffect(
         llmProvider, sttProvider, ttsProvider, qwenMode, qwenEffect, defaultPromptId,
         language, voice, gpuLayers, port, bindAddress, autoStart, keepScreenOn,
-        temperature, speed, steps, translate,
+        temperature, speed, translate,
     ) {
         val snap = currentSettings()
         ApiServer.settings = snap
@@ -534,7 +532,6 @@ private fun Dashboard() {
                 voices = voices,
                 temperature = temperature, onTemperature = { temperature = it },
                 speed = speed, onSpeed = { speed = it },
-                steps = steps, onSteps = { steps = it },
                 translate = translate, onTranslate = { translate = it },
                 autoStart = autoStart, onAutoStart = {
                     autoStart = it
@@ -632,7 +629,6 @@ private fun EngineScreen(
     voices: List<TtsVoiceInfo>,
     temperature: Float, onTemperature: (Float) -> Unit,
     speed: Float, onSpeed: (Float) -> Unit,
-    steps: Float, onSteps: (Float) -> Unit,
     translate: Boolean, onTranslate: (Boolean) -> Unit,
     autoStart: Boolean, onAutoStart: (Boolean) -> Unit,
     loaded: Boolean, serverUp: Boolean, busy: Boolean, status: String, backend: String,
@@ -687,14 +683,9 @@ private fun EngineScreen(
                 Text("STT", style = MaterialTheme.typography.labelMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
-                        selected = sttProvider == EngineSettings.PROVIDER_OMNI,
+                        selected = true,
                         onClick = { onSttProvider(EngineSettings.PROVIDER_OMNI) },
-                        label = { Text("Omni") },
-                    )
-                    FilterChip(
-                        selected = sttProvider == EngineSettings.PROVIDER_SHERPA,
-                        onClick = { onSttProvider(EngineSettings.PROVIDER_SHERPA) },
-                        label = { Text("Sherpa-onnx") },
+                        label = { Text("LFM3-Omni (locale)") },
                     )
                 }
                 Text("TTS", style = MaterialTheme.typography.labelMedium)
@@ -711,16 +702,6 @@ private fun EngineScreen(
                         selected = ttsProvider == EngineSettings.TTS_QWEN,
                         onClick = { onTtsProvider(EngineSettings.TTS_QWEN) },
                         label = { Text("Qwen3-TTS INT4") },
-                    )
-                    FilterChip(
-                        selected = ttsProvider == EngineSettings.TTS_SUPERTONIC,
-                        onClick = { onTtsProvider(EngineSettings.TTS_SUPERTONIC) },
-                        label = { Text("Supertonic") },
-                    )
-                    FilterChip(
-                        selected = ttsProvider == EngineSettings.TTS_KOKORO,
-                        onClick = { onTtsProvider(EngineSettings.TTS_KOKORO) },
-                        label = { Text("Kokoro") },
                     )
                 }
                 Text(Lang.s("android.languageName", "Lingua"), style = MaterialTheme.typography.labelMedium)
@@ -773,13 +754,6 @@ private fun EngineScreen(
                     style = MaterialTheme.typography.labelMedium,
                 )
                 Slider(value = speed, onValueChange = onSpeed, valueRange = 0.5f..2f)
-                if (ttsProvider == EngineSettings.TTS_SUPERTONIC) {
-                    Text(
-                        "${Lang.s("android.supertonicSteps", "Supertonic · step")} %d".format(steps.toInt()),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                    Slider(value = steps, onValueChange = onSteps, valueRange = 4f..32f)
-                }
             }
         }
 

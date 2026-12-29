@@ -130,7 +130,7 @@ public sealed class RealtimeSession : IAsyncDisposable
             }, ct);
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromSeconds(180));
+            timeout.CancelAfter(TimeSpan.FromSeconds(600));
             return await completion.Task.WaitAsync(timeout.Token);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)

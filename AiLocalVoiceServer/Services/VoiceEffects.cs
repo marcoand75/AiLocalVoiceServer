@@ -73,7 +73,7 @@ public static class VoiceEffects
             if (process == null) return wavPath;
 
             var error = process.StandardError.ReadToEnd();
-            if (!process.WaitForExit(60_000))
+            if (!process.WaitForExit(180_000))
             {
                 try { process.Kill(entireProcessTree: true); } catch { }
                 logger.LogWarning("ffmpeg effects timed out");

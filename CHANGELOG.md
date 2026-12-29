@@ -3,6 +3,36 @@
 Tutte le modifiche principali del progetto seguono **SemVer** (`MAJOR.MINOR.PATCH`).
 Le note di rilascio complete bilingue si trovano in [`docs/RELEASE_NOTES/`](docs/RELEASE_NOTES/).
 
+## [1.3.2] - 2026-12-29
+
+### Aggiunto (Desktop PC)
+- **Motore TTS `VoxCPM2` (48 kHz nativo)** (`VoxCpm2Engine.cs`, `ggml-org/VoxCPM2-GGUF`: `VoxCPM2-Q8_0.gguf` + `mmproj-VoxCPM2-BF16.gguf`):
+  - Sidecar gestito `llama-server.exe` sotto Job Object (`ProcessGuard.Assign`) con healthcheck e auto-restart.
+  - **5 preset Voice Design** (`design:radio_m`, `design:calda_f`, `design:narratore`, `design:brillante_f`, `design:neutro_m`) più descrizioni libere `(descrizione)`.
+  - **Condivisione trasparente delle voci clonate** con `Qwen3-TTS` (`QwenVoiceStore` `reference.wav`, nessuna trascrizione necessaria e nessuna rigenerazione richiesta).
+  - Chunker italiano (140–220 char), stitching con crossfade 15 ms, guardia anti-loop con retry su `seed`, post-fx audio e transcodifica **`response_format: "opus"`** (48 kHz via `ffmpeg`).
+  - Nuove voci nel catalogo download (`voxcpm2-q8`, `voxcpm2-mmproj-bf16`).
+- **Impostazioni PC riorganizzate in 6 sottotab** (`#settingsTabs`): `Riepilogo` (3 card live cliccabili + percorsi), `LLM · Chat`, `STT · Microfono`, `TTS · Voce`, `Voci clonate` (sempre accessibile con contatore live e strip compatibilità Qwen/VoxCPM2) e `Generale & Prompt`.
+
+### Ottimizzato
+- **Clonazione `VoxCPM2` zero-reload via HTTP `/tts` (`speaker_ref_b64`)** sul `llama-server` già attivo (con fallback automatico a `llama-tts.exe` solo se non supportato):
+  - Elimina il secondo processo `llama-tts.exe` (~4,9 GB RAM duplicata) e il ricaricamento da disco ad ogni chunk.
+  - Cache in memoria `16 kHz mono` (max 30 s) → base64 invalidata su dimensione/timestamp del file.
+  - Benchmark CPU strict (`clone:sfera-ebbasta`, 48 kHz): da **93,26 s** (+ ~4,9 GB CLI) a **47,60 s** (`llama_tts_spawned=False`, ~**2× più veloce**, **~5,7 GB picco RAM in meno**).
+- **Riduzione KV cache sui sidecar audio** (`-c 4096 -np 1` su `VoxCPM2` e `LFM3-Audio STT`): RAM sidecar `VoxCPM2` da `5.864 MB WS / 5.989 MB Priv` a `3.752 MB WS` all'avvio (`5.065 MB WS` post-sintesi).
+- **Fast-path `Qwen3-TTS`**: evita copia e ricampionamento di `reference.wav` quando `embedding.f32`, `codes.bin` e `refText` sono già presenti.
+- **Timeout interni estesi** per sintesi lunghe su GPU/CPU: `VoxCPM2` HTTP/CLI **20 min** (startup **5 min**, transcodifica Opus **2 min**), `LFM3-Audio` CLI **20 min**, `VoiceEffects` **3 min**, `OmniRealtimeService` **10 min**.
+
+### Modificato (Android — 100% locale)
+- Rimossi completamente inoltro/failover remoto `VoxCPM2` (`voxRemoteUrl`, `voxFallback`, `tryRemoteVoxCpm2`) e opzioni dei motori non inclusi nell'APK (`Supertonic`, `Kokoro`, `Parakeet / sherpa-onnx`) da UI, API e dashboard integrata (`EngineSettings.kt`, `ApiServer.kt`, `MainActivity.kt`, `MobileScreens.kt`, `PlaygroundChatScreen.kt`, `DashboardPage.kt`).
+- Aggiunto `EngineSettings.sanitize()` in `SettingsStore.kt` e `POST/PUT /api/settings` per migrare automaticamente impostazioni legacy salvate verso motori locali validi (`LFM3-Omni` / `Qwen3-TTS Base INT4`).
+- Aggiunti benchmark reali **OPPO `CPH2069`** (`3.6 GB` RAM, standalone `Qwen3-TTS`) in `docs/ANDROID.md`.
+
+### Corretto
+- Fix typo `state.qwenVoices?.cloned` → `state.qwenVoicesData?.cloned` in `syncVoxVoiceOptions()` e visibilità permanente della libreria voci clonate condivise.
+- Fix etichetta `/health` per `VoxCPM2 (48 kHz)`.
+- Fix launcher Windows system tray (`run-ailocal.bat`, `scripts/launcher.ps1`): `-STA` senza `/b`, auto-attach a server già attivo e wakeup via `EventWaitHandle`.
+
 ## [1.3.1] - 2026-12-28
 
 ### Aggiunto

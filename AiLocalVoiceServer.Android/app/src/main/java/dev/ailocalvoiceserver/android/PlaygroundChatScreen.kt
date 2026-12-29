@@ -304,10 +304,10 @@ internal fun PlaygroundChatScreen(
         ?: selectedPromptId
 
     val qwenReady = qwenInfo.baseAvailable || QwenTtsEngine.loaded
-    val canSpeak = if (ttsProvider == EngineSettings.TTS_QWEN || voice.startsWith("clone:") || QwenVoiceStore.isPresetVoice(voice)) {
-        qwenReady
-    } else {
-        loaded
+    val canSpeak = when {
+        ttsProvider == EngineSettings.TTS_QWEN || voice.startsWith("clone:") || QwenVoiceStore.isPresetVoice(voice) ->
+            qwenReady
+        else -> loaded
     }
 
     fun playAudio(msgId: Long, wav: ByteArray) {
@@ -326,7 +326,8 @@ internal fun PlaygroundChatScreen(
             return
         }
         onBusyChange(true)
-        phaseText = "🔊 Sintesi (${if (ttsProvider == EngineSettings.TTS_QWEN) "Qwen3-TTS" else "Omni"} · $currentVoiceLabel)…"
+        val engineLabel = if (ttsProvider == EngineSettings.TTS_QWEN) "Qwen3-TTS" else "Omni"
+        phaseText = "🔊 Sintesi ($engineLabel · $currentVoiceLabel)…"
         scope.launch {
             val t0 = System.currentTimeMillis()
             try {
@@ -600,7 +601,12 @@ internal fun PlaygroundChatScreen(
                     ) {
                         SummaryBadge(if (ttsOnlyMode) "Solo TTS" else "Chat LLM")
                         SummaryBadge(language.uppercase())
-                        SummaryBadge(if (ttsProvider == EngineSettings.TTS_QWEN) "Qwen · $currentVoiceLabel" else "Omni · $currentVoiceLabel")
+                        SummaryBadge(
+                            when (ttsProvider) {
+                                EngineSettings.TTS_QWEN -> "Qwen · $currentVoiceLabel"
+                                else -> "Omni · $currentVoiceLabel"
+                            }
+                        )
                         if (qwenEffect != "none") SummaryBadge("FX: $qwenEffect")
                         if (kotlin.math.abs(speed - 1.0f) >= 0.05f) SummaryBadge("%.2f×".format(speed))
                     }
@@ -691,10 +697,14 @@ internal fun PlaygroundChatScreen(
                             )
                         }
 
-                        // Qwen Mode selector
+                        // Voice filter (Preset / Cloned / Both) for local Qwen3-TTS
                         if (ttsProvider == EngineSettings.TTS_QWEN) {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf("presets" to "Preset (9)", "clone" to "Clonate", "both" to "Entrambe").forEach { (id, lbl) ->
+                                listOf(
+                                    "presets" to "Preset (9)",
+                                    "clone" to "Clonate (${qwenInfo.customVoices.size})",
+                                    "both" to "Entrambe",
+                                ).forEach { (id, lbl) ->
                                     FilterChip(
                                         selected = qwenMode == id,
                                         onClick = { onQwenMode(id) },

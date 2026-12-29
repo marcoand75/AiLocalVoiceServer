@@ -24,6 +24,7 @@ public static class HealthEndpoints
                 "qwen3-tts" => "Qwen3-TTS",
                 "lfm3-audio" => "LFM3-Audio",
                 "lfm3-omni" => "LFM3-Omni",
+                "voxcpm2" => "VoxCPM2 (48 kHz)",
                 _ => "nessun motore TTS"
             };
             var llmName = isOmni ? "LFM3-Omni" : "LLM (GGUF)";

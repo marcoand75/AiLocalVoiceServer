@@ -18,7 +18,7 @@ Motori:
 |---|---|
 | **LLM** | `llama-server` (llama.cpp, GGUF) · **LFM3-Omni-2B** in modalità omni |
 | **STT** | **Parakeet** (sherpa-onnx, CPU/CUDA) · **LFM3-Audio** · **LFM3-Omni** (llama.cpp) |
-| **TTS** | **Supertonic** / **Kokoro** (sherpa-onnx) · **Qwen3-TTS** (ONNX, voci clonate) · **LFM3-Audio** / **LFM3-Omni** (GGUF) |
+| **TTS** | **Supertonic** / **Kokoro** (sherpa-onnx) · **Qwen3-TTS** (ONNX, voci clonate) · **VoxCPM2** (48 kHz nativo, GGUF + mmproj BF16, voci clonate condivise) · **LFM3-Audio** / **LFM3-Omni** (GGUF) |
 
 Audio via `NAudio` (PCM 16 kHz/16-bit/mono + chunking VAD Silero), persistenza di profili, storico e impostazioni (SQLite + JSON locale). Documentazione API completa in [`API.md`](API.md) (italiano) e [`API.en.md`](API.en.md) (inglese).
 
@@ -46,9 +46,11 @@ Audio via `NAudio` (PCM 16 kHz/16-bit/mono + chunking VAD Silero), persistenza d
 
 ### App Android
 
-La stessa app del desktop sul telefono: LLM/STT/TTS, dashboard web, log con timestamp e
-motore. Backend GGML come plugin (`GGML_BACKEND_DL=ON`), contesto adattivo
-`fa+q8_0 → fa+f16 → f16`, prefill a chunk. Dettagli in [`docs/ANDROID.md`](docs/ANDROID.md).
+App **100% locale on-device** (nessun failover verso server remoti): espone esclusivamente i motori realmente inclusi nell'APK (**`LFM3-Omni`** per chat/STT/TTS, **GGUF solo testo** per chat, **`Qwen3-TTS Base INT4`** su ONNX CPU con 9 preset + voci clonate ICL). Backend GGML come plugin (`GGML_BACKEND_DL=ON`), contesto adattivo `fa+q8_0 → fa+f16 → f16`, prefill a chunk. Dettagli e benchmark reali (POCO F7, Redmi Note 9, OPPO CPH2069) in [`docs/ANDROID.md`](docs/ANDROID.md).
+
+### Dashboard & Impostazioni PC
+
+La pagina **Impostazioni** è organizzata in **6 sottotab** (`Riepilogo`, `LLM · Chat`, `STT · Microfono`, `TTS · Voce`, `Voci clonate`, `Generale & Prompt`) con riepilogo cliccabile live dei motori. La libreria **voci clonate** (`tts/qwen/voices/<id>/`) è condivisa tra **Qwen3-TTS** (pre-codifica ONNX `embedding.f32` + `codes.bin`) e **VoxCPM2** (riutilizzo diretto dello stesso `reference.wav` via `speaker_ref_b64` sul sidecar `llama-server`, cache automatica a 16 kHz mono, `-c 4096 -np 1`, nessuna trascrizione necessaria).
 
 ### Rilascio
 
@@ -111,7 +113,8 @@ models/                      ← cartella alla RADICE del repo (accanto ad AiLoc
 └── tts/
     ├── kokoro-en-v0_19/                     (Kokoro, inglese)
     ├── sherpa-onnx-supertonic-3-tts-int8-2026-05-11/  (Supertonic, multilingua)
-    └── qwen/                                (Qwen3-TTS, opzionale, scaricabile)
+    ├── qwen/                                (Qwen3-TTS + voices/ condivise con VoxCPM2)
+    └── voxcpm2/                             (VoxCPM2-Q8_0.gguf + mmproj-VoxCPM2-BF16.gguf)
 ```
 
 I percorsi sono configurabili in `AiLocalVoiceServer/appsettings.json` (sezioni `Models:*`). Il `Models:BasePath` di default è `../models`, risolto rispetto alla directory di contenuto (`AiLocalVoiceServer/`), alla directory dell'eseguibile e alla directory corrente: la prima esistente vince.

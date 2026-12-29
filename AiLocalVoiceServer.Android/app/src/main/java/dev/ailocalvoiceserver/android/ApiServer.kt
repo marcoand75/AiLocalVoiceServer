@@ -284,14 +284,14 @@ object ApiServer {
             call.respond(ApiServer.settings)
         }
         post("/api/settings") {
-            val incoming = call.receive<EngineSettings>()
+            val incoming = call.receive<EngineSettings>().sanitize()
             ApiServer.settings = incoming
             ApiServer.settingsSaver?.invoke(incoming)
             ApiServer.onDataChanged?.invoke()
             call.respond(incoming)
         }
         put("/api/settings") {
-            val incoming = call.receive<EngineSettings>()
+            val incoming = call.receive<EngineSettings>().sanitize()
             ApiServer.settings = incoming
             ApiServer.settingsSaver?.invoke(incoming)
             ApiServer.onDataChanged?.invoke()
@@ -1057,9 +1057,9 @@ object ApiServer {
     }
 
     /**
-     * Unified TTS router: uses on-device Qwen3-TTS Base INT4 (ONNX Runtime CPU, native zero-copy KV-cache)
-     * whenever provider == "qwen", voice starts with "clone:", or voice matches one of the 9 Qwen presets.
-     * Supports both full ICL cloned voices and x-vector preset voices, plus pure-Kotlin effects & speed.
+     * Unified local-only TTS router (no remote server forwarding / no failover):
+     * - Qwen3-TTS Base INT4 runs locally on-device (ONNX Runtime CPU, zero-copy native KV-cache).
+     * - LFM3-Omni runs locally on-device (llama.cpp /tts).
      */
     internal fun synthesizeSpeech(
         text: String,
@@ -1069,6 +1069,12 @@ object ApiServer {
         speed: Float = 1.0f,
     ): ByteArray {
         val cleanVoice = voice.trim()
+        if (cleanVoice.startsWith("design:", ignoreCase = true) || cleanVoice.startsWith("(")) {
+            throw IllegalArgumentException(
+                "Le voci Voice Design / VoxCPM2 non sono supportate su Android: usa una voce Qwen3-TTS o LFM3-Omni locale."
+            )
+        }
+
         val isPreset = QwenVoiceStore.isPresetVoice(cleanVoice)
         val useQwen = ApiServer.settings.tts.provider == EngineSettings.TTS_QWEN ||
             cleanVoice.startsWith("clone:", ignoreCase = true) ||
@@ -1079,6 +1085,18 @@ object ApiServer {
             val raw = LlamaEngine.speak(text, cleanVoice, language)
             return VoiceEffects.apply(raw, effect, speed)
         }
+
+        return synthesizeLocalQwen(text, cleanVoice, language, effect, speed)
+    }
+
+    private fun synthesizeLocalQwen(
+        text: String,
+        cleanVoice: String,
+        language: String,
+        effect: String? = null,
+        speed: Float = 1.0f,
+    ): ByteArray {
+        val isPreset = QwenVoiceStore.isPresetVoice(cleanVoice)
 
         val ctx = ApiServer.appContext ?: throw IllegalStateException("Context Android non disponibile.")
         val baseDir = QwenVoiceStore.findBaseInt4Dir(ctx)

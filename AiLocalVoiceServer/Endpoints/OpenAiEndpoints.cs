@@ -133,6 +133,22 @@ public static class OpenAiEndpoints
             try
             {
                 wav = await tts.SynthesizeToWavAsync(req.Input, voice, language, speed, ct);
+                if (!string.IsNullOrWhiteSpace(req.Effect) && VoiceEffects.Normalize(req.Effect) != "none")
+                {
+                    var tmp = Path.Combine(Path.GetTempPath(), $"ailocal-fxin-{Guid.NewGuid():N}.wav");
+                    try
+                    {
+                        await File.WriteAllBytesAsync(tmp, wav, ct);
+                        var sr = wav.Length > 28 ? BitConverter.ToInt32(wav, 24) : 24000;
+                        var outPath = VoiceEffects.Apply(app.Logger, tmp, req.Effect, sr > 0 ? sr : 24000);
+                        if (outPath != tmp && File.Exists(outPath))
+                        {
+                            wav = await File.ReadAllBytesAsync(outPath, ct);
+                            try { File.Delete(outPath); } catch { }
+                        }
+                    }
+                    finally { try { File.Delete(tmp); } catch { } }
+                }
             }
             catch (ModelNotLoadedException ex)
             {
@@ -141,6 +157,13 @@ public static class OpenAiEndpoints
             catch (InvalidOperationException ex)
             {
                 return Results.BadRequest(new { error = ex.Message });
+            }
+
+            if (string.Equals(req.ResponseFormat, "opus", StringComparison.OrdinalIgnoreCase))
+            {
+                var opus = VoxCpm2Engine.TryTranscodeToOpus(app.Logger, wav, 64);
+                if (opus != null)
+                    return Results.File(opus, "audio/ogg; codecs=opus", "speech.ogg");
             }
 
             return Results.File(wav, "audio/wav", "speech.wav");

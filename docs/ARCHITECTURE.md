@@ -30,8 +30,9 @@ GGUF       ONNX         ONNX / GGUF
 
 ### Formati
 
-- **GGUF**: llama.cpp / llama-server, LFM3-Omni, LFM3-Audio.
-- **ONNX**: sherpa-onnx (Parakeet, Supertonic, Kokoro), Qwen3-TTS.
+- **GGUF**: llama.cpp / llama-server (`-c 4096 -np 1` sui sidecar audio), LFM3-Omni, LFM3-Audio, **VoxCPM2** (48 kHz nativo, `speaker_ref_b64` zero-reload cloning).
+- **ONNX**: sherpa-onnx (Parakeet, Supertonic, Kokoro), Qwen3-TTS (`embedding.f32` + `codes.bin` pre-codificati; `reference.wav` condiviso con VoxCPM2).
+- **Android (100% locale)**: `LFM3-Omni` / GGUF solo testo (JNI `llama.cpp`) + `Qwen3-TTS Base INT4` (`onnxruntime-android`, zero-copy KV-cache). Nessun failover su server remoti; motori solo-desktop esclusi.
 
 ### Contratto API
 
@@ -81,8 +82,9 @@ GGUF       ONNX         ONNX / GGUF
 
 ### Formats
 
-- **GGUF**: llama.cpp / llama-server, LFM3-Omni, LFM3-Audio.
-- **ONNX**: sherpa-onnx (Parakeet, Supertonic, Kokoro), Qwen3-TTS.
+- **GGUF**: llama.cpp / llama-server (`-c 4096 -np 1` sui sidecar audio), LFM3-Omni, LFM3-Audio, **VoxCPM2** (48 kHz nativo, `speaker_ref_b64` zero-reload cloning).
+- **ONNX**: sherpa-onnx (Parakeet, Supertonic, Kokoro), Qwen3-TTS (`embedding.f32` + `codes.bin` pre-codificati; `reference.wav` condiviso con VoxCPM2).
+- **Android (100% locale)**: `LFM3-Omni` / GGUF solo testo (JNI `llama.cpp`) + `Qwen3-TTS Base INT4` (`onnxruntime-android`, zero-copy KV-cache). Nessun failover su server remoti; motori solo-desktop esclusi.
 
 ### API contract
 

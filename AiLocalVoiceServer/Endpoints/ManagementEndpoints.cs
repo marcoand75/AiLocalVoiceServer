@@ -78,7 +78,8 @@ public static class ManagementEndpoints
                 || beforeEngines.Qwen?.Speaker != afterEngines.Qwen?.Speaker
                 || beforeEngines.Qwen?.Effects != afterEngines.Qwen?.Effects
                 || beforeEngines.Qwen?.ReferencesDir != afterEngines.Qwen?.ReferencesDir
-                || EngineSettingsComparer.SameTtsLfm3(beforeEngines.Lfm3, afterEngines.Lfm3) == false;
+                || EngineSettingsComparer.SameTtsLfm3(beforeEngines.Lfm3, afterEngines.Lfm3) == false
+                || EngineSettingsComparer.SameVoxCpm2(beforeEngines.VoxCpm2, afterEngines.VoxCpm2) == false;
 
             var reloaded = new List<string>();
             try
@@ -836,4 +837,19 @@ internal static class EngineSettingsComparer
         && a?.AudioRepeatPenalty == b?.AudioRepeatPenalty
         && a?.TtsMaxChars == b?.TtsMaxChars
         && a?.TtsGapMs == b?.TtsGapMs;
+
+    public static bool SameVoxCpm2(VoxCpm2TtsSettings? a, VoxCpm2TtsSettings? b) =>
+        string.Equals(a?.Model, b?.Model, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(a?.Mmproj, b?.Mmproj, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(a?.LlamaDir, b?.LlamaDir, StringComparison.OrdinalIgnoreCase)
+        && a?.Port == b?.Port
+        && a?.NGpuLayers == b?.NGpuLayers
+        && a?.Threads == b?.Threads
+        && a?.FlowSteps == b?.FlowSteps
+        && a?.CfgScale == b?.CfgScale
+        && a?.Temperature == b?.Temperature
+        && string.Equals(a?.Voice, b?.Voice, StringComparison.OrdinalIgnoreCase)
+        && a?.MaxChars == b?.MaxChars
+        && a?.CrossfadeMs == b?.CrossfadeMs
+        && string.Equals(a?.Effects, b?.Effects, StringComparison.OrdinalIgnoreCase);
 }

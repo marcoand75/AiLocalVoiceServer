@@ -24,6 +24,6 @@ if "%SERVER_EXE%"=="" (
 )
 
 set "ICON=%ROOT%assets\ailocal.ico"
-start "" /b powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%ROOT%scripts\launcher.ps1" -ServerExe "%SERVER_EXE%" -Port "%AILOCAL_PORT%" -Icon "%ICON%"
+start "" powershell.exe -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "%ROOT%scripts\launcher.ps1" -ServerExe "%SERVER_EXE%" -Port "%AILOCAL_PORT%" -Icon "%ICON%"
 
 endlocal

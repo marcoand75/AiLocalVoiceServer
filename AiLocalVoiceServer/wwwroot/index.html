@@ -830,6 +830,46 @@
   .pane { display: none; }
   .pane.active { display: block; }
 
+  /* ----------------------------- settings sub-tabs ----------------------------- */
+  .stab-pane[hidden] { display: none !important; }
+  .settings-tabs {
+    position: sticky; top: 0; z-index: 8;
+    background: var(--bg); padding: 4px 0 10px; margin-bottom: 10px;
+    border-bottom: 1px solid var(--stroke);
+  }
+  .stab-count {
+    font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
+    background: var(--surface-alt); color: var(--muted);
+  }
+  .tab-pill.active .stab-count { background: var(--accent-soft, rgba(79,70,229,.12)); color: var(--accent); }
+  .settings-summary-grid {
+    display: grid; gap: 12px; margin-bottom: 14px;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  }
+  .engine-summary-card {
+    display: flex; flex-direction: column; gap: 8px; text-align: left; width: 100%;
+    padding: 14px 16px; border-radius: var(--radius);
+    background: var(--surface); border: 1px solid var(--stroke);
+    box-shadow: var(--shadow); cursor: pointer; color: var(--text);
+    transition: border-color .14s ease, transform .14s ease, box-shadow .14s ease;
+  }
+  .engine-summary-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .engine-summary-card .esc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .engine-summary-card .esc-title { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .engine-summary-card .esc-name { font-size: 16px; font-weight: 700; letter-spacing: -.01em; }
+  .engine-summary-card .esc-meta { font-size: 12px; color: var(--muted); line-height: 1.4; }
+  .engine-summary-card .esc-cta { margin-top: auto; padding-top: 4px; font-size: 12px; font-weight: 600; color: var(--accent); }
+  .compat-strip {
+    display: grid; gap: 10px; margin-bottom: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  }
+  .compat-pill {
+    padding: 10px 12px; border-radius: var(--radius-sm);
+    background: var(--surface); border: 1px solid var(--stroke);
+    font-size: 12px; line-height: 1.45;
+  }
+  .compat-pill strong { display: block; margin-bottom: 2px; font-size: 12.5px; }
+
   .log {
     font-family: var(--mono); font-size: 11.5px;
     background: var(--surface-alt);
@@ -1152,7 +1192,7 @@
         <div class="view-head">
           <div>
             <h1 data-i18n="settings.title">Impostazioni</h1>
-            <p data-i18n="settings.subtitle">Configurazione chiara e ordinata: percorsi, motori e preferenze globali.</p>
+            <p data-i18n="settings.subtitle">Configurazione organizzata per sezioni: panoramica, motori, voci clonate e preferenze globali.</p>
           </div>
           <div class="card-head-tools">
             <button class="btn ghost sm" id="settingsDiscardTop" data-i18n="settings.discard">Scarta le modifiche</button>
@@ -1160,8 +1200,20 @@
           </div>
         </div>
 
-        <!-- ======================= CARTELLE E PERCORSI ======================= -->
-        <div class="card">
+        <div class="tabs settings-tabs" id="settingsTabs" role="tablist" aria-label="Sezioni impostazioni">
+          <button type="button" class="tab-pill active" data-stab="overview" role="tab" aria-selected="true"><span class="ico" data-icon="home"></span><span>Riepilogo</span></button>
+          <button type="button" class="tab-pill" data-stab="llm" role="tab" aria-selected="false"><span class="ico" data-icon="cpu"></span><span>LLM · Chat</span></button>
+          <button type="button" class="tab-pill" data-stab="stt" role="tab" aria-selected="false"><span class="ico" data-icon="mic"></span><span>STT · Microfono</span></button>
+          <button type="button" class="tab-pill" data-stab="tts" role="tab" aria-selected="false"><span class="ico" data-icon="speaker"></span><span>TTS · Voce</span></button>
+          <button type="button" class="tab-pill" data-stab="voices" role="tab" aria-selected="false"><span class="ico" data-icon="robot"></span><span>Voci clonate</span><span class="stab-count" id="qvTabCount">0</span></button>
+          <button type="button" class="tab-pill" data-stab="general" role="tab" aria-selected="false"><span class="ico" data-icon="chat"></span><span>Generale &amp; Prompt</span></button>
+        </div>
+
+        <!-- ======================= TAB: RIEPILOGO ======================= -->
+        <div class="stab-pane" data-stab-pane="overview">
+          <div class="settings-summary-grid" id="settingsSummaryGrid"></div>
+
+          <div class="card">
           <div class="card-head">
             <h2><span class="ico" data-icon="folder"></span><span data-i18n="settings.card.paths">Cartelle e percorsi</span></h2>
             <button type="button" class="btn ghost sm" id="verifyPathsBtn" data-i18n="settings.verifyPaths">Verifica percorsi</button>
@@ -1183,9 +1235,11 @@
             <span data-i18n="settings.localFile">File locale delle impostazioni</span>:
             <code id="settingsPath">…</code>
           </p>
+          </div>
         </div>
 
-        <!-- ======================= MOTORE LLM ======================= -->
+        <!-- ======================= TAB: MOTORE LLM ======================= -->
+        <div class="stab-pane" data-stab-pane="llm" hidden>
         <div class="card">
           <div class="card-head">
             <h2><span class="ico" data-icon="cpu"></span><span data-i18n="settings.card.llm">Motore LLM</span></h2>
@@ -1338,8 +1392,10 @@
             </details>
           </div>
         </div>
+        </div>
 
-        <!-- ======================= MOTORE STT ======================= -->
+        <!-- ======================= TAB: MOTORE STT ======================= -->
+        <div class="stab-pane" data-stab-pane="stt" hidden>
         <div class="card">
           <div class="card-head">
             <h2><span class="ico" data-icon="mic"></span><span data-i18n="settings.card.stt">Motore STT</span></h2>
@@ -1435,8 +1491,10 @@
             </details>
           </div>
         </div>
+        </div>
 
-        <!-- ======================= MOTORE TTS ======================= -->
+        <!-- ======================= TAB: MOTORE TTS ======================= -->
+        <div class="stab-pane" data-stab-pane="tts" hidden>
         <div class="card">
           <div class="card-head">
             <h2><span class="ico" data-icon="speaker"></span><span data-i18n="settings.card.tts">Motore TTS</span></h2>
@@ -1469,6 +1527,11 @@
             <button type="button" class="engine-tile" data-tts-engine="lfm3" aria-pressed="false">
               <span class="ico" data-icon="layers" aria-hidden="true"></span>
               <span><strong>LFM3-Audio</strong><span class="sub">GGUF · llama-tts · 19 lingue</span></span>
+              <em class="badge ok" data-engine-badge data-i18n="settings.inUse">in uso</em>
+            </button>
+            <button type="button" class="engine-tile" data-tts-engine="voxcpm2" aria-pressed="false">
+              <span class="ico" data-icon="speaker" aria-hidden="true"></span>
+              <span><strong>VoxCPM2</strong><span class="sub">48 kHz · Voice Design &amp; cloni</span></span>
               <em class="badge ok" data-engine-badge data-i18n="settings.inUse">in uso</em>
             </button>
           </div>
@@ -1542,71 +1605,8 @@
                 <span class="hint" id="qwenDownloadMsg"></span>
               </div>
             </div>
-            <div class="card" id="qwenVoiceManager" style="margin-top:14px;padding:14px;background:var(--surface-2);box-shadow:none;">
-              <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-                <div>
-                  <strong style="font-size:13px;" data-i18n="qwenVoices.title">Voci clonate Qwen3-TTS (gestione locale)</strong>
-                  <p class="hint" style="margin-top:3px;" data-i18n="qwenVoices.subtitle">Crea voci personalizzate da audio di riferimento + trascrizione: vengono normalizzate (24 kHz mono) e pre-codificate in locale.</p>
-                  <div class="hint" id="qvDirHint" style="margin-top:4px;font-family:var(--mono);font-size:11px;"></div>
-                </div>
-                <div class="actions">
-                  <label class="btn sm secondary" style="cursor:pointer;margin:0;" title="Importa pacchetto .zip esportato da PC o Android">
-                    <span data-i18n="qwenVoices.importZip">Importa ZIP</span>
-                    <input type="file" id="qvImportZip" accept=".zip,application/zip" hidden />
-                  </label>
-                  <button type="button" class="btn sm secondary" id="qvEncodeAll" data-i18n="qwenVoices.encodeAll">Pre-codifica tutte</button>
-                  <button type="button" class="btn sm secondary" id="qvRefresh" data-i18n="qwenVoices.refresh">Aggiorna</button>
-                </div>
-              </div>
-              <div id="qvList" style="display:grid;gap:9px;margin-top:12px;"></div>
-              <form id="qvForm" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
-                <input type="hidden" id="qvEditId" value="" />
-                <strong style="font-size:12.5px;" id="qvFormTitle" data-i18n="qwenVoices.newTitle">Nuova voce clonata</strong>
-                <div class="row-3" style="margin-top:8px;">
-                  <div class="field" style="margin-top:0;">
-                    <label for="qvName" data-i18n="qwenVoices.name">Nome voce</label>
-                    <input type="text" id="qvName" placeholder="Es. Marco" maxlength="80" />
-                  </div>
-                  <div class="field" style="margin-top:0;">
-                    <label for="qvLang" data-i18n="qwenVoices.language">Lingua</label>
-                    <select id="qvLang">
-                      <option value="it">it · Italiano</option>
-                      <option value="en">en · English</option>
-                      <option value="fr">fr · Français</option>
-                      <option value="es">es · Español</option>
-                      <option value="de">de · Deutsch</option>
-                      <option value="pt">pt · Português</option>
-                      <option value="ja">ja · 日本語</option>
-                      <option value="ko">ko · 한국어</option>
-                      <option value="ru">ru · Русский</option>
-                      <option value="zh">zh · 中文</option>
-                    </select>
-                  </div>
-                  <div class="field" style="margin-top:0;">
-                    <label for="qvEffect" data-i18n="qwenVoices.effect">Effetto audio</label>
-                    <select id="qvEffect">
-                      <option value="none">Nessuno</option>
-                      <option value="deep">Deep Voice</option>
-                      <option value="radio">Radio</option>
-                      <option value="robotic">Robotic</option>
-                      <option value="echo">Echo Chamber</option>
-                    </select>
-                  </div>
-                </div>
-                <div class="field" id="qvFileWrap">
-                  <label for="qvFile" data-i18n="qwenVoices.audio">Audio di riferimento (consigliato 3–15 s puliti, max 20 s: .wav, .mp3, .ogg, .m4a, .flac)</label>
-                  <input type="file" id="qvFile" accept=".wav,.mp3,.ogg,.m4a,.flac,audio/*" />
-                </div>
-                <div class="field">
-                  <label for="qvRefText" data-i18n="qwenVoices.refText">Testo pronunciato nell'audio (consigliato per ICL / fedeltà alta)</label>
-                  <textarea id="qvRefText" rows="2" placeholder="Trascrizione esatta di ciò che viene detto nel campione audio..."></textarea>
-                </div>
-                <div class="actions" style="margin-top:10px;">
-                  <button type="submit" class="btn sm" id="qvSave" data-i18n="qwenVoices.createBtn">Crea e pre-codifica</button>
-                  <button type="button" class="btn sm secondary" id="qvCancel" hidden data-i18n="qwenVoices.cancelEdit">Annulla modifica</button>
-                  <span class="hint" id="qvMsg"></span>
-                </div>
-              </form>
+            <div style="margin-top:10px;">
+              <button type="button" class="btn sm secondary" data-goto-stab="voices">Gestisci voci clonate condivise →</button>
             </div>
             <details class="advanced">
               <summary data-i18n="settings.advanced">Opzioni avanzate</summary>
@@ -1670,9 +1670,176 @@
               </div>
             </details>
           </div>
+
+          <!-- ---- TTS: VoxCPM2 (48 kHz native, shared voices with Qwen3-TTS) ---- -->
+          <div class="engine-pane" data-tts-pane="voxcpm2" hidden>
+            <div class="row-3">
+              <div class="field" style="margin-top:0;">
+                <label for="sVoxVoice">Voce (Design / Clonata)</label>
+                <select id="sVoxVoice">
+                  <option value="design:radio_m">Speaker radiofonico (M)</option>
+                  <option value="design:calda_f">Voce calda (F)</option>
+                  <option value="design:narratore">Narratore (M)</option>
+                  <option value="design:brillante_f">Narratrice vivace (F)</option>
+                  <option value="design:neutro_m">Assistente neutro (M)</option>
+                </select>
+              </div>
+              <div class="field" style="margin-top:0;">
+                <label for="sVoxNGpu">Livelli su GPU</label>
+                <input type="number" id="sVoxNGpu" min="0" max="999" step="1" />
+              </div>
+              <div class="field" style="margin-top:0;">
+                <label for="sVoxThreads">Thread CPU</label>
+                <input type="number" id="sVoxThreads" min="1" max="512" step="1" />
+              </div>
+            </div>
+            <div class="row-3" style="margin-top:10px;">
+              <div class="field" style="margin-top:0;">
+                <label for="sVoxFlowSteps">Flow steps (2–32)</label>
+                <input type="number" id="sVoxFlowSteps" min="2" max="32" step="1" />
+              </div>
+              <div class="field" style="margin-top:0;">
+                <label for="sVoxCfgScale">CFG Scale</label>
+                <input type="number" id="sVoxCfgScale" min="0.5" max="10" step="0.1" />
+              </div>
+              <div class="field" style="margin-top:0;">
+                <label for="sVoxEffects">Effetto audio</label>
+                <select id="sVoxEffects">
+                  <option value="none">Nessuno</option>
+                  <option value="deep">Deep</option>
+                  <option value="radio">Radio</option>
+                  <option value="robotic">Robotic</option>
+                  <option value="echo">Echo</option>
+                </select>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px;">
+              <p class="hint" style="margin:0;flex:1;min-width:220px;">Output nativo <strong>48 kHz</strong> con chunking italiano, crossfade 15 ms, guardia anti-loop e transcodifica <code>response_format: "opus"</code> per Android. Le voci clonate sono condivise con Qwen3-TTS (cache automatica 16 kHz mono, nessuna trascrizione richiesta).</p>
+              <button type="button" class="btn sm secondary" data-goto-stab="voices">Gestisci voci clonate condivise →</button>
+            </div>
+            <details class="advanced">
+              <summary data-i18n="settings.advanced">Opzioni avanzate</summary>
+              <div class="row-3">
+                <div class="field">
+                  <label for="sVoxPort">Porta sidecar</label>
+                  <input type="number" id="sVoxPort" min="1" max="65535" step="1" />
+                </div>
+                <div class="field">
+                  <label for="sVoxTemp">Temperatura</label>
+                  <input type="number" id="sVoxTemp" min="0" max="2" step="0.05" />
+                </div>
+                <div class="field">
+                  <label for="sVoxCrossfade">Crossfade (ms)</label>
+                  <input type="number" id="sVoxCrossfade" min="0" max="200" step="5" />
+                </div>
+              </div>
+              <div class="row-2">
+                <div class="field">
+                  <label for="sVoxMaxChars">Caratteri per chunk (140–220)</label>
+                  <input type="number" id="sVoxMaxChars" min="60" max="1000" step="10" />
+                </div>
+                <div class="field">
+                  <label for="sVoxLlamaDir">Cartella llama.cpp</label>
+                  <input type="text" id="sVoxLlamaDir" spellcheck="false" placeholder="llamacpp" />
+                </div>
+              </div>
+              <div class="field">
+                <label for="sVoxModel">Modello GGUF</label>
+                <input type="text" id="sVoxModel" spellcheck="false" placeholder="tts/voxcpm2/VoxCPM2-Q8_0.gguf" />
+              </div>
+              <div class="field">
+                <label for="sVoxMmproj">Acoustic mmproj (BF16)</label>
+                <input type="text" id="sVoxMmproj" spellcheck="false" placeholder="tts/voxcpm2/mmproj-VoxCPM2-BF16.gguf" />
+              </div>
+            </details>
+          </div>
+
+        </div>
         </div>
 
-        <!-- ======================= VALORI PREDEFINITI ======================= -->
+        <!-- ======================= TAB: VOCI CLONATE CONDIVISE ======================= -->
+        <div class="stab-pane" data-stab-pane="voices" hidden>
+          <div class="compat-strip">
+            <div class="compat-pill">
+              <strong>Qwen3-TTS (ONNX locale)</strong>
+              <span class="hint">Usa <code>embedding.f32</code> + <code>codes.bin</code> pre-codificati (più il testo di riferimento per ICL ad alta fedeltà).</span>
+            </div>
+            <div class="compat-pill">
+              <strong>VoxCPM2 (48 kHz · sidecar)</strong>
+              <span class="hint">Riutilizza lo stesso <code>reference.wav</code> ricampionato e in cache a <strong>16 kHz mono</strong> (nessuna trascrizione richiesta, zero processi extra).</span>
+            </div>
+          </div>
+
+          <div class="card" id="qwenVoiceManager" style="padding:16px;">
+            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+              <div>
+                <strong style="font-size:14px;" data-i18n="qwenVoices.title">Voci clonate condivise (Qwen3-TTS &amp; VoxCPM2)</strong>
+                <p class="hint" style="margin-top:3px;" data-i18n="qwenVoices.subtitle">Crea voci personalizzate da audio di riferimento: normalizzate (24 kHz mono), pre-codificate in locale per Qwen3-TTS e usate automaticamente anche da VoxCPM2 (cache 16 kHz mono, senza bisogno di trascrizione).</p>
+                <div class="hint" id="qvDirHint" style="margin-top:4px;font-family:var(--mono);font-size:11px;"></div>
+              </div>
+              <div class="actions">
+                <label class="btn sm secondary" style="cursor:pointer;margin:0;" title="Importa pacchetto .zip esportato da PC o Android">
+                  <span data-i18n="qwenVoices.importZip">Importa ZIP</span>
+                  <input type="file" id="qvImportZip" accept=".zip,application/zip" hidden />
+                </label>
+                <button type="button" class="btn sm secondary" id="qvEncodeAll" data-i18n="qwenVoices.encodeAll">Pre-codifica tutte</button>
+                <button type="button" class="btn sm secondary" id="qvRefresh" data-i18n="qwenVoices.refresh">Aggiorna</button>
+              </div>
+            </div>
+            <div id="qvList" style="display:grid;gap:9px;margin-top:12px;"></div>
+            <form id="qvForm" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+              <input type="hidden" id="qvEditId" value="" />
+              <strong style="font-size:12.5px;" id="qvFormTitle" data-i18n="qwenVoices.newTitle">Nuova voce clonata</strong>
+              <div class="row-3" style="margin-top:8px;">
+                <div class="field" style="margin-top:0;">
+                  <label for="qvName" data-i18n="qwenVoices.name">Nome voce</label>
+                  <input type="text" id="qvName" placeholder="Es. Marco" maxlength="80" />
+                </div>
+                <div class="field" style="margin-top:0;">
+                  <label for="qvLang" data-i18n="qwenVoices.language">Lingua</label>
+                  <select id="qvLang">
+                    <option value="it">it · Italiano</option>
+                    <option value="en">en · English</option>
+                    <option value="fr">fr · Français</option>
+                    <option value="es">es · Español</option>
+                    <option value="de">de · Deutsch</option>
+                    <option value="pt">pt · Português</option>
+                    <option value="ja">ja · 日本語</option>
+                    <option value="ko">ko · 한국어</option>
+                    <option value="ru">ru · Русский</option>
+                    <option value="zh">zh · 中文</option>
+                  </select>
+                </div>
+                <div class="field" style="margin-top:0;">
+                  <label for="qvEffect" data-i18n="qwenVoices.effect">Effetto audio</label>
+                  <select id="qvEffect">
+                    <option value="none">Nessuno</option>
+                    <option value="deep">Deep Voice</option>
+                    <option value="radio">Radio</option>
+                    <option value="robotic">Robotic</option>
+                    <option value="echo">Echo Chamber</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field" id="qvFileWrap">
+                <label for="qvFile" data-i18n="qwenVoices.audio">Audio di riferimento (consigliato 3–15 s puliti, max 20 s: .wav, .mp3, .ogg, .m4a, .flac)</label>
+                <input type="file" id="qvFile" accept=".wav,.mp3,.ogg,.m4a,.flac,audio/*" />
+              </div>
+              <div class="field">
+                <label for="qvRefText" data-i18n="qwenVoices.refText">Testo pronunciato nell'audio (consigliato per ICL / fedeltà alta)</label>
+                <textarea id="qvRefText" rows="2" placeholder="Trascrizione esatta di ciò che viene detto nel campione audio..."></textarea>
+              </div>
+              <div class="actions" style="margin-top:10px;">
+                <button type="submit" class="btn sm" id="qvSave" data-i18n="qwenVoices.createBtn">Crea e pre-codifica</button>
+                <button type="button" class="btn sm secondary" id="qvCancel" hidden data-i18n="qwenVoices.cancelEdit">Annulla modifica</button>
+                <span class="hint" id="qvMsg"></span>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- ======================= TAB: GENERALE & PROMPT ======================= -->
+        <div class="stab-pane" data-stab-pane="general" hidden>
         <div class="card">
           <div class="card-head">
             <h2><span class="ico" data-icon="chat"></span><span data-i18n="settings.card.defaults">Risposte e voce predefinita</span></h2>
@@ -1780,6 +1947,7 @@
               <span data-i18n="settings.confirmClose">Chiedi conferma prima di fermare il servizio</span>
             </label>
           </div>
+        </div>
         </div>
 
         <div class="save-bar" id="settingsSaveBar" hidden>
@@ -2778,9 +2946,12 @@ async function loadTtsInfo() {
     // already picked one): otherwise it always speaks with the first voice of the list.
     const playgroundVoice = $("ttsVoice");
     if (playgroundVoice && !state.playgroundVoiceTouched) {
-      const preferred = state.settings?.engines?.qwen?.speaker
-        || state.settings?.defaults?.ttsVoice
-        || "";
+      const engine = (info.engine || state.ttsEngine || "").toLowerCase();
+      const preferred = engine === "voxcpm2"
+        ? (state.settings?.engines?.voxCpm2?.voice || state.settings?.defaults?.ttsVoice || "")
+        : engine === "qwen3-tts" || engine === "qwen"
+          ? (state.settings?.engines?.qwen?.speaker || state.settings?.defaults?.ttsVoice || "")
+          : (state.settings?.defaults?.ttsVoice || "");
       const match = [...playgroundVoice.options].find(o => o.value === preferred || o.text === preferred);
       if (match) playgroundVoice.value = match.value;
     }
@@ -2886,12 +3057,16 @@ function syncQwenSpeakerOptions(preferredValue) {
 }
 
 function renderQwenVoiceManager(data) {
+  syncVoxVoiceOptions(state.settings?.engines?.voxCpm2?.voice || $("sVoxVoice")?.value || "design:radio_m");
   const listEl = $("qvList");
   const dirEl = $("qvDirHint");
+  const countBadge = $("qvTabCount");
+  const voices = Array.isArray(data?.customVoices) ? data.customVoices : [];
+  if (countBadge) countBadge.textContent = String(voices.length);
+  renderSettingsSummary();
   if (!listEl) return;
   if (dirEl) dirEl.textContent = data?.referencesDir ? `${t("qwenVoices.folder")}: ${data.referencesDir}` : "";
 
-  const voices = Array.isArray(data?.customVoices) ? data.customVoices : [];
   if (voices.length === 0) {
     listEl.innerHTML = `<div class="hint" style="padding:8px 2px;">${esc(t("qwenVoices.empty"))}</div>`;
     return;
@@ -3399,6 +3574,23 @@ function fillSettingsForm() {
   $("sLfm3MaxChars").value = lfm3.maxChars ?? 200;
   $("sLfm3GapMs").value = lfm3.gapMs ?? 120;
 
+  const vox = engines.voxCpm2 || {};
+  if ($("sVoxVoice")) {
+    syncVoxVoiceOptions(vox.voice || "design:radio_m");
+    $("sVoxNGpu").value = vox.nGpuLayers ?? 99;
+    $("sVoxThreads").value = vox.threads ?? 6;
+    $("sVoxFlowSteps").value = vox.flowSteps ?? 10;
+    $("sVoxCfgScale").value = vox.cfgScale ?? 2.0;
+    $("sVoxTemp").value = vox.temperature ?? 1.0;
+    $("sVoxPort").value = vox.port ?? 18085;
+    $("sVoxMaxChars").value = vox.maxChars ?? 180;
+    $("sVoxCrossfade").value = vox.crossfadeMs ?? 15;
+    $("sVoxEffects").value = vox.effects || "none";
+    $("sVoxLlamaDir").value = vox.llamaDir || "";
+    $("sVoxModel").value = vox.model || "";
+    $("sVoxMmproj").value = vox.mmproj || "";
+  }
+
   const sttLfm3 = engines.sttLfm3 || {};
   $("sSttLfm3Model").value = sttLfm3.model || "";
   $("sSttLfm3Mmproj").value = sttLfm3.mmproj || "";
@@ -3457,10 +3649,40 @@ function markDirty() {
   syncSaveBar();
 }
 
+function syncVoxVoiceOptions(selected) {
+  const sel = $("sVoxVoice");
+  if (!sel) return;
+  const keep = selected !== undefined ? selected : (sel.value || state.settings?.engines?.voxCpm2?.voice || "design:radio_m");
+  const presets = [
+    ["design:radio_m", "Speaker radiofonico (M)"],
+    ["design:calda_f", "Voce calda (F)"],
+    ["design:narratore", "Narratore (M)"],
+    ["design:brillante_f", "Narratrice vivace (F)"],
+    ["design:neutro_m", "Assistente neutro (M)"],
+  ];
+  const cloned = (state.qwenVoicesData?.cloned || []).map(v => [v.id, "★ " + v.name]);
+  sel.innerHTML = "";
+
+  const presetGroup = document.createElement("optgroup");
+  presetGroup.label = "Voice Design (Preset)";
+  for (const [val, label] of presets) presetGroup.appendChild(new Option(label, val));
+  sel.appendChild(presetGroup);
+
+  if (cloned.length > 0) {
+    const cloneGroup = document.createElement("optgroup");
+    cloneGroup.label = "Voci clonate condivise";
+    for (const [val, label] of cloned) cloneGroup.appendChild(new Option(label, val));
+    sel.appendChild(cloneGroup);
+  }
+
+  if (keep && [...sel.options].some(o => o.value === keep)) sel.value = keep;
+  else if (sel.options.length > 0) sel.selectedIndex = 0;
+}
+
 // Supertonic keeps its cpu/cuda choice, so a provider of cpu or cuda means Supertonic.
 function ttsEngineFromProvider(provider) {
   const value = (provider || "cpu").toLowerCase();
-  return value === "qwen" || value === "lfm3" ? value : "supertonic";
+  return value === "qwen" || value === "lfm3" || value === "voxcpm2" ? value : "supertonic";
 }
 
 function sttEngineFromProvider(provider) {
@@ -3470,7 +3692,7 @@ function sttEngineFromProvider(provider) {
 // One provider string for the server: Supertonic and Parakeet carry their cpu/cuda choice.
 function ttsProviderFromUi() {
   const engine = state.ttsEngine || "supertonic";
-  if (engine === "qwen" || engine === "lfm3") return engine;
+  if (engine === "qwen" || engine === "lfm3" || engine === "voxcpm2") return engine;
   return $("sTtsDevice").value === "cpu" ? "cpu" : "cuda";
 }
 
@@ -3492,6 +3714,8 @@ function syncEngineChoice() {
   document.querySelectorAll("[data-tts-pane]").forEach(pane => {
     pane.hidden = pane.dataset.ttsPane !== ttsEngine;
   });
+  if (ttsEngine === "voxcpm2") syncVoxVoiceOptions();
+  renderSettingsSummary();
 
   const sttEngine = state.sttEngine || "parakeet";
   document.querySelectorAll("#sttEngineChoice .engine-tile").forEach(tile => {
@@ -3581,6 +3805,21 @@ function collectSettings() {
         nGpuLayers: Number($("sLfm3NGpu").value) || 0,
         threads: Number($("sLfm3Threads").value) || 4,
         llamaDir: $("sLfm3LlamaDir").value.trim(),
+      },
+      voxCpm2: {
+        voice: $("sVoxVoice")?.value || "design:radio_m",
+        model: $("sVoxModel")?.value.trim() || "",
+        mmproj: $("sVoxMmproj")?.value.trim() || "",
+        port: Number($("sVoxPort")?.value) || 18085,
+        nGpuLayers: Number($("sVoxNGpu")?.value ?? 99),
+        threads: Number($("sVoxThreads")?.value) || 6,
+        flowSteps: Number($("sVoxFlowSteps")?.value) || 10,
+        cfgScale: Number($("sVoxCfgScale")?.value) || 2.0,
+        temperature: Number($("sVoxTemp")?.value ?? 1.0),
+        maxChars: Number($("sVoxMaxChars")?.value) || 180,
+        crossfadeMs: Number($("sVoxCrossfade")?.value ?? 15),
+        effects: $("sVoxEffects")?.value || "none",
+        llamaDir: $("sVoxLlamaDir")?.value.trim() || "",
       },
       sttLfm3: {
         model: $("sSttLfm3Model").value.trim(),
@@ -3860,6 +4099,7 @@ function bindStaticEvents() {
    "sOmniTtsMaxChars", "sOmniTtsGapMs",
    "sQwenMode", "sQwenVariant", "sQwenDevice", "sQwenSpeaker", "sQwenRefsDir", "sQwenModelDir", "sQwenEffects",
    "sLfm3Voice", "sLfm3Model", "sLfm3Mmproj", "sLfm3SpeakerFile", "sLfm3NGpu", "sLfm3Threads", "sLfm3LlamaDir", "sLfm3MaxChars", "sLfm3GapMs",
+   "sVoxVoice", "sVoxModel", "sVoxMmproj", "sVoxPort", "sVoxNGpu", "sVoxThreads", "sVoxFlowSteps", "sVoxCfgScale", "sVoxTemp", "sVoxMaxChars", "sVoxCrossfade", "sVoxEffects", "sVoxLlamaDir",
    "sSttLfm3Model", "sSttLfm3Mmproj", "sSttLfm3Port", "sSttLfm3NGpu", "sSttLfm3Threads", "sSttLfm3LlamaDir",
    "sUiTrayEnabled", "sUiMinimizeToTray", "sUiCloseToTray", "sUiConfirmClose",
    "accelCudaId", "accelHeadroom", "accelProbe"]
@@ -4247,6 +4487,18 @@ function bindStaticEvents() {
     });
   });
 
+  // Settings sub-tabs (Riepilogo / LLM / STT / TTS / Voci clonate / Generale & Prompt)
+  document.querySelectorAll("#settingsTabs .tab-pill").forEach(tab => {
+    tab.addEventListener("click", () => selectSettingsTab(tab.dataset.stab));
+  });
+  document.querySelectorAll("[data-goto-stab]").forEach(btn => {
+    btn.addEventListener("click", () => selectSettingsTab(btn.dataset.gotoStab));
+  });
+  try {
+    const lastTab = sessionStorage.getItem("ailocal_settings_tab");
+    if (lastTab && document.querySelector(`[data-stab-pane="${lastTab}"]`)) selectSettingsTab(lastTab, true);
+  } catch { /* private mode */ }
+
   $("chatSend").addEventListener("click", () => runChat(false));
   $("chatStream").addEventListener("click", () => runChat(true));
   $("ttsRun").addEventListener("click", runTts);
@@ -4254,6 +4506,82 @@ function bindStaticEvents() {
 
   // Once the user picks a voice in the playground, that choice wins over the server default.
   $("ttsVoice").addEventListener("change", () => { state.playgroundVoiceTouched = true; });
+}
+
+function selectSettingsTab(tabName, silent) {
+  const valid = document.querySelector(`[data-stab-pane="${tabName}"]`) ? tabName : "overview";
+  document.querySelectorAll("#settingsTabs .tab-pill").forEach(btn => {
+    const active = btn.dataset.stab === valid;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", String(active));
+  });
+  document.querySelectorAll("[data-stab-pane]").forEach(pane => {
+    pane.hidden = pane.dataset.stabPane !== valid;
+  });
+  try { sessionStorage.setItem("ailocal_settings_tab", valid); } catch { /* private mode */ }
+  if (!silent && valid === "voices") loadQwenVoices();
+  if (valid === "overview") renderSettingsSummary();
+}
+
+function renderSettingsSummary() {
+  const grid = $("settingsSummaryGrid");
+  if (!grid) return;
+  const eng = state.settings?.engines || {};
+  const svcs = state.settings?.services || {};
+  const hw = state.settings?.hardware || {};
+  const llmProv = ($("sLlmProvider")?.value || eng.llm?.provider || "text").toLowerCase();
+  const isOmni = llmProv === "omni";
+  const sttEng = state.sttEngine || sttEngineFromProvider(eng.sttProvider);
+  const ttsEng = state.ttsEngine || ttsEngineFromProvider(eng.ttsProvider);
+  const clonedCount = (state.qwenVoicesData?.customVoices || []).length;
+
+  const startupLabel = v => v === "auto" ? "Auto" : (v === "disabled" ? "Disabilitato" : "Manuale");
+  const modePill = v => v === "auto" ? "ok" : (v === "disabled" ? "err" : "warn");
+  const hwLabel = (hw.device || "cpu").toUpperCase();
+
+  const llmTitle = isOmni ? "LFM3-Omni (unificato)" : "LLM · GGUF";
+  const llmMeta = isOmni
+    ? `Chat + STT + TTS in un solo processo · voce ${esc(eng.omni?.voice || "male")}`
+    : `${esc(eng.llm?.fileName || "Nessun modello")} · ctx ${eng.llm?.contextSize || 4096}`;
+
+  const sttTitle = isOmni ? "Servito da LFM3-Omni" : (sttEng === "lfm3" ? "LFM3-Audio STT" : "Parakeet Ultra");
+  const sttMeta = isOmni
+    ? "Usa il server unificato /v1/audio/transcriptions"
+    : (sttEng === "lfm3" ? `GGUF · ${eng.sttLfm3?.threads ?? 4} thread · ${eng.sttLfm3?.nGpuLayers ? "GPU" : "CPU"}` : `sherpa-onnx · ${hwLabel} · lingua ${esc(state.settings?.defaults?.sttLanguage || "auto")}`);
+
+  const ttsNames = { voxcpm2: "VoxCPM2 (48 kHz)", qwen: "Qwen3-TTS", lfm3: "LFM3-Audio", supertonic: "Supertonic" };
+  const ttsTitle = isOmni ? "Servito da LFM3-Omni" : (ttsNames[ttsEng] || ttsEng);
+  const ttsMeta = isOmni
+    ? "Usa il server unificato /tts"
+    : ttsEng === "voxcpm2"
+      ? `Voice Design + ${clonedCount} voci clonate · steps ${eng.voxCpm2?.flowSteps ?? 10}`
+      : ttsEng === "qwen"
+        ? `Modalità ${esc(eng.qwen?.mode || "both")} · ${clonedCount} voci clonate`
+        : ttsEng === "lfm3"
+          ? `GGUF · voce ${esc(eng.lfm3?.voice || "female")}`
+          : `sherpa-onnx · ${hwLabel}`;
+
+  const cards = [
+    { tab: "llm", icon: "cpu", label: "LLM · Chat", startup: svcs.llm || "manual", name: llmTitle, meta: llmMeta, cta: "Configura LLM →" },
+    { tab: "stt", icon: "mic", label: "STT · Microfono", startup: svcs.stt || "manual", name: sttTitle, meta: sttMeta, cta: "Configura STT →" },
+    { tab: "tts", icon: "speaker", label: "TTS · Voce", startup: svcs.tts || "auto", name: ttsTitle, meta: ttsMeta, cta: "Configura TTS →" },
+  ];
+
+  grid.innerHTML = cards.map(c => `
+    <button type="button" class="engine-summary-card" data-goto-stab="${c.tab}">
+      <div class="esc-head">
+        <span class="esc-title">${c.label}</span>
+        <span class="badge ${modePill(c.startup)}"><span class="dot ${modePill(c.startup)}"></span>${startupLabel(c.startup)}</span>
+      </div>
+      <div class="esc-name">${esc(c.name)}</div>
+      <div class="esc-meta">${c.meta}</div>
+      <div class="esc-cta">${c.cta}</div>
+    </button>
+  `).join("");
+
+  grid.querySelectorAll("[data-goto-stab]").forEach(btn => {
+    btn.addEventListener("click", () => selectSettingsTab(btn.dataset.gotoStab));
+  });
 }
 
 /* ------------------------------------------------------------------ avvio */

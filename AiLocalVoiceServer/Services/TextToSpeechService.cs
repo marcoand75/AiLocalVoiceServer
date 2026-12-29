@@ -68,6 +68,23 @@ public class TextToSpeechService : ITextToSpeechService
     private int _qwenCudaDeviceId;
     private List<TtsVoiceInfo> _qwenVoices = new();
 
+    // ---- VoxCPM2 (48 kHz native, GGUF + BF16 mmproj via llama-server sidecar + llama-tts cloning) ----
+    private VoxCpm2Engine? _voxCpm2;
+    private bool _isVoxCpm2;
+    private string _voxModel = "";
+    private string _voxMmproj = "";
+    private string _voxLlamaDir = "";
+    private int _voxPort = 18085;
+    private int _voxNGpu = 99;
+    private int _voxThreads = 6;
+    private int _voxFlowSteps = 10;
+    private float _voxCfgScale = 2.0f;
+    private float _voxTemp = 1.0f;
+    private string _voxVoice = "design:radio_m";
+    private int _voxMaxChars = 180;
+    private int _voxCrossfadeMs = 15;
+    private string _voxEffects = "none";
+
     // ---- Omni (LiquidAI LFM3-Omni): the synthesis is served by the same llama-server as
     // ---- the chat and the recognition (POST /tts). No local model is loaded.
     private bool _isOmni;
@@ -75,8 +92,9 @@ public class TextToSpeechService : ITextToSpeechService
     private static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan };
 
     public Task<bool> IsLoaded =>
-        _isOmni ? (_llm?.IsLoaded ?? Task.FromResult(false))
-                : Task.FromResult(_tts != null || _qwenTts != null || _qwenClone != null || _isLfm3);
+        _isVoxCpm2 ? Task.FromResult(_voxCpm2?.IsRunning == true || (!string.IsNullOrEmpty(_voxModel) && File.Exists(_voxModel)))
+        : _isOmni ? (_llm?.IsLoaded ?? Task.FromResult(false))
+                  : Task.FromResult(_tts != null || _qwenTts != null || _qwenClone != null || _isLfm3);
 
     /// <summary>
     /// The Qwen3-TTS voices, for the settings page: the nine presets of the model and the
@@ -244,6 +262,29 @@ public class TextToSpeechService : ITextToSpeechService
     {
         lock (_lock)
         {
+            if (_isVoxCpm2)
+            {
+                var voices = VoxCpm2Engine.DesignPresets
+                    .Select(p => new TtsVoiceInfo { Id = p.Id, Name = p.Name, Kind = "preset" })
+                    .ToList();
+                foreach (var v in _voiceStore.List())
+                {
+                    if (v.AudioAvailable)
+                        voices.Add(new TtsVoiceInfo { Id = $"clone:{v.Id}", Name = v.Name, Kind = "cloned" });
+                }
+                return new TtsInfo
+                {
+                    Engine = "voxcpm2",
+                    SampleRate = 48000,
+                    OutputSampleRate = 48000,
+                    Speakers = voices.Count,
+                    Voices = voices,
+                    Languages = new List<string> { "it", "en", "fr", "es", "de", "pt", "ja", "ko", "ru", "zh" },
+                    Provider = _provider,
+                    Loaded = _voxCpm2?.IsRunning == true || (!string.IsNullOrEmpty(_voxModel) && File.Exists(_voxModel)),
+                };
+            }
+
             if (_isOmni)
             {
                 return new TtsInfo
@@ -340,6 +381,11 @@ public class TextToSpeechService : ITextToSpeechService
         var basePath = ModelPaths.ResolveBasePath(_config, _env);
         var tts = _config.GetSection("Models:Tts");
 
+        // 0. VoxCPM2 (48 kHz native): explicitly requested even if LLM provider is "omni".
+        var requestedProvider = _config["Models:Tts:Provider"]?.Trim().ToLowerInvariant() ?? "";
+        if (requestedProvider == "voxcpm2")
+            return LoadVoxCpm2Async(ct);
+
         // 0. Omni (LFM3-Omni): the chat server already listens and speaks, so the synthesis
         // is a request to it. No local engine is loaded: one process for everything.
         if (string.Equals(_config["Models:Llm:Provider"], "omni", StringComparison.OrdinalIgnoreCase))
@@ -347,6 +393,7 @@ public class TextToSpeechService : ITextToSpeechService
             _isOmni = true;
             _isLfm3 = false;
             _isQwen = false;
+            _isVoxCpm2 = false;
             _qwenSelected = false;
             _tts = null;
             _logger.LogInformation("TTS: served by the omni engine (llama-server /tts)");
@@ -355,7 +402,6 @@ public class TextToSpeechService : ITextToSpeechService
         _isOmni = false;
 
         // 0. Qwen3-TTS (ONNX, no Python): chosen with Models:Tts:Provider = "qwen".
-        var requestedProvider = _config["Models:Tts:Provider"]?.Trim().ToLowerInvariant() ?? "";
         if (requestedProvider == "qwen")
             return LoadQwenAsync(ct);
         if (requestedProvider == "lfm3")
@@ -647,6 +693,167 @@ public class TextToSpeechService : ITextToSpeechService
         }
     }
 
+    /// <summary>VoxCPM2 (OpenBMB, 48 kHz native): GGUF + BF16 mmproj via llama-server sidecar + llama-tts cloning.</summary>
+    private async Task LoadVoxCpm2Async(CancellationToken ct)
+    {
+        var section = _config.GetSection("Models:Tts:VoxCpm2");
+        var basePath = ModelPaths.ResolveBasePath(_config, _env);
+        var (model, mmproj) = VoxCpm2Engine.ResolveModelFiles(basePath, section["Model"], section["Mmproj"]);
+        var nativeDir = LlamaNative.FindNativeDir(_config["Models:Llm:NativeLibDir"] ?? "llamacpp");
+        var exe = FindLfm3TtsExe(section["LlamaDir"], nativeDir);
+        var llamaDir = exe != null ? Path.GetDirectoryName(exe) : nativeDir;
+
+        if (string.IsNullOrEmpty(model) || string.IsNullOrEmpty(mmproj) || string.IsNullOrEmpty(llamaDir) ||
+            !File.Exists(Path.Combine(llamaDir, "llama-server.exe")))
+        {
+            _logger.LogError(
+                "VoxCPM2 TTS not available: model={Model} mmproj={Mmproj} llamaDir={Dir}. " +
+                "Download VoxCPM2-Q8_0.gguf + mmproj-VoxCPM2-BF16.gguf from ggml-org/VoxCPM2-GGUF into {Target}.",
+                model ?? "(missing)", mmproj ?? "(missing)", llamaDir ?? "(missing)",
+                Path.Combine(basePath, "tts", "voxcpm2"));
+            _isVoxCpm2 = false;
+            return;
+        }
+
+        _voxModel = model;
+        _voxMmproj = mmproj;
+        _voxLlamaDir = llamaDir;
+        _voxPort = ReadInt(section["Port"], 18085);
+        _voxNGpu = (!_hw.UseGpu || !_hw.CudaAvailable)
+            ? 0
+            : (int.TryParse(section["NGpuLayers"], out var ngpu) && ngpu >= 0 ? ngpu : 99);
+        _voxThreads = ReadInt(section["Threads"], 6);
+        _voxFlowSteps = Math.Clamp(ReadInt(section["FlowSteps"], _voxNGpu > 0 ? 10 : 5), 2, 32);
+        _voxCfgScale = float.TryParse(section["CfgScale"], NumberStyles.Float, CultureInfo.InvariantCulture, out var cfg)
+            ? Math.Clamp(cfg, 0.5f, 10f) : 2.0f;
+        _voxTemp = float.TryParse(section["Temperature"], NumberStyles.Float, CultureInfo.InvariantCulture, out var tmp)
+            ? Math.Clamp(tmp, 0f, 2f) : 1.0f;
+        _voxVoice = string.IsNullOrWhiteSpace(section["Voice"]) ? "design:radio_m" : section["Voice"]!.Trim();
+        _voxMaxChars = Math.Clamp(ReadInt(section["MaxChars"], 180), 60, 1000);
+        _voxCrossfadeMs = Math.Clamp(ReadInt(section["CrossfadeMs"], 15), 0, 200);
+        _voxEffects = VoiceEffects.Normalize(section["Effects"]);
+        _sampleRate = 48000;
+        _provider = _voxNGpu > 0 ? "cuda" : "cpu";
+
+        _voxCpm2?.Dispose();
+        _voxCpm2 = new VoxCpm2Engine(_logger);
+        try
+        {
+            await _voxCpm2.StartAsync(_voxLlamaDir, _voxModel, _voxMmproj, _voxPort, _voxNGpu, _voxThreads, ct);
+            _isVoxCpm2 = true;
+            _logger.LogInformation("VoxCPM2 TTS ready (48 kHz, {Provider}, steps={Steps}, cfg={Cfg}, voice={Voice})",
+                _provider, _voxFlowSteps, _voxCfgScale, _voxVoice);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "VoxCPM2 sidecar failed to start eagerly ({Message}); will retry on demand.", ex.Message);
+            _isVoxCpm2 = true; // models exist; cloning CLI or retry can still succeed
+        }
+    }
+
+    private async Task<byte[]> SynthesizeVoxCpm2(string text, string? voice, string? language, float speed, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(_voxModel) || string.IsNullOrEmpty(_voxMmproj) || string.IsNullOrEmpty(_voxLlamaDir))
+            throw new ModelNotLoadedException("VoxCPM2 is not configured (missing model files under tts/voxcpm2).");
+
+        var requested = string.IsNullOrWhiteSpace(voice) || voice.Equals("default", StringComparison.OrdinalIgnoreCase)
+            ? _voxVoice : voice!.Trim();
+
+        // Check shared cloned voice library (reuses exact same QwenVoiceStore profiles & reference.wav!).
+        QwenCustomVoice? cloneProfile = null;
+        string? cloneWavPath = null;
+        if (requested.StartsWith("clone:", StringComparison.OrdinalIgnoreCase))
+        {
+            var id = requested[6..].Trim();
+            cloneProfile = _voiceStore.Get(id);
+            cloneWavPath = cloneProfile != null ? _voiceStore.GetReferenceAudioPath(cloneProfile.Id) : null;
+            if (cloneWavPath == null || !File.Exists(cloneWavPath))
+                throw new InvalidOperationException($"Cloned voice '{id}' not found or missing reference.wav in shared voice store.");
+        }
+        else if (!requested.StartsWith("design:", StringComparison.OrdinalIgnoreCase) && !requested.StartsWith('('))
+        {
+            // Allow matching a cloned voice by raw name/id too.
+            var maybe = _voiceStore.Get(requested);
+            if (maybe != null)
+            {
+                var p = _voiceStore.GetReferenceAudioPath(maybe.Id);
+                if (p != null && File.Exists(p)) { cloneProfile = maybe; cloneWavPath = p; }
+            }
+        }
+
+        var prefix = cloneWavPath == null ? (VoxCpm2Engine.ResolvePresetPrefix(requested) ?? VoxCpm2Engine.ResolvePresetPrefix(_voxVoice) ?? "") : "";
+        var chunks = VoxCpm2Engine.ChunkText(text, _voxMaxChars);
+        var wavs = new List<byte[]>(chunks.Count);
+        var rng = Random.Shared;
+
+        _voxCpm2 ??= new VoxCpm2Engine(_logger);
+
+        var sw = Stopwatch.StartNew();
+        foreach (var chunk in chunks)
+        {
+            var prompt = prefix.Length > 0 ? $"{prefix}{chunk}" : chunk;
+            byte[]? best = null;
+            for (var attempt = 0; attempt < 3; attempt++)
+            {
+                var seed = rng.Next(1, int.MaxValue);
+                byte[] wav;
+                if (cloneWavPath != null)
+                {
+                    try
+                    {
+                        // Fast path: reuse running llama-server via speaker_ref_b64 (cached 16 kHz mono WAV).
+                        // Avoids spawning a second ~5 GB llama-tts.exe process and reloading 3.4 GB per chunk.
+                        wav = await _voxCpm2.SynthesizeViaServerAsync(
+                            chunk, _voxFlowSteps, _voxCfgScale, _voxTemp, seed, ct, cloneWavPath);
+                    }
+                    catch (InvalidOperationException ex) when (
+                        ex.Message.Contains("speaker_ref", StringComparison.OrdinalIgnoreCase)
+                        || ex.Message.Contains("no voice encoder", StringComparison.OrdinalIgnoreCase))
+                    {
+                        _logger.LogWarning("VoxCPM2 sidecar rejected speaker_ref_b64 ({Msg}); falling back to llama-tts.exe CLI.", ex.Message);
+                        wav = await _voxCpm2.SynthesizeCloneViaCliAsync(
+                            _voxLlamaDir, _voxModel, _voxMmproj, cloneWavPath,
+                            chunk, _voxNGpu, _voxThreads, _voxTemp, ct);
+                    }
+                }
+                else
+                {
+                    wav = await _voxCpm2.SynthesizeViaServerAsync(
+                        prompt, _voxFlowSteps, _voxCfgScale, _voxTemp, seed, ct);
+                }
+                best = wav;
+                if (!VoxCpm2Engine.IsLoopSuspected(wav, chunk)) break;
+                _logger.LogWarning("VoxCPM2 anti-loop guard triggered (dur={Dur:F1}s, chars={Chars}, attempt={Attempt}/3): retrying...",
+                    VoxCpm2Engine.GetWavDurationSec(wav), chunk.Length, attempt + 1);
+            }
+            if (best != null) wavs.Add(best);
+        }
+        sw.Stop();
+        _logger.LogInformation("VoxCPM2 synthesized {Chunks} chunk(s) (voice={Voice}, clone={Clone}) in {Ms:F0} ms",
+            chunks.Count, requested, cloneWavPath != null, sw.Elapsed.TotalMilliseconds);
+
+        var stitched = VoxCpm2Engine.StitchWithCrossfade(wavs, _voxCrossfadeMs);
+        var fx = cloneProfile != null && VoiceEffects.Normalize(cloneProfile.Effect) != "none"
+            ? cloneProfile.Effect : _voxEffects;
+        if (VoiceEffects.Normalize(fx) != "none")
+        {
+            var tmpIn = Path.Combine(Path.GetTempPath(), $"ailocal-voxfx-{Guid.NewGuid():N}.wav");
+            try
+            {
+                await File.WriteAllBytesAsync(tmpIn, stitched, ct);
+                var sr = stitched.Length > 28 ? BitConverter.ToInt32(stitched, 24) : 48000;
+                var fxPath = VoiceEffects.Apply(_logger, tmpIn, fx, sr > 0 ? sr : 48000);
+                if (fxPath != tmpIn && File.Exists(fxPath))
+                {
+                    stitched = await File.ReadAllBytesAsync(fxPath, ct);
+                    try { File.Delete(fxPath); } catch { }
+                }
+            }
+            finally { try { File.Delete(tmpIn); } catch { } }
+        }
+        return stitched;
+    }
+
     /// <summary>LFM3-Audio (LiquidAI): GGUF + mmproj run by llama-tts, no Python.</summary>
     private Task LoadLfm3Async(CancellationToken ct)
     {
@@ -864,7 +1071,7 @@ public class TextToSpeechService : ITextToSpeechService
         if (process == null) throw new ModelNotLoadedException("LFM3-Audio: llama-tts did not start.");
 
         var error = process.StandardError.ReadToEnd();
-        if (!process.WaitForExit(180_000))
+        if (!process.WaitForExit(1_200_000))
         {
             try { process.Kill(entireProcessTree: true); } catch { }
             throw new ModelNotLoadedException("LFM3-Audio: the synthesis timed out.");
@@ -1490,20 +1697,23 @@ public class TextToSpeechService : ITextToSpeechService
                 : (profile != null ? _voiceStore.GetReferenceAudioPath(profile.Id) : null);
 
             var cachedEmbedding = profile != null ? _voiceStore.LoadEmbedding(profile.Id) : null;
-            var cachedCodes = profile != null ? _voiceStore.LoadAudioCodes(profile.Id) : null;
+            var refText = profile?.ReferenceText;
+            var cachedCodes = (profile != null && !string.IsNullOrWhiteSpace(refText))
+                ? _voiceStore.LoadAudioCodes(profile.Id)
+                : null;
             if ((string.IsNullOrEmpty(refPath) || !File.Exists(refPath)) && cachedEmbedding == null)
                 throw new ModelNotLoadedException($"Audio di riferimento e embedding mancanti per la voce clonata '{selected.Speaker}'.");
 
-            var safeReference = !string.IsNullOrEmpty(refPath) && File.Exists(refPath) ? CopyReferenceToTemp(refPath) : null;
-            var reference = safeReference != null ? PrepareReferenceAudio(safeReference) : null;
+            string? safeReference = null;
+            string? reference = null;
             var temporary = Path.Combine(Path.GetTempPath(), $"ailocal-qwen-{Guid.NewGuid():N}.wav");
             try
             {
-                var refText = profile?.ReferenceText;
                 var usedIcl = false;
 
                 // Best & fastest path (official ElBruno.QwenTTS.VoiceCloning API):
                 // pre-encoded speaker embedding + pre-encoded ICL codec codes [1, T, 16] + refText.
+                // Skips copying and resampling reference.wav on every synthesis request.
                 if (!string.IsNullOrWhiteSpace(refText) && cachedEmbedding is { Length: > 0 } && cachedCodes is { Length: > 0 })
                 {
                     await _qwenClone.SynthesizeWithEmbeddingAsync(text, cachedEmbedding, temporary, refText, cachedCodes, lang, progress, ct);
@@ -1511,8 +1721,9 @@ public class TextToSpeechService : ITextToSpeechService
                     _logger.LogInformation("Qwen3-TTS: cloned '{Voice}' with pre-encoded ICL (embedding + {Frames} frames + refText)",
                         profile?.Name ?? selected.Speaker, cachedCodes.GetLength(1));
                 }
-                else if (!string.IsNullOrWhiteSpace(refText) && safeReference != null)
+                else if (!string.IsNullOrWhiteSpace(refText) && !string.IsNullOrEmpty(refPath) && File.Exists(refPath))
                 {
+                    safeReference ??= CopyReferenceToTemp(refPath);
                     try
                     {
                         await _qwenClone.SynthesizeAsync(text, safeReference, temporary, refText, lang, progress, ct);
@@ -1531,8 +1742,10 @@ public class TextToSpeechService : ITextToSpeechService
                     var embedding = cachedEmbedding;
                     if (embedding == null || embedding.Length == 0)
                     {
-                        if (reference == null)
+                        if (string.IsNullOrEmpty(refPath) || !File.Exists(refPath))
                             throw new ModelNotLoadedException($"Impossibile calcolare l'embedding per '{selected.Speaker}'.");
+                        safeReference ??= CopyReferenceToTemp(refPath);
+                        reference ??= PrepareReferenceAudio(safeReference);
                         embedding = _qwenClone.ExtractSpeakerEmbedding(reference);
                         if (profile != null && embedding is { Length: > 0 })
                         {
@@ -1609,12 +1822,14 @@ public class TextToSpeechService : ITextToSpeechService
             _tts?.Dispose(); _tts = null;
             _qwenTts?.Dispose(); _qwenTts = null;
             _qwenClone?.Dispose(); _qwenClone = null;
+            _voxCpm2?.Dispose(); _voxCpm2 = null;
             _qwenVoices = new List<TtsVoiceInfo>();
             _qwenReferencesDir = string.Empty;
             _isSupertonic = false;
             _isQwen = false;
             _qwenSelected = false;
             _isLfm3 = false;
+            _isVoxCpm2 = false;
             _isOmni = false;
             _provider = "cpu";
         }
@@ -1642,6 +1857,10 @@ public class TextToSpeechService : ITextToSpeechService
         // before the text reaches the engine. Single point, before any engine (G-005).
         var ttsLanguage = (language ?? string.Empty).Trim();
         text = TextNormalization.TextNormalizer.Normalize(text, ttsLanguage);
+
+        // VoxCPM2 speaks natively at 48 kHz (Voice Design + shared cloned voices via QwenVoiceStore).
+        if (_isVoxCpm2)
+            return await SynthesizeVoxCpm2(text, voice, language, speed, ct);
 
         // LFM3-Omni speaks with the chat server (POST /tts): one model for chat, recognition
         // and synthesis. The voice and the language are the ones of the request.
@@ -1846,10 +2065,12 @@ public class TextToSpeechService : ITextToSpeechService
             _tts?.Dispose(); _tts = null;
             _qwenTts?.Dispose(); _qwenTts = null;
             _qwenClone?.Dispose(); _qwenClone = null;
+            _voxCpm2?.Dispose(); _voxCpm2 = null;
             _isSupertonic = false;
             _isQwen = false;
             _qwenSelected = false;
             _isLfm3 = false;
+            _isVoxCpm2 = false;
             _isOmni = false;
             _provider = "cpu";
         }

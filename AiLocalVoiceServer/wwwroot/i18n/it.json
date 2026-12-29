@@ -196,7 +196,7 @@
   "accel.derivedCpu": "Solo CPU derivato",
 
   "settings.title": "Impostazioni",
-  "settings.subtitle": "Configurazione chiara e ordinata: percorsi, motori e preferenze globali.",
+  "settings.subtitle": "Configurazione organizzata per sezioni: panoramica, motori, voci clonate e preferenze globali.",
   "settings.card.paths": "Cartelle e percorsi",
   "settings.verifyPaths": "Verifica percorsi",
   "settings.pathAutoNested": "sottocartella models rilevata",
@@ -419,8 +419,8 @@
   "prompts.defaultSet": "Profilo predefinito aggiornato",
   "prompts.deleted": "Profilo eliminato",
 
-  "qwenVoices.title": "Voci clonate Qwen3-TTS (gestione locale)",
-  "qwenVoices.subtitle": "Crea voci personalizzate da audio di riferimento + trascrizione: vengono normalizzate (24 kHz mono) e pre-codificate in locale.",
+  "qwenVoices.title": "Voci clonate condivise (Qwen3-TTS & VoxCPM2)",
+  "qwenVoices.subtitle": "Crea voci personalizzate da audio di riferimento: normalizzate (24 kHz mono), pre-codificate in locale per Qwen3-TTS e usate automaticamente anche da VoxCPM2 (cache 16 kHz mono, senza bisogno di trascrizione).",
   "qwenVoices.folder": "Cartella voci",
   "qwenVoices.encodeAll": "Pre-codifica tutte",
   "qwenVoices.exportZip": "Esporta ZIP",

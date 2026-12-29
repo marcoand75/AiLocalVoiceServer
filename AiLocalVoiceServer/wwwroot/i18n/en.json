@@ -196,7 +196,7 @@
   "accel.derivedCpu": "Derived CPU-only",
 
   "settings.title": "Settings",
-  "settings.subtitle": "Clear, organized configuration: paths, engines and global preferences.",
+  "settings.subtitle": "Organized by section: overview, engines, cloned voices, and global preferences.",
   "settings.card.paths": "Folders and paths",
   "settings.verifyPaths": "Verify paths",
   "settings.pathAutoNested": "nested models folder detected",
@@ -419,8 +419,8 @@
   "prompts.defaultSet": "Default profile updated",
   "prompts.deleted": "Profile deleted",
 
-  "qwenVoices.title": "Qwen3-TTS cloned voices (local manager)",
-  "qwenVoices.subtitle": "Create custom voices from a reference audio + transcript: normalized (24 kHz mono) and pre-encoded locally.",
+  "qwenVoices.title": "Shared cloned voices (Qwen3-TTS & VoxCPM2)",
+  "qwenVoices.subtitle": "Create custom voices from a reference clip: normalized (24 kHz mono), pre-encoded locally for Qwen3-TTS, and shared automatically with VoxCPM2 (16 kHz mono cache, no transcript needed).",
   "qwenVoices.folder": "Voices folder",
   "qwenVoices.encodeAll": "Pre-encode all",
   "qwenVoices.exportZip": "Export ZIP",
