@@ -39,6 +39,17 @@ Add-Type -Namespace "AiLocalWin" -Name "Native" -MemberDefinition @"
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool IsWindowVisible(System.IntPtr hWnd);
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr hWnd);
 [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError=true)] public static extern bool DestroyIcon(System.IntPtr hIcon);
+[System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(System.IntPtr hWnd, out uint processId);
+[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool PostMessage(System.IntPtr hWnd, uint msg, System.IntPtr wParam, System.IntPtr lParam);
+delegate bool EnumProc(System.IntPtr hWnd, System.IntPtr lParam);
+[System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, System.IntPtr lParam);
+[System.Runtime.InteropServices.DllImport("user32.dll", CharSet=System.Runtime.InteropServices.CharSet.Unicode)] static extern int GetWindowText(System.IntPtr hWnd, System.Text.StringBuilder s, int n);
+public static string TitleOf(System.IntPtr h) { var s = new System.Text.StringBuilder(256); GetWindowText(h, s, 256); return s.ToString(); }
+public static System.IntPtr[] WindowsOf(uint pid) {
+  var found = new System.Collections.Generic.List<System.IntPtr>();
+  EnumWindows(delegate(System.IntPtr h, System.IntPtr l) { uint p; GetWindowThreadProcessId(h, out p); if (p == pid) found.Add(h); return true; }, System.IntPtr.Zero);
+  return found.ToArray();
+}
 "@
 
 # --- app data, logs & Edge profile ---------------------------------------------------------
@@ -115,22 +126,17 @@ function Test-OurServer {
 $showEventName = "Local\AiLocalVoiceServerShow_$Port"
 $first = $false
 $script:single = New-Object System.Threading.Mutex($true, "Local\AiLocalVoiceServerLauncher_$Port", [ref]$first)
-if (-not $first) {
-  # Another tray launcher is already alive: signal it to restore/open the window and exit.
-  Write-LauncherLog "second launch: signaling active tray launcher to show window"
+for ($i = 0; -not $first; $i++) {   # another launcher holds it: signal it to show the window; if it is closing, take its place
   try {
     $ev = [System.Threading.EventWaitHandle]::OpenExisting($showEventName)
+    Write-LauncherLog "second launch: signaling active tray launcher to show window"
     [void]$ev.Set()
     $ev.Dispose()
-  } catch {
-    # Fallback if event doesn't exist yet: wait briefly and open Edge directly.
-    for ($i = 0; $i -lt 30 -and -not (Test-OurServer); $i++) { Start-Sleep -Milliseconds 200 }
-    if (Test-OurServer) {
-      $edgeExe = Find-EdgeExe
-      if ($edgeExe) { Start-UiWindow $edgeExe | Out-Null } else { Start-Process "$base/" | Out-Null }
-    }
-  }
-  exit 0
+    exit 0
+  } catch { }
+  if ($i -ge 100) { exit 1 }   # 20 seconds
+  try { $first = $script:single.WaitOne(200) }
+  catch { $first = $true }     # abandoned: previous launcher was killed, the mutex is ours
 }
 
 $script:showEvent = New-Object System.Threading.EventWaitHandle($false, [System.Threading.EventResetMode]::AutoReset, $showEventName)
@@ -198,12 +204,15 @@ if (-not $script:serverProc) {
 $edge = Find-EdgeExe
 $script:uiProc = $null
 $script:uiSince = Get-Date
+$script:uiStarted = [datetime]::MinValue   # when a window was last asked of Edge
 $script:hiddenToTray = $false
 
+# The Edge browser process that owns our app window (dedicated --user-data-dir => own process tree).
+# Never relies on MainWindowHandle (Windows resets it to 0 when the window is hidden).
 function Find-UiProc {
   try {
     $cands = Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" -ErrorAction Stop |
-      Where-Object { $_.CommandLine -and $_.CommandLine -like "*$edgeProfile*" -and $_.CommandLine -notlike "*--type=*" }
+      Where-Object { $_.CommandLine -and $_.CommandLine -match ([regex]::Escape($edgeProfile) + '(?=["\s\\]|$)') -and $_.CommandLine -notlike "*--type=*" }
     foreach ($c in $cands) {
       $p = Get-Process -Id $c.ProcessId -ErrorAction SilentlyContinue
       if ($p -and -not $p.HasExited) { return $p }
@@ -212,27 +221,53 @@ function Find-UiProc {
   return $null
 }
 
-function Open-Ui {
-  $script:hiddenToTray = $false
-  if ($script:uiProc -and -not $script:uiProc.HasExited) {
-    $script:uiProc.Refresh()
-    $h = $script:uiProc.MainWindowHandle
-    if ($h -ne [IntPtr]::Zero) {
-      [AiLocalWin.Native]::ShowWindow($h, 9) | Out-Null   # SW_RESTORE
-      [AiLocalWin.Native]::SetForegroundWindow($h) | Out-Null
-      return
-    }
+# Our app windows (hidden ones too, topmost first), filtered by PID and exact title
+# (or loopback address while loading). Never matches normal Edge windows or external links.
+function Get-UiWindows($proc) {
+  if (-not $proc -or $proc.HasExited) { return }
+  foreach ($h in [AiLocalWin.Native]::WindowsOf([uint32]$proc.Id)) {
+    if ([AiLocalWin.Native]::TitleOf($h) -match '^(AiLocalVoiceServer\s*[\u2014\-]\s*Centro di controllo|127\.0\.0\.1([:_]\d*)?/?)$') { $h }
   }
+}
+
+function Close-Window([IntPtr]$h) {
+  [AiLocalWin.Native]::PostMessage($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null   # WM_CLOSE
+}
+
+# Keep exactly one window: the visible one, or else the topmost hidden one. Close duplicates.
+function Get-OnlyWindow($proc) {
+  $all = @(Get-UiWindows $proc)
+  if (-not $all.Count) { return [IntPtr]::Zero }
+  $keep = $all | Where-Object { [AiLocalWin.Native]::IsWindowVisible($_) } | Select-Object -First 1
+  if (-not $keep) { $keep = $all[0] }
+  foreach ($h in $all) { if ($h -ne $keep) { Close-Window $h } }
+  return $keep
+}
+
+function Hide-Window([IntPtr]$h) {
+  [AiLocalWin.Native]::ShowWindow($h, 0) | Out-Null   # SW_HIDE: stays in tray until reopened
+  $script:hiddenToTray = $true
+}
+
+function Show-Window([IntPtr]$h) {
+  $how = if ([AiLocalWin.Native]::IsIconic($h)) { 9 } else { 5 }   # SW_RESTORE, or SW_SHOW (keeps maximized state)
+  [AiLocalWin.Native]::ShowWindow($h, $how) | Out-Null
+  [AiLocalWin.Native]::SetForegroundWindow($h) | Out-Null
+}
+
+function Close-Ui {
+  foreach ($h in @(Get-UiWindows (Find-UiProc))) { Close-Window $h }
+}
+
+function Open-Ui {
+  if (-not $script:hiddenToTray -and ((Get-Date) - $script:uiStarted).TotalSeconds -lt 4) { return }   # debounce rapid re-clicks
+  $script:hiddenToTray = $false
   $existing = Find-UiProc
   if ($existing) {
     $script:uiProc = $existing
-    $existing.Refresh()
-    $h = $existing.MainWindowHandle
-    if ($h -ne [IntPtr]::Zero) {
-      [AiLocalWin.Native]::ShowWindow($h, 9) | Out-Null
-      [AiLocalWin.Native]::SetForegroundWindow($h) | Out-Null
-      return
-    }
+    $h = Get-OnlyWindow $existing
+    if ($h -ne [IntPtr]::Zero) { Show-Window $h; return }
+    if (((Get-Date) - $script:uiStarted).TotalSeconds -lt 20) { return }   # Edge is slow to draw on a busy PC
   }
   if ($edge) {
     $script:uiProc = Start-UiWindow $edge
@@ -241,6 +276,7 @@ function Open-Ui {
     Start-Process "$base/" | Out-Null
     $script:uiProc = $null
   }
+  $script:uiStarted = Get-Date
 }
 
 function Hide-UiToTray {
@@ -248,14 +284,8 @@ function Hide-UiToTray {
     $existing = Find-UiProc
     if ($existing) { $script:uiProc = $existing }
   }
-  if ($script:uiProc -and -not $script:uiProc.HasExited) {
-    $script:uiProc.Refresh()
-    $h = $script:uiProc.MainWindowHandle
-    if ($h -ne [IntPtr]::Zero) {
-      [AiLocalWin.Native]::ShowWindow($h, 0) | Out-Null   # SW_HIDE
-      $script:hiddenToTray = $true
-    }
-  }
+  $h = Get-OnlyWindow $script:uiProc
+  if ($h -ne [IntPtr]::Zero) { Hide-Window $h }
 }
 
 function Get-TraySettings {
@@ -506,12 +536,10 @@ function Quit-All([bool]$skipConfirm = $false) {
   }
   $script:quitting = $true
   $timer.Stop()
-  if ($script:uiProc -and -not $script:uiProc.HasExited) {
-    try { $script:uiProc.CloseMainWindow() | Out-Null } catch { }
-  }
+  try { $script:showEvent.Dispose() } catch { }   # a simultaneous launch waits for this launcher to exit and takes over
+  Close-Ui
   Stop-ServerGracefully
   Dispose-TrayResources
-  try { $script:showEvent.Dispose() } catch { }
   try { $script:single.ReleaseMutex(); $script:single.Dispose() } catch { }
   [System.Windows.Forms.Application]::Exit()
 }
@@ -557,8 +585,10 @@ $tray.add_MouseClick({
   param($sender, $e)
   if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) { Open-Ui }
 })
-$tray.add_MouseDoubleClick({ Open-Ui })
 
+# Initial cleanup of any duplicate window left by an earlier run, then open/restore the single window.
+$script:uiProc = Find-UiProc
+if ($script:uiProc) { [void](Get-OnlyWindow $script:uiProc) }
 Open-Ui
 
 # --- watcher loop --------------------------------------------------------------------------
@@ -593,9 +623,7 @@ $timer.add_Tick({
     Write-LauncherLog "server exited (code $exitCode)"
     $script:quitting = $true
     $timer.Stop()
-    if ($script:uiProc -and -not $script:uiProc.HasExited) {
-      try { $script:uiProc.CloseMainWindow() | Out-Null } catch { }
-    }
+    Close-Ui
     Dispose-TrayResources
     try { $script:showEvent.Dispose() } catch { }
     try { $script:single.ReleaseMutex(); $script:single.Dispose() } catch { }
@@ -603,7 +631,7 @@ $timer.add_Tick({
     return
   }
 
-  # Refresh tray settings and live server status every ~3 seconds.
+  # Refresh tray settings, live server status, and deduplicate UI windows every ~3 seconds.
   if (($script:tick % 6) -eq 0) {
     $n = Get-TraySettings
     if ($n) {
@@ -611,6 +639,8 @@ $timer.add_Tick({
       $tray.Visible = [bool]($n.tray -or $n.close)
     }
     Update-TrayState (Probe-ServerState)
+    $h = Get-OnlyWindow $script:uiProc
+    if ($h -ne [IntPtr]::Zero) { $script:hiddenToTray = -not [AiLocalWin.Native]::IsWindowVisible($h) }
   }
 
   $uiAlive = $script:uiProc -and -not $script:uiProc.HasExited
@@ -639,11 +669,8 @@ $timer.add_Tick({
   }
 
   if ($uiAlive -and $script:cfg.minimize -and ($script:cfg.tray -or $script:cfg.close) -and -not $script:hiddenToTray) {
-    $script:uiProc.Refresh()
-    $h = $script:uiProc.MainWindowHandle
-    if ($h -ne [IntPtr]::Zero -and [AiLocalWin.Native]::IsIconic($h) -and [AiLocalWin.Native]::IsWindowVisible($h)) {
-      [AiLocalWin.Native]::ShowWindow($h, 0) | Out-Null   # SW_HIDE
-      $script:hiddenToTray = $true
+    foreach ($h in @(Get-UiWindows $script:uiProc)) {
+      if ([AiLocalWin.Native]::IsIconic($h) -and [AiLocalWin.Native]::IsWindowVisible($h)) { Hide-Window $h }
     }
   }
 })
