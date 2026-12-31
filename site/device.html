@@ -54,10 +54,10 @@
       </div>
       <div class="callout-grid reveal-stagger">
         <article class="card">
-          <h3><span class="it">Motore</span><span class="en">Engine</span></h3>
+          <h3><span class="it">Motori (100% locali)</span><span class="en">Engines (100% local)</span></h3>
           <p class="small muted">
-            <span class="it">Sceglie i provider (LLM <code>Omni</code> o <code>Solo testo</code>; STT <code>Omni</code> o <code>Sherpa-onnx</code>; TTS <code>LFM3-Omni</code>, <code>Supertonic</code> o <code>Kokoro</code>), la voce, la temperatura, la velocità della sintesi e la traduzione in inglese. Poi il modello (cartella e file <code>.gguf</code> + <code>mmproj</code>), il dispositivo di calcolo (CPU o GPU Vulkan), i livelli su GPU, la porta e il binding dell’API HTTP.</span>
-            <span class="en">Picks the providers (LLM <code>Omni</code> or <code>Text only</code>; STT <code>Omni</code> or <code>Sherpa-onnx</code>; TTS <code>LFM3-Omni</code>, <code>Supertonic</code> or <code>Kokoro</code>), the voice, the temperature, the synthesis speed and the English translation. Then the model (folder and <code>.gguf</code> file + <code>mmproj</code>), the compute device (CPU or Vulkan GPU), the GPU layers, the port and the HTTP API binding.</span>
+            <span class="it">Espone solo i motori realmente inclusi nell’APK: LLM <code>LFM3-Omni</code> o <code>GGUF solo testo</code>; STT <code>LFM3-Omni</code>; TTS <code>LFM3-Omni</code> o <code>Qwen3-TTS Base INT4</code> (9 preset + voci clonate ICL <code>.zip</code>). Nessun failover verso server remoti.</span>
+            <span class="en">Exposes only engines genuinely bundled in the APK: LLM <code>LFM3-Omni</code> or <code>Text-only GGUF</code>; STT <code>LFM3-Omni</code>; TTS <code>LFM3-Omni</code> or <code>Qwen3-TTS Base INT4</code> (9 presets + ICL <code>.zip</code> cloned voices). No remote server failover.</span>
           </p>
         </article>
         <article class="card">
@@ -81,9 +81,9 @@
         <figure class="shot"><img src="assets/img/android/S4-settings.png" alt="Schermata Parametri dell'app Android"><figcaption><span class="it">Parametri — contesto e sampling</span><span class="en">Parameters — context and sampling</span></figcaption></figure>
         <figure class="shot"><img src="assets/img/android/S5-log.png" alt="Schermata Log dell'app Android"><figcaption><span class="it">Log — eventi del motore in tempo reale</span><span class="en">Log — live engine events</span></figcaption></figure>
       </div>
-      <div class="note reveal" style="margin-top:16px">
-        <span class="it"><b>Stato su Android:</b> il modello omni (chat, sintesi e riconoscimento) gira sul dispositivo tramite JNI. Il provider STT <code>sherpa-onnx</code> è già selezionabile nell'interfaccia, ma il suo backend ONNX su Android non è ancora collegato.</span>
-        <span class="en"><b>Status on Android:</b> the omni model (chat, synthesis and recognition) runs on the device through JNI. The <code>sherpa-onnx</code> STT provider can already be selected in the interface, but its ONNX backend is not wired up on Android yet.</span>
+      <div class="note ok reveal" style="margin-top:16px">
+        <span class="it"><b>Stato su Android (v1.3.2):</b> app <b>100% locale on-device</b> — <code>LFM3-Omni</code> (chat, STT, TTS via JNI, GPU Vulkan su Adreno 825 / fallback CPU automatico) e <code>Qwen3-TTS Base INT4</code> (ONNX Runtime CPU con KV-cache nativa zero-copy, 9 preset e voci clonate ICL). I motori solo-desktop (<code>VoxCPM2</code>, <code>Supertonic</code>, <code>Kokoro</code>, <code>Parakeet/sherpa-onnx</code>) non sono inclusi.</span>
+        <span class="en"><b>Status on Android (v1.3.2):</b> <b>100% local on-device</b> app — <code>LFM3-Omni</code> (chat, STT, TTS via JNI, Vulkan GPU on Adreno 825 / automatic CPU fallback) and <code>Qwen3-TTS Base INT4</code> (ONNX Runtime CPU with zero-copy native KV-cache, 9 presets and ICL cloned voices). Desktop-only engines (<code>VoxCPM2</code>, <code>Supertonic</code>, <code>Kokoro</code>, <code>Parakeet/sherpa-onnx</code>) are excluded.</span>
       </div>
     </section>
 
@@ -101,19 +101,23 @@
           </thead>
           <tbody>
             <tr>
-              <td>POCO F7</td><td>Snapdragon 8s Gen 4</td><td>Adreno 825</td><td>Android 16</td>
-              <td><span class="chip">CPU</span> <span class="chip">OpenCL</span></td>
+              <td>POCO F7</td><td>Snapdragon 8s Gen 4 · 11.2 GB</td><td>Adreno 825</td><td>Android 16</td>
+              <td><span class="chip">Vulkan (LFM3-Omni)</span> <span class="chip">CPU ONNX (Qwen3-TTS)</span></td>
             </tr>
             <tr>
-              <td>Redmi Note 9</td><td>Helio G80</td><td>Mali-G52 MC2</td><td>Android 12</td>
-              <td><span class="chip">CPU</span></td>
+              <td>Redmi Note 9</td><td>Helio G85 · 3.7 GB</td><td>Mali-G52 MC2 (Vk 1.1)</td><td>Android 12</td>
+              <td><span class="chip">CPU (standalone)</span></td>
+            </tr>
+            <tr>
+              <td>OPPO CPH2069</td><td>Snapdragon (trinket) · 3.6 GB</td><td>Adreno 610 (Vk 1.1)</td><td>Android 12</td>
+              <td><span class="chip">CPU (standalone)</span></td>
             </tr>
           </tbody>
         </table>
       </div>
-      <div class="note warn reveal" style="margin-top:16px">
-        <span class="it"><b>GPU:</b> su entrambi i dispositivi l’accelerazione non è utilizzabile in modo affidabile (driver Vulkan 1.1/1.2 incompleto, OpenCL 1.1 senza estensioni richieste). Il motore resta su CPU con fallback automatico.</span>
-        <span class="en"><b>GPU:</b> on both devices acceleration is not reliably usable (incomplete Vulkan 1.1/1.2 driver, OpenCL 1.1 without the required extensions). The engine stays on CPU with automatic fallback.</span>
+      <div class="note ok reveal" style="margin-top:16px">
+        <span class="it"><b>Accelerazione GPU reale:</b> su POCO F7 <code>LFM3-Omni</code> gira su <b>Vulkan0 (Adreno 825)</b>. Su dispositivi con Vulkan 1.1 (Redmi Note 9, OPPO CPH2069) o per <code>Qwen3-TTS INT4</code> (operatori <code>MatMulNBits</code>), l’esecuzione passa automaticamente a CPU.</span>
+        <span class="en"><b>Actual GPU acceleration:</b> on POCO F7, <code>LFM3-Omni</code> runs on <b>Vulkan0 (Adreno 825)</b>. On Vulkan 1.1 devices (Redmi Note 9, OPPO CPH2069) or for <code>Qwen3-TTS INT4</code> (<code>MatMulNBits</code> ops), execution falls back automatically to CPU.</span>
       </div>
     </section>
 
@@ -125,19 +129,21 @@
       <div class="table-wrap reveal">
         <table>
           <thead>
-            <tr><th><span class="it">Operazione</span><span class="en">Operation</span></th><th>POCO F7</th><th>Redmi Note 9</th><th><span class="it">Note</span><span class="en">Notes</span></th><th><span class="it">Origine</span><span class="en">Source</span></th></tr>
+            <tr><th><span class="it">Dispositivo</span><span class="en">Device</span></th><th><span class="it">Voce</span><span class="en">Voice</span></th><th><span class="it">Tempo totale</span><span class="en">Total time</span></th><th>ms/frame</th><th><span class="it">Durata audio</span><span class="en">Audio dur</span></th></tr>
           </thead>
           <tbody>
-            <tr><td>Chat (decode)</td><td>~14,5 tok/s</td><td>~4,5 tok/s</td><td>4 thread, Q4_0</td><td><span class="chip"><span class="it">misurato</span><span class="en">measured</span></span> <span class="chip"><span class="it">stima</span><span class="en">estimate</span></span></td></tr>
-            <tr><td>TTS (LFM3-Omni)</td><td>~5,0 s</td><td>~12 s</td><td><span class="it">18 caratteri</span><span class="en">18 characters</span></td><td><span class="chip"><span class="it">misurato</span><span class="en">measured</span></span> <span class="chip"><span class="it">stima</span><span class="en">estimate</span></span></td></tr>
-            <tr><td>ASR (LFM3-Omni)</td><td>~3,4 s</td><td>~8 s</td><td><span class="it">33 caratteri</span><span class="en">33 characters</span></td><td><span class="chip"><span class="it">misurato</span><span class="en">measured</span></span> <span class="chip"><span class="it">stima</span><span class="en">estimate</span></span></td></tr>
-            <tr><td>Voice chat</td><td>~29 s</td><td>n/a</td><td>ASR + chat + TTS</td><td><span class="chip"><span class="it">misurato</span><span class="en">measured</span></span></td></tr>
+            <tr><td>POCO F7 (11.2 GB)</td><td><code>ryan</code> (preset)</td><td><b>13.84 s</b></td><td>118 ms/f</td><td>6.08 s</td></tr>
+            <tr><td>POCO F7 (11.2 GB)</td><td><code>clone:sfera-ebbasta</code></td><td><b>18.51 s</b></td><td>158 ms/f</td><td>5.84 s</td></tr>
+            <tr><td>Redmi Note 9 (3.7 GB)</td><td><code>ryan</code> (preset, standalone)</td><td><b>66.35 s</b></td><td>409 ms/f</td><td>6.48 s</td></tr>
+            <tr><td>Redmi Note 9 (3.7 GB)</td><td><code>clone:sfera-ebbasta</code></td><td><b>100.77 s</b></td><td>585 ms/f</td><td>7.44 s</td></tr>
+            <tr><td>OPPO CPH2069 (3.6 GB)</td><td><code>ryan</code> (preset, standalone)</td><td><b>85.03 s</b></td><td>863 ms/f</td><td>5.12 s</td></tr>
+            <tr><td>OPPO CPH2069 (3.6 GB)</td><td><code>clone:sfera-ebbasta</code></td><td><b>148.23 s</b></td><td>1,107 ms/f</td><td>7.60 s</td></tr>
           </tbody>
         </table>
       </div>
       <div class="note reveal" style="margin-top:16px">
-        <span class="it"><b>Origine dei dati:</b> i valori del POCO F7 sono misurati sull’app installata; quelli del Redmi Note 9 sono stime di progetto, perché il dispositivo non era disponibile per la misurazione.</span>
-        <span class="en"><b>Data origin:</b> the POCO F7 figures were measured on the installed app; the Redmi Note 9 ones are project estimates, because the device was not available for measurement.</span>
+        <span class="it"><b>Stessa frase su tutti e 3 i dispositivi (26 token):</b> <em>“Ciao, questa è una prova comparativa della sintesi vocale locale su Android.”</em> Con la KV-cache nativa zero-copy il POCO F7 genera <b>249 frame (19.92 s audio) in 54.54 s</b> a velocità piatta (148→156 ms/f), zero OOM.</span>
+        <span class="en"><b>Identical sentence across all 3 devices (26 tokens):</b> <em>“Ciao, questa è una prova comparativa della sintesi vocale locale su Android.”</em> With the zero-copy native KV-cache, POCO F7 decodes <b>249 frames (19.92 s audio) in 54.54 s</b> at a flat speed (148→156 ms/f), zero OOM.</span>
       </div>
       <div class="note ok reveal" style="margin-top:16px">
         <span class="it"><b>Contesto:</b> Flash Attention attivo, KV cache Q8_0, n_batch 2048, prefill a chunk. Il modello è compute-bound: la KV quantizzata aiuta soprattutto con history lunghe.</span>

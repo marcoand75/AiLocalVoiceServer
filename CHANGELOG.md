@@ -3,6 +3,25 @@
 Tutte le modifiche principali del progetto seguono **SemVer** (`MAJOR.MINOR.PATCH`).
 Le note di rilascio complete bilingue si trovano in [`docs/RELEASE_NOTES/`](docs/RELEASE_NOTES/).
 
+## [1.3.3] - 2026-12-31
+
+### Aggiunto
+- **`THIRD-PARTY-NOTICES.txt`** (incluso anche nel pacchetto ZIP di rilascio via `tools/release.ps1`) con licenze e URL verificati per tutte le librerie .NET, Android, strumenti nativi e modelli supportati.
+- **Crediti autore, licenza e link visibili** (`marcoand75`, `MIT License`, `GitHub`, `Release`, `THIRD-PARTY-NOTICES.txt`) nel footer di tutte le pagine di `site/` (IT/EN), nella dashboard web PC (`wwwroot/index.html`) e nella schermata Impostazioni dell'app Android (`MainActivity.kt`).
+
+### Migliorato
+- **Sito del progetto (`site/`) completamente allineato** (bilingue IT/EN, `stats.js` rigenerato):
+  - `site/index.html` e `site/assets/i18n.js`: inclusi `VoxCPM2 (48 kHz)`, voci clonate condivise, Impostazioni a 6 sottotab, tray launcher e Android 100% locale.
+  - `site/device.html`: rimossi riferimenti obsoleti a `sherpa-onnx`/`Supertonic`/`Kokoro`; aggiunti `Qwen3-TTS Base INT4`, stato GPU reale (`Vulkan0` su Adreno 825) e benchmark **POCO F7**, **Redmi Note 9** e **OPPO `CPH2069`**.
+  - `site/webpage.html`: aggiornato con `VoxCPM2`, libreria voci clonate condivise e Impostazioni a 6 sottotab.
+  - `site/tech.html`: aggiornato diagramma Mermaid con `VoxCPM2 (48 kHz)` e sezione **Android 100% locale**.
+  - `site/api.html`: documentati `response_format: "opus"`, `effect`, `flow_steps`, `cfg_scale` e voci `clone:<id>` / `design:*`.
+  - `site/docs.html`: aggiunti link a `THIRD-PARTY-NOTICES.txt`, `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`.
+- Aggiornati `README.md`, `README.en.md` e `docs/RELEASE.md` con sezioni complete di autore, licenza e attribuzioni.
+
+### Corretto
+- **Launcher desktop Windows (`scripts/launcher.ps1`, commit `44343a4`)**: icona tray PNG-in-ICO nitida, `EnumWindows` su finestre nascoste (mai `MainWindowHandle`), mutex + `EventWaitHandle` con attesa pulizia, `PostMessage(WM_CLOSE)` in uscita e **solo clic singolo** sulla tray (elimina aperture duplicate).
+
 ## [1.3.2] - 2026-12-29
 
 ### Aggiunto (Desktop PC)

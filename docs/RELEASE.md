@@ -42,6 +42,7 @@ AiLocalVoiceServer-1.1.0/
   API.en.md
   LICENSE
   SECURITY.md
+  THIRD-PARTY-NOTICES.txt
   RELEASE_NOTES.md
   models/                      (vuoto: da riempire)
   llamacpp/                    (vuoto: da riempire)
@@ -134,6 +135,7 @@ AiLocalVoiceServer-1.1.0/
   API.en.md
   LICENSE
   SECURITY.md
+  THIRD-PARTY-NOTICES.txt
   RELEASE_NOTES.md
   models/                      (empty: fill it)
   llamacpp/                    (empty: fill it)

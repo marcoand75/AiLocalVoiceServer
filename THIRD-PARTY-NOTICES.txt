@@ -1,0 +1,165 @@
+THIRD-PARTY NOTICES — AiLocalVoiceServer
+========================================
+
+This file lists third-party software, libraries, and external model weights
+used or supported by AiLocalVoiceServer. Original source code, web dashboard,
+Android app, scripts, and documentation are created by **marcoand75** and
+released under the MIT License (see `LICENSE`).
+
+Repository: https://github.com/marcoand75/AiLocalVoiceServer
+Author:     marcoand75 (https://github.com/marcoand75)
+
+No model weights or proprietary third-party binaries are redistributed inside
+this repository or inside the release ZIP packages. Models are downloaded
+directly by the user from their upstream publishers into `Models:BasePath`.
+
+--------------------------------------------------------------------------------
+1. .NET / DESKTOP DEPENDENCIES (AiLocalVoiceServer/AiLocalVoiceServer.csproj)
+--------------------------------------------------------------------------------
+
+ASP.NET Core / Microsoft.AspNetCore.OpenApi (10.0.15)
+    Publisher: Microsoft
+    License:   MIT
+    URL:       https://github.com/dotnet/aspnetcore
+
+Microsoft.Data.Sqlite (10.0.15)
+    Publisher: Microsoft
+    License:   MIT
+    URL:       https://github.com/dotnet/efcore
+
+Microsoft.ML.OnnxRuntime.Gpu (1.32.0)
+    Publisher: Microsoft
+    License:   MIT
+    URL:       https://github.com/microsoft/onnxruntime
+
+ElBruno.QwenTTS / ElBruno.QwenTTS.VoiceCloning (1.11.0)
+    Publisher: Bruno Capuano (elbruno)
+    License:   MIT
+    URL:       https://github.com/elbruno/ElBruno.QwenTTS
+
+LLamaSharp / LLamaSharp.Backend.Cuda12 (0.30.0)
+    Publisher: SciSharp
+    License:   MIT
+    URL:       https://github.com/SciSharp/LLamaSharp
+
+NAudio (3.3.0)
+    Publisher: Mark Heath & contributors
+    License:   MIT
+    URL:       https://github.com/naudio/NAudio
+
+org.k2fsa.sherpa.onnx (1.13.8)
+    Publisher: k2-fsa (Next-gen Kaldi)
+    License:   Apache-2.0
+    URL:       https://github.com/k2-fsa/sherpa-onnx
+    Note:      Pinned to 1.13.8 because sherpa-onnx 2.x removed espeak-ng
+               phonemizer support required by kokoro-en-v0_19.
+
+System.Speech (10.0.0)
+    Publisher: Microsoft
+    License:   MIT
+    URL:       https://github.com/dotnet/runtime
+
+xUnit (AiLocalVoiceServer.Tests)
+    Publisher: .NET Foundation / xUnit
+    License:   Apache-2.0
+    URL:       https://github.com/xunit/xunit
+
+--------------------------------------------------------------------------------
+2. NATIVE ENGINES & OPTIONAL EXTERNAL TOOLS
+--------------------------------------------------------------------------------
+
+llama.cpp / ggml / mtmd (`llama-server`, `llama-tts`, Android JNI)
+    Publisher: ggml-org & contributors
+    License:   MIT
+    URL:       https://github.com/ggml-org/llama.cpp
+    Note:      On Windows, the user supplies the prebuilt binary in `llamacpp/`.
+               On Android, compiled separately into `jniLibs/arm64-v8a/`
+               (see `docs/ANDROID.md`).
+
+FFmpeg (optional external binary for Opus 48 kHz transcoding & effects)
+    Publisher: FFmpeg project
+    License:   LGPL-2.1+ / GPL-2.0+ (depends on build flags)
+    URL:       https://ffmpeg.org/
+    Note:      Not bundled. Invoked as an external process if installed on PATH.
+
+--------------------------------------------------------------------------------
+3. ANDROID DEPENDENCIES (AiLocalVoiceServer.Android/app/build.gradle.kts)
+--------------------------------------------------------------------------------
+
+Jetpack Compose / AndroidX Core / Material3 / Activity Compose / Lifecycle
+    Publisher: Google (Android Open Source Project)
+    License:   Apache-2.0
+    URL:       https://developer.android.com/jetpack/compose
+
+Ktor Server (core, cio, content-negotiation, cors, status-pages, kotlinx-json)
+    Publisher: JetBrains
+    License:   Apache-2.0
+    URL:       https://ktor.io/
+
+kotlinx.serialization.json (1.8.1)
+    Publisher: JetBrains
+    License:   Apache-2.0
+    URL:       https://github.com/Kotlin/kotlinx.serialization
+
+JmDNS (3.5.12)
+    Publisher: JmDNS contributors
+    License:   Apache-2.0
+    URL:       https://github.com/jmdns/jmdns
+
+ONNX Runtime Android (com.microsoft.onnxruntime:onnxruntime-android:1.32.0)
+    Publisher: Microsoft
+    License:   MIT
+    URL:       https://github.com/microsoft/onnxruntime
+
+Bundled Qwen3-TTS preset speaker embeddings (`assets/qwen_presets/*.f32`)
+    Source:    elbruno/Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX (36 KB total)
+    License:   Apache-2.0 (see upstream Qwen3-TTS model card)
+
+--------------------------------------------------------------------------------
+4. SUPPORTED MODEL WEIGHTS (NEVER BUNDLED — USER-DOWNLOADED)
+--------------------------------------------------------------------------------
+
+Always review each model's upstream license on Hugging Face / GitHub before
+commercial redistribution or deployment.
+
+OpenBMB / VoxCPM2 (`ggml-org/VoxCPM2-GGUF`)
+    URL:       https://huggingface.co/ggml-org/VoxCPM2-GGUF
+    Upstream:  https://github.com/OpenBMB/VoxCPM
+    License:   Apache-2.0
+
+Qwen3-TTS (`Qwen/Qwen3-TTS`, ONNX exports by `elbruno`)
+    URL:       https://huggingface.co/elbruno
+    Upstream:  https://github.com/QwenLM/Qwen3-TTS
+    License:   Apache-2.0
+
+Qwen2.5 Instruct (`Qwen/Qwen2.5-*-Instruct-GGUF`)
+    URL:       https://huggingface.co/Qwen
+    License:   Apache-2.0 (0.5B / 1.5B); verify model card for 3B+ variants.
+
+LiquidAI LFM3-Omni-2B / LFM3-Audio-2B (GGUF + mmproj)
+    URL:       https://huggingface.co/LiquidAI
+    License:   LFM Open License v1.0 (check model card terms).
+
+NVIDIA Parakeet TDT 0.6B v3 (INT8, via sherpa-onnx)
+    URL:       https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3
+    License:   CC-BY-4.0
+
+Silero VAD (`silero_vad.onnx`)
+    URL:       https://github.com/snakers4/silero-vad
+    License:   MIT
+
+Kokoro-82M (`kokoro-en-v0_19`, via sherpa-onnx)
+    URL:       https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models
+    License:   Apache-2.0
+
+Supertonic 3 TTS (INT8, via sherpa-onnx)
+    URL:       https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models
+    License:   Verify upstream license card on sherpa-onnx / Supertone release.
+
+--------------------------------------------------------------------------------
+5. PROJECT WEBSITE (`site/`)
+--------------------------------------------------------------------------------
+
+Mermaid.js (loaded optionally from jsDelivr CDN on `site/tech.html`)
+    License:   MIT
+    URL:       https://github.com/mermaid-js/mermaid

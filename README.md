@@ -673,3 +673,15 @@ La suite copre: health, modelli, chat non-streaming e streaming SSE, STT WAV, TT
 - ✅ Impostazioni persistenti: `%LOCALAPPDATA%\AiLocalVoiceServer\settings.json` + `appsettings.json` come base.
 - ✅ Scoperta in rete mDNS/DNS-SD (`_ailocalvoice._tcp`) con nome device, IP e porta; client ESP32 in `clients/esp32-discovery/`.
 - ✅ Degradazione controllata: modello mancante → 503 esplicito, gli altri endpoint restano operativi.
+
+---
+
+## Autore, licenza e attribuzioni
+
+- **Autore:** [marcoand75](https://github.com/marcoand75)
+- **Repository:** [marcoand75/AiLocalVoiceServer](https://github.com/marcoand75/AiLocalVoiceServer)
+- **Sito del progetto:** [marcoand75.github.io/AiLocalVoiceServer](https://marcoand75.github.io/AiLocalVoiceServer/)
+- **Release:** [releases/latest](https://github.com/marcoand75/AiLocalVoiceServer/releases/latest)
+- **Licenza:** [MIT License](LICENSE) © 2026 marcoand75
+- **Attribuzioni di terze parti (librerie e modelli):** [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt)
+- **Sicurezza e contributi:** [`SECURITY.md`](SECURITY.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)

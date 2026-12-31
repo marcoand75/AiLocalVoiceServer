@@ -67,6 +67,9 @@ function Add-CommonFiles {
   Copy-Item (Join-Path $root 'API.en.md') (Join-Path $PackageRoot 'API.en.md') -Force
   Copy-Item (Join-Path $root 'LICENSE') (Join-Path $PackageRoot 'LICENSE') -Force
   Copy-Item (Join-Path $root 'SECURITY.md') (Join-Path $PackageRoot 'SECURITY.md') -Force
+  if (Test-Path (Join-Path $root 'THIRD-PARTY-NOTICES.txt')) {
+    Copy-Item (Join-Path $root 'THIRD-PARTY-NOTICES.txt') (Join-Path $PackageRoot 'THIRD-PARTY-NOTICES.txt') -Force
+  }
   if (Test-Path (Join-Path $root 'CHANGELOG.md')) {
     Copy-Item (Join-Path $root 'CHANGELOG.md') (Join-Path $PackageRoot 'CHANGELOG.md') -Force
   }

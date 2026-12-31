@@ -250,6 +250,12 @@ file name gets the `-debug` suffix). Keys never live in the repository (see
 
 The server is local: no data is sent to external services. Models are not redistributed.
 
-## License
+## Author, License & Attributions
 
-MIT — see [`LICENSE`](LICENSE).
+- **Author:** [marcoand75](https://github.com/marcoand75)
+- **Repository:** [marcoand75/AiLocalVoiceServer](https://github.com/marcoand75/AiLocalVoiceServer)
+- **Project site:** [marcoand75.github.io/AiLocalVoiceServer](https://marcoand75.github.io/AiLocalVoiceServer/)
+- **Releases:** [releases/latest](https://github.com/marcoand75/AiLocalVoiceServer/releases/latest)
+- **License:** [MIT License](LICENSE) © 2026 marcoand75
+- **Third-party notices (libraries & models):** [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt)
+- **Security & contributing:** [`SECURITY.md`](SECURITY.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)

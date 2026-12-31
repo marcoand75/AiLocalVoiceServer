@@ -334,6 +334,19 @@ function updateFooterNav() {
 function buildFooter() {
   const nav = document.getElementById('footerNav');
   if (nav) updateFooterNav();
+  const meta = document.querySelector('footer .footer-meta');
+  if (meta && !meta.dataset.enriched) {
+    meta.dataset.enriched = '1';
+    meta.innerHTML = `
+      <span><strong>AiLocalVoiceServer</strong> — © 2026 <a href="https://github.com/marcoand75" target="_blank" rel="noopener noreferrer">marcoand75</a> · <span data-i18n="footer.site">${t('footer.site', 'Sito del progetto')}</span></span>
+      <span>
+        <a class="pill" href="https://github.com/marcoand75/AiLocalVoiceServer/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT</a> ·
+        <a href="https://github.com/marcoand75/AiLocalVoiceServer/blob/main/THIRD-PARTY-NOTICES.txt" target="_blank" rel="noopener noreferrer" data-i18n="footer.notices">${t('footer.notices', 'Attribuzioni')}</a> ·
+        <a href="https://github.com/marcoand75/AiLocalVoiceServer/releases/latest" target="_blank" rel="noopener noreferrer" data-i18n="footer.releases">${t('footer.releases', 'Release')}</a> ·
+        <a href="https://github.com/marcoand75/AiLocalVoiceServer" target="_blank" rel="noopener noreferrer">GitHub</a> ·
+        <span class="muted" data-i18n="footer.built">${t('footer.built', 'Costruito con HTML, CSS e JS. Nessun build.')}</span>
+      </span>`;
+  }
 }
 
 /* ---------- stats ---------- */

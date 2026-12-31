@@ -78,10 +78,10 @@
           </p>
         </article>
         <article class="card">
-          <h3><span class="it">Voci clonate Qwen3-TTS</span><span class="en">Qwen3-TTS cloned voices</span></h3>
+          <h3><span class="it">Voci clonate condivise (Qwen3-TTS &amp; VoxCPM2)</span><span class="en">Shared cloned voices (Qwen3-TTS &amp; VoxCPM2)</span></h3>
           <p class="small muted">
-            <span class="it">Gestione locale autonoma (senza VoiceBox): carica audio e trascrizione ICL, anteprima WAV, modifica, eliminazione e pre-codifica <code>embedding.f32</code> + <code>codes.bin</code>.</span>
-            <span class="en">Autonomous local management (no VoiceBox): upload audio and ICL transcript, WAV preview, edit, delete and <code>embedding.f32</code> + <code>codes.bin</code> pre-encoding.</span>
+            <span class="it">Gestione locale autonoma (senza VoiceBox): pre-codifica <code>embedding.f32</code> + <code>codes.bin</code> per Qwen3-TTS, riutilizzo diretto di <code>reference.wav</code> (cache 16 kHz mono via <code>speaker_ref_b64</code>) per VoxCPM2, import/export <code>.zip</code> PC ↔ Android.</span>
+            <span class="en">Autonomous local manager (no VoiceBox): <code>embedding.f32</code> + <code>codes.bin</code> pre-encoding for Qwen3-TTS, direct <code>reference.wav</code> reuse (16 kHz mono cache via <code>speaker_ref_b64</code>) for VoxCPM2, PC ↔ Android <code>.zip</code> import/export.</span>
           </p>
         </article>
         <article class="card">
@@ -117,7 +117,7 @@
         </div>
         <div class="row">
           <div class="r-label"><span class="it">Sintesi (TTS)</span><span class="en">Synthesis (TTS)</span></div>
-          <div class="r-value">Supertonic · Kokoro · Qwen3-TTS · LFM3</div>
+          <div class="r-value">VoxCPM2 (48 kHz) · Qwen3-TTS · Supertonic · Kokoro · LFM3</div>
         </div>
       </div>
       <div class="note reveal">
@@ -155,10 +155,10 @@
       </div>
       <div class="callout-grid reveal-stagger">
         <article class="card">
-          <h3><span class="it">Per motore</span><span class="en">Per engine</span></h3>
+          <h3><span class="it">6 sottotab chiari</span><span class="en">6 clear sub-tabs</span></h3>
           <p class="small muted">
-            <span class="it">Si sceglie il motore e compare solo il suo pannello: LLM, TTS, STT o i valori predefiniti (voce, lingua, velocità, prompt di sistema).</span>
-            <span class="en">Pick an engine and only its panel shows: LLM, TTS, STT or the defaults (voice, language, speed, system prompt).</span>
+            <span class="it"><code>Riepilogo</code> (card live cliccabili + percorsi), <code>LLM · Chat</code>, <code>STT · Microfono</code>, <code>TTS · Voce</code>, <code>Voci clonate</code> (sempre accessibile con contatore) e <code>Generale &amp; Prompt</code>.</span>
+            <span class="en"><code>Overview</code> (live clickable cards + paths), <code>LLM · Chat</code>, <code>STT · Microphone</code>, <code>TTS · Voice</code>, <code>Cloned Voices</code> (always accessible with live count) and <code>General &amp; Prompts</code>.</span>
           </p>
         </article>
         <article class="card">

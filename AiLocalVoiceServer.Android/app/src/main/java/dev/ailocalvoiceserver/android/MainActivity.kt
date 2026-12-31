@@ -973,6 +973,23 @@ private fun EngineScreen(
         )
 
         EnvironmentCheckCard(triggerKey = loaded to storageGranted)
+
+        Card {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(Lang.s("android.aboutTitle", "Informazioni & Licenze"), fontWeight = FontWeight.SemiBold)
+                Text("AiLocalVoiceServer · Android (100% locale)", style = MaterialTheme.typography.bodySmall)
+                Text("Autore: marcoand75 · Licenza: MIT", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "https://github.com/marcoand75/AiLocalVoiceServer",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    "Moduli di terze parti: llama.cpp (MIT), ONNX Runtime (MIT), Ktor / Jetpack Compose / JmDNS (Apache-2.0). Vedi THIRD-PARTY-NOTICES.txt.",
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+        }
     }
 }
 

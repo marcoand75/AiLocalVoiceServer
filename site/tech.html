@@ -75,7 +75,7 @@ graph LR
     API[HTTP :17500]
     LLM[LLamaSharp / llama-server]
     STT[sherpa-onnx / LFM3]
-    TTS[Supertonic / Kokoro / Qwen / LFM3]
+    TTS[VoxCPM2 48kHz / Qwen3-TTS / Supertonic / Kokoro / LFM3]
     OMNI[LFM3-Omni]
   end
   W -->|HTTP JSON| API
@@ -151,6 +151,8 @@ sequenceDiagram
       </div>
       <div class="prose-grid">
         <div class="prose reveal">
+          <h3><span class="it">Android 100% locale</span><span class="en">100% local Android</span></h3>
+          <p><span class="it">L’app Android include solo i motori realmente eseguibili on-device: <code>LFM3-Omni</code> / GGUF solo testo (JNI <code>llama.cpp</code>) e <code>Qwen3-TTS Base INT4</code> (<code>onnxruntime-android</code> con KV-cache nativa zero-copy e <code>text_embedding.npy</code> in mmap). Nessun failover verso server remoti.</span><span class="en">The Android app ships only genuinely on-device engines: <code>LFM3-Omni</code> / text-only GGUF (JNI <code>llama.cpp</code>) and <code>Qwen3-TTS Base INT4</code> (<code>onnxruntime-android</code> with zero-copy native KV-cache and mmap <code>text_embedding.npy</code>). No remote server failover.</span></p>
           <h3><span class="it">Backend come plugin</span><span class="en">Backends as plugins</span></h3>
           <p><span class="it">llama.cpp è compilato con <code>-DGGML_BACKEND_DL=ON</code>: <code>libggml-cpu.so</code> non è più una dipendenza diretta di <code>libggml.so</code>, ma viene caricato a runtime dalla cartella nativa dell’app. Un backend GPU può essere aggiunto o rimosso senza toccare il codice.</span><span class="en">llama.cpp is built with <code>-DGGML_BACKEND_DL=ON</code>: <code>libggml-cpu.so</code> is no longer a direct dependency of <code>libggml.so</code> but is loaded at runtime from the app native folder. A GPU backend can be added or removed without touching the code.</span></p>
           <h3><span class="it">Contesto adattivo</span><span class="en">Adaptive context</span></h3>
