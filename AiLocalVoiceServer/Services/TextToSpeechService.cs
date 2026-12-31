@@ -680,7 +680,7 @@ public class TextToSpeechService : ITextToSpeechService
             else
             {
                 _logger.LogError(
-                    "Qwen3-TTS was selected but no model could be loaded (ModelDir={Dir}, mode={Mode}); set Models:Tts:Qwen:AutoDownload=true to download the models, or switch the TTS engine back to Supertonic",
+                    "Qwen3-TTS was selected but no model could be loaded (ModelDir={Dir}, mode={Mode}); set Models:Tts:Qwen:AutoDownload=true to download the models, or switch the TTS engine to Supertonic or VoxCPM2",
                     presetDir, mode);
             }
         }
@@ -751,10 +751,13 @@ public class TextToSpeechService : ITextToSpeechService
         }
     }
 
-    private async Task<byte[]> SynthesizeVoxCpm2(string text, string? voice, string? language, float speed, CancellationToken ct)
+    private async Task<byte[]> SynthesizeVoxCpm2(string text, string? voice, string? language, float speed, CancellationToken ct, int? flowStepsOverride = null, float? cfgScaleOverride = null)
     {
         if (string.IsNullOrEmpty(_voxModel) || string.IsNullOrEmpty(_voxMmproj) || string.IsNullOrEmpty(_voxLlamaDir))
             throw new ModelNotLoadedException("VoxCPM2 is not configured (missing model files under tts/voxcpm2).");
+
+        var effSteps = flowStepsOverride.HasValue ? Math.Clamp(flowStepsOverride.Value, 2, 32) : _voxFlowSteps;
+        var effCfg = cfgScaleOverride.HasValue ? Math.Clamp(cfgScaleOverride.Value, 0.5f, 10.0f) : _voxCfgScale;
 
         var requested = string.IsNullOrWhiteSpace(voice) || voice.Equals("default", StringComparison.OrdinalIgnoreCase)
             ? _voxVoice : voice!.Trim();
@@ -804,7 +807,7 @@ public class TextToSpeechService : ITextToSpeechService
                         // Fast path: reuse running llama-server via speaker_ref_b64 (cached 16 kHz mono WAV).
                         // Avoids spawning a second ~5 GB llama-tts.exe process and reloading 3.4 GB per chunk.
                         wav = await _voxCpm2.SynthesizeViaServerAsync(
-                            chunk, _voxFlowSteps, _voxCfgScale, _voxTemp, seed, ct, cloneWavPath);
+                            chunk, effSteps, effCfg, _voxTemp, seed, ct, cloneWavPath);
                     }
                     catch (InvalidOperationException ex) when (
                         ex.Message.Contains("speaker_ref", StringComparison.OrdinalIgnoreCase)
@@ -819,7 +822,7 @@ public class TextToSpeechService : ITextToSpeechService
                 else
                 {
                     wav = await _voxCpm2.SynthesizeViaServerAsync(
-                        prompt, _voxFlowSteps, _voxCfgScale, _voxTemp, seed, ct);
+                        prompt, effSteps, effCfg, _voxTemp, seed, ct);
                 }
                 best = wav;
                 if (!VoxCpm2Engine.IsLoopSuspected(wav, chunk)) break;
@@ -1839,7 +1842,10 @@ public class TextToSpeechService : ITextToSpeechService
     public async Task<byte[]> SynthesizeAsync(string text, string? voice = null, string? language = null, float speed = 1.0f, CancellationToken ct = default)
         => await SynthesizeToWavAsync(text, voice, language, speed, ct);
 
-    public async Task<byte[]> SynthesizeToWavAsync(string text, string? voice = null, string? language = null, float speed = 1.0f, CancellationToken ct = default)
+    public Task<byte[]> SynthesizeToWavAsync(string text, string? voice = null, string? language = null, float speed = 1.0f, CancellationToken ct = default)
+        => SynthesizeToWavAsync(text, voice, language, speed, null, null, ct);
+
+    public async Task<byte[]> SynthesizeToWavAsync(string text, string? voice, string? language, float speed, int? flowSteps, float? cfgScale, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(text))
             throw new InvalidOperationException("TTS input text must not be empty.");
@@ -1860,7 +1866,7 @@ public class TextToSpeechService : ITextToSpeechService
 
         // VoxCPM2 speaks natively at 48 kHz (Voice Design + shared cloned voices via QwenVoiceStore).
         if (_isVoxCpm2)
-            return await SynthesizeVoxCpm2(text, voice, language, speed, ct);
+            return await SynthesizeVoxCpm2(text, voice, language, speed, ct, flowSteps, cfgScale);
 
         // LFM3-Omni speaks with the chat server (POST /tts): one model for chat, recognition
         // and synthesis. The voice and the language are the ones of the request.

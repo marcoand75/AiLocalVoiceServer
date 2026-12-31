@@ -132,7 +132,9 @@ public static class OpenAiEndpoints
             byte[] wav;
             try
             {
-                wav = await tts.SynthesizeToWavAsync(req.Input, voice, language, speed, ct);
+                wav = tts is TextToSpeechService impl && (req.FlowSteps.HasValue || req.CfgScale.HasValue)
+                    ? await impl.SynthesizeToWavAsync(req.Input, voice, language, speed, req.FlowSteps, req.CfgScale, ct)
+                    : await tts.SynthesizeToWavAsync(req.Input, voice, language, speed, ct);
                 if (!string.IsNullOrWhiteSpace(req.Effect) && VoiceEffects.Normalize(req.Effect) != "none")
                 {
                     var tmp = Path.Combine(Path.GetTempPath(), $"ailocal-fxin-{Guid.NewGuid():N}.wav");

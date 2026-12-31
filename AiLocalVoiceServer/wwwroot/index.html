@@ -841,7 +841,10 @@
     font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
     background: var(--surface-alt); color: var(--muted);
   }
-  .tab-pill.active .stab-count { background: var(--accent-soft, rgba(79,70,229,.12)); color: var(--accent); }
+  .tab-pill.active .stab-count { background: var(--accent-soft); color: var(--accent); }
+  .tab-pill:focus-visible, .engine-summary-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .copyable-cmd { cursor: pointer; position: relative; transition: border-color .14s ease, background .14s ease; }
+  .copyable-cmd:hover { border-color: var(--accent); background: var(--surface-hover); }
   .settings-summary-grid {
     display: grid; gap: 12px; margin-bottom: 14px;
     grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
@@ -1201,12 +1204,12 @@
         </div>
 
         <div class="tabs settings-tabs" id="settingsTabs" role="tablist" aria-label="Sezioni impostazioni">
-          <button type="button" class="tab-pill active" data-stab="overview" role="tab" aria-selected="true"><span class="ico" data-icon="home"></span><span>Riepilogo</span></button>
-          <button type="button" class="tab-pill" data-stab="llm" role="tab" aria-selected="false"><span class="ico" data-icon="cpu"></span><span>LLM · Chat</span></button>
-          <button type="button" class="tab-pill" data-stab="stt" role="tab" aria-selected="false"><span class="ico" data-icon="mic"></span><span>STT · Microfono</span></button>
-          <button type="button" class="tab-pill" data-stab="tts" role="tab" aria-selected="false"><span class="ico" data-icon="speaker"></span><span>TTS · Voce</span></button>
-          <button type="button" class="tab-pill" data-stab="voices" role="tab" aria-selected="false"><span class="ico" data-icon="robot"></span><span>Voci clonate</span><span class="stab-count" id="qvTabCount">0</span></button>
-          <button type="button" class="tab-pill" data-stab="general" role="tab" aria-selected="false"><span class="ico" data-icon="chat"></span><span>Generale &amp; Prompt</span></button>
+          <button type="button" class="tab-pill active" data-stab="overview" role="tab" aria-selected="true"><span class="ico" data-icon="home"></span><span data-i18n="settings.tab.overview">Riepilogo</span></button>
+          <button type="button" class="tab-pill" data-stab="llm" role="tab" aria-selected="false"><span class="ico" data-icon="cpu"></span><span data-i18n="settings.tab.llm">LLM · Chat</span></button>
+          <button type="button" class="tab-pill" data-stab="stt" role="tab" aria-selected="false"><span class="ico" data-icon="mic"></span><span data-i18n="settings.tab.stt">STT · Microfono</span></button>
+          <button type="button" class="tab-pill" data-stab="tts" role="tab" aria-selected="false"><span class="ico" data-icon="speaker"></span><span data-i18n="settings.tab.tts">TTS · Voce</span></button>
+          <button type="button" class="tab-pill" data-stab="voices" role="tab" aria-selected="false"><span class="ico" data-icon="robot"></span><span data-i18n="settings.tab.voices">Voci clonate</span><span class="stab-count" id="qvTabCount">0</span></button>
+          <button type="button" class="tab-pill" data-stab="general" role="tab" aria-selected="false"><span class="ico" data-icon="chat"></span><span data-i18n="settings.tab.general">Generale &amp; Prompt</span></button>
         </div>
 
         <!-- ======================= TAB: RIEPILOGO ======================= -->
@@ -1606,7 +1609,7 @@
               </div>
             </div>
             <div style="margin-top:10px;">
-              <button type="button" class="btn sm secondary" data-goto-stab="voices">Gestisci voci clonate condivise →</button>
+              <button type="button" class="btn sm secondary" data-goto-stab="voices" data-i18n="settings.manageSharedVoices">Gestisci voci clonate condivise →</button>
             </div>
             <details class="advanced">
               <summary data-i18n="settings.advanced">Opzioni avanzate</summary>
@@ -1714,8 +1717,8 @@
               </div>
             </div>
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px;">
-              <p class="hint" style="margin:0;flex:1;min-width:220px;">Output nativo <strong>48 kHz</strong> con chunking italiano, crossfade 15 ms, guardia anti-loop e transcodifica <code>response_format: "opus"</code> per Android. Le voci clonate sono condivise con Qwen3-TTS (cache automatica 16 kHz mono, nessuna trascrizione richiesta).</p>
-              <button type="button" class="btn sm secondary" data-goto-stab="voices">Gestisci voci clonate condivise →</button>
+              <p class="hint" style="margin:0;flex:1;min-width:220px;" data-i18n="settings.vox.hint" data-i18n-html>Output nativo <strong>48 kHz</strong> con chunking italiano, crossfade 15 ms, guardia anti-loop e transcodifica <code>response_format: "opus"</code> per client web/remoti. Le voci clonate sono condivise con Qwen3-TTS (cache automatica 16 kHz mono, nessuna trascrizione richiesta).</p>
+              <button type="button" class="btn sm secondary" data-goto-stab="voices" data-i18n="settings.manageSharedVoices">Gestisci voci clonate condivise →</button>
             </div>
             <details class="advanced">
               <summary data-i18n="settings.advanced">Opzioni avanzate</summary>
@@ -1761,12 +1764,12 @@
         <div class="stab-pane" data-stab-pane="voices" hidden>
           <div class="compat-strip">
             <div class="compat-pill">
-              <strong>Qwen3-TTS (ONNX locale)</strong>
-              <span class="hint">Usa <code>embedding.f32</code> + <code>codes.bin</code> pre-codificati (più il testo di riferimento per ICL ad alta fedeltà).</span>
+              <strong data-i18n="settings.compat.qwenTitle">Qwen3-TTS (ONNX locale)</strong>
+              <span class="hint" data-i18n="settings.compat.qwenDesc" data-i18n-html>Usa <code>embedding.f32</code> + <code>codes.bin</code> pre-codificati (più il testo di riferimento per ICL ad alta fedeltà).</span>
             </div>
             <div class="compat-pill">
-              <strong>VoxCPM2 (48 kHz · sidecar)</strong>
-              <span class="hint">Riutilizza lo stesso <code>reference.wav</code> ricampionato e in cache a <strong>16 kHz mono</strong> (nessuna trascrizione richiesta, zero processi extra).</span>
+              <strong data-i18n="settings.compat.voxTitle">VoxCPM2 (48 kHz · sidecar)</strong>
+              <span class="hint" data-i18n="settings.compat.voxDesc" data-i18n-html>Riutilizza lo stesso <code>reference.wav</code> ricampionato e in cache a <strong>16 kHz mono</strong> (nessuna trascrizione richiesta, zero processi extra).</span>
             </div>
           </div>
 
@@ -1832,7 +1835,7 @@
               <div class="actions" style="margin-top:10px;">
                 <button type="submit" class="btn sm" id="qvSave" data-i18n="qwenVoices.createBtn">Crea e pre-codifica</button>
                 <button type="button" class="btn sm secondary" id="qvCancel" hidden data-i18n="qwenVoices.cancelEdit">Annulla modifica</button>
-                <span class="hint" id="qvMsg"></span>
+                <span class="hint" id="qvMsg" aria-live="polite"></span>
               </div>
             </form>
           </div>
@@ -1912,7 +1915,7 @@
               </div>
               <div class="field">
                 <label data-i18n="prompts.apiExample">Esempio chiamata API</label>
-                <div class="log" id="promptApiExample" style="min-height:0;padding:8px 11px;"></div>
+                <div class="log copyable-cmd" id="promptApiExample" title="Click per copiare" style="min-height:0;padding:8px 11px;"></div>
               </div>
             </div>
           </div>
@@ -1952,7 +1955,7 @@
 
         <div class="save-bar" id="settingsSaveBar" hidden>
           <span class="ico" data-icon="warning" style="color:var(--accent)"></span>
-          <span class="grow" id="settingsMsg"></span>
+          <span class="grow" id="settingsMsg" aria-live="polite"></span>
           <button class="btn ghost sm" id="settingsDiscard" data-i18n="settings.discard">Scarta le modifiche</button>
           <button class="btn sm" id="settingsSave" data-i18n="settings.save">Salva le impostazioni</button>
         </div>
@@ -4496,6 +4499,15 @@ function bindStaticEvents() {
     });
   });
 
+  // 1-click copy for API snippet boxes
+  document.querySelectorAll(".copyable-cmd").forEach(box => {
+    box.addEventListener("click", async () => {
+      const text = (box.textContent || "").trim();
+      if (!text) return;
+      try { await navigator.clipboard.writeText(text); toast(t("toast.copied")); } catch { /* clipboard unavailable */ }
+    });
+  });
+
   // Settings sub-tabs (Riepilogo / LLM / STT / TTS / Voci clonate / Generale & Prompt)
   document.querySelectorAll("#settingsTabs .tab-pill").forEach(tab => {
     tab.addEventListener("click", () => selectSettingsTab(tab.dataset.stab));
@@ -4544,36 +4556,37 @@ function renderSettingsSummary() {
   const ttsEng = state.ttsEngine || ttsEngineFromProvider(eng.ttsProvider);
   const clonedCount = (state.qwenVoicesData?.customVoices || []).length;
 
-  const startupLabel = v => v === "auto" ? "Auto" : (v === "disabled" ? "Disabilitato" : "Manuale");
+  const startupLabel = v => v === "auto" ? t("settings.summary.auto") : (v === "disabled" ? t("settings.summary.disabled") : t("settings.summary.manual"));
   const modePill = v => v === "auto" ? "ok" : (v === "disabled" ? "err" : "warn");
   const hwLabel = (hw.device || "cpu").toUpperCase();
 
-  const llmTitle = isOmni ? "LFM3-Omni (unificato)" : "LLM · GGUF";
+  const llmTitle = isOmni ? t("settings.summary.omniUnified") : "LLM · GGUF";
   const llmMeta = isOmni
-    ? `Chat + STT + TTS in un solo processo · voce ${esc(eng.omni?.voice || "male")}`
-    : `${esc(eng.llm?.fileName || "Nessun modello")} · ctx ${eng.llm?.contextSize || 4096}`;
+    ? t("settings.summary.omniChatMeta", { voice: esc(eng.omni?.voice || "male") })
+    : `${esc(eng.llm?.fileName || t("settings.summary.noModel"))} · ctx ${eng.llm?.contextSize || 4096}`;
 
-  const sttTitle = isOmni ? "Servito da LFM3-Omni" : (sttEng === "lfm3" ? "LFM3-Audio STT" : "Parakeet Ultra");
+  const sttTitle = isOmni ? t("settings.summary.omniServed") : (sttEng === "lfm3" ? "LFM3-Audio STT" : "Parakeet Ultra");
   const sttMeta = isOmni
-    ? "Usa il server unificato /v1/audio/transcriptions"
-    : (sttEng === "lfm3" ? `GGUF · ${eng.sttLfm3?.threads ?? 4} thread · ${eng.sttLfm3?.nGpuLayers ? "GPU" : "CPU"}` : `sherpa-onnx · ${hwLabel} · lingua ${esc(state.settings?.defaults?.sttLanguage || "auto")}`);
+    ? t("settings.summary.omniSttMeta")
+    : (sttEng === "lfm3" ? `GGUF · ${eng.sttLfm3?.threads ?? 4} thread · ${eng.sttLfm3?.nGpuLayers ? "GPU" : "CPU"}` : `sherpa-onnx · ${hwLabel} · ${esc(state.settings?.defaults?.sttLanguage || "auto")}`);
 
   const ttsNames = { voxcpm2: "VoxCPM2 (48 kHz)", qwen: "Qwen3-TTS", lfm3: "LFM3-Audio", supertonic: "Supertonic" };
-  const ttsTitle = isOmni ? "Servito da LFM3-Omni" : (ttsNames[ttsEng] || ttsEng);
+  const ttsTitle = isOmni ? t("settings.summary.omniServed") : (ttsNames[ttsEng] || ttsEng);
+  const clonedLabel = t("settings.summary.clonedCount", { count: clonedCount });
   const ttsMeta = isOmni
-    ? "Usa il server unificato /tts"
+    ? t("settings.summary.omniTtsMeta")
     : ttsEng === "voxcpm2"
-      ? `Voice Design + ${clonedCount} voci clonate · steps ${eng.voxCpm2?.flowSteps ?? 10}`
+      ? `Voice Design + ${clonedLabel} · steps ${eng.voxCpm2?.flowSteps ?? 10}`
       : ttsEng === "qwen"
-        ? `Modalità ${esc(eng.qwen?.mode || "both")} · ${clonedCount} voci clonate`
+        ? `${esc(eng.qwen?.mode || "both")} · ${clonedLabel}`
         : ttsEng === "lfm3"
-          ? `GGUF · voce ${esc(eng.lfm3?.voice || "female")}`
+          ? `GGUF · ${esc(eng.lfm3?.voice || "female")}`
           : `sherpa-onnx · ${hwLabel}`;
 
   const cards = [
-    { tab: "llm", icon: "cpu", label: "LLM · Chat", startup: svcs.llm || "manual", name: llmTitle, meta: llmMeta, cta: "Configura LLM →" },
-    { tab: "stt", icon: "mic", label: "STT · Microfono", startup: svcs.stt || "manual", name: sttTitle, meta: sttMeta, cta: "Configura STT →" },
-    { tab: "tts", icon: "speaker", label: "TTS · Voce", startup: svcs.tts || "auto", name: ttsTitle, meta: ttsMeta, cta: "Configura TTS →" },
+    { tab: "llm", icon: "cpu", label: t("settings.tab.llm"), startup: svcs.llm || "manual", name: llmTitle, meta: llmMeta, cta: t("settings.summary.configureLlm") },
+    { tab: "stt", icon: "mic", label: t("settings.tab.stt"), startup: svcs.stt || "manual", name: sttTitle, meta: sttMeta, cta: t("settings.summary.configureStt") },
+    { tab: "tts", icon: "speaker", label: t("settings.tab.tts"), startup: svcs.tts || "auto", name: ttsTitle, meta: ttsMeta, cta: t("settings.summary.configureTts") },
   ];
 
   grid.innerHTML = cards.map(c => `
@@ -4617,6 +4630,7 @@ renderConsole();
     langSelect.value = I18N.lang;
     langSelect.addEventListener("change", async () => {
       await I18N.load(langSelect.value);
+      renderSettingsSummary();
       // Persist UI language quietly without discarding unsaved settings edits.
       try {
         await api("/api/settings", jsonRequest("PUT", { ui: { language: langSelect.value } }));

@@ -40,6 +40,7 @@ public sealed class VoxCpm2Engine : IDisposable
 
     private readonly ILogger _logger;
     private readonly object _lock = new();
+    private readonly SemaphoreSlim _inferLock = new(1, 1);
     private Process? _serverProc;
     private string _baseUrl = string.Empty;
     private string _loadedModel = string.Empty;
@@ -263,30 +264,38 @@ public sealed class VoxCpm2Engine : IDisposable
         CancellationToken ct,
         string? speakerWavPath = null)
     {
-        await EnsureHealthyAsync(ct);
-        var url = BaseUrl;
-        if (string.IsNullOrEmpty(url))
-            throw new ModelNotLoadedException("VoxCPM2 sidecar is not running.");
-
-        var body = new Dictionary<string, object?>
+        await _inferLock.WaitAsync(ct);
+        try
         {
-            ["input"] = promptText,
-            ["flow_steps"] = Math.Clamp(flowSteps, 2, 32),
-            ["cfg_scale"] = Math.Clamp(cfgScale, 0.5f, 10.0f),
-            ["temperature"] = Math.Clamp(temperature, 0.0f, 2.0f),
-        };
-        if (seed.HasValue) body["seed"] = seed.Value;
-        if (!string.IsNullOrWhiteSpace(speakerWavPath))
-            body["speaker_ref_b64"] = GetOrBuildSpeakerRefB64(speakerWavPath);
+            await EnsureHealthyAsync(ct);
+            var url = BaseUrl;
+            if (string.IsNullOrEmpty(url))
+                throw new ModelNotLoadedException("VoxCPM2 sidecar is not running.");
 
-        using var req = new HttpRequestMessage(HttpMethod.Post, $"{url}/tts") { Content = JsonContent.Create(body) };
-        using var resp = await Http.SendAsync(req, ct);
-        if (!resp.IsSuccessStatusCode)
-        {
-            var err = await resp.Content.ReadAsStringAsync(ct);
-            throw new InvalidOperationException($"VoxCPM2 /tts error {(int)resp.StatusCode}: {err}");
+            var body = new Dictionary<string, object?>
+            {
+                ["input"] = promptText,
+                ["flow_steps"] = Math.Clamp(flowSteps, 2, 32),
+                ["cfg_scale"] = Math.Clamp(cfgScale, 0.5f, 10.0f),
+                ["temperature"] = Math.Clamp(temperature, 0.0f, 2.0f),
+            };
+            if (seed.HasValue) body["seed"] = seed.Value;
+            if (!string.IsNullOrWhiteSpace(speakerWavPath))
+                body["speaker_ref_b64"] = GetOrBuildSpeakerRefB64(speakerWavPath);
+
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"{url}/tts") { Content = JsonContent.Create(body) };
+            using var resp = await Http.SendAsync(req, ct);
+            if (!resp.IsSuccessStatusCode)
+            {
+                var err = await resp.Content.ReadAsStringAsync(ct);
+                throw new InvalidOperationException($"VoxCPM2 /tts error {(int)resp.StatusCode}: {err}");
+            }
+            return await resp.Content.ReadAsByteArrayAsync(ct);
         }
-        return await resp.Content.ReadAsByteArrayAsync(ct);
+        finally
+        {
+            _inferLock.Release();
+        }
     }
 
     /// <summary>
@@ -617,5 +626,9 @@ public sealed class VoxCpm2Engine : IDisposable
         return null;
     }
 
-    public void Dispose() => Stop();
+    public void Dispose()
+    {
+        Stop();
+        _inferLock.Dispose();
+    }
 }

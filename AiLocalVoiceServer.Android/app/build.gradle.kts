@@ -42,8 +42,8 @@ android {
         applicationId = "dev.ailocalvoiceserver.android"
         minSdk = 26
         targetSdk = 35
-    versionCode = 7
-    versionName = "1.3.3"
+    versionCode = 8
+    versionName = "1.3.4"
 
         // LFM3-Omni is a 2B Q4 model: only 64-bit ARM is worth supporting.
         ndk { abiFilters += "arm64-v8a" }

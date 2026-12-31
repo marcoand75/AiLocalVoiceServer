@@ -3,6 +3,17 @@
 Tutte le modifiche principali del progetto seguono **SemVer** (`MAJOR.MINOR.PATCH`).
 Le note di rilascio complete bilingue si trovano in [`docs/RELEASE_NOTES/`](docs/RELEASE_NOTES/).
 
+## [1.3.4] - 2026-12-31
+
+### Migliorato
+- **Dashboard PC — parità i18n 100% IT/EN (475 / 475 chiavi)**: localizzati tutti i 6 sottotab Impostazioni, le 3 card riepilogo live (`renderSettingsSummary()` con aggiornamento istantaneo al cambio lingua), la strip di compatibilità `Qwen3-TTS`/`VoxCPM2`, i pulsanti rapidi e la nota `VoxCPM2` (rimosso riferimento obsoleto a client Android).
+- **Dashboard PC — UX e accessibilità**: rimosso fallback colore hardcoded su `.stab-count` (ora `var(--accent-soft)`), aggiunti anelli `:focus-visible`, `aria-live="polite"` su `#settingsMsg`/`#qvMsg` e **copia con 1 click** sui box comando API (`.copyable-cmd` + toast).
+
+### Corretto
+- **Thread-safety `VoxCPM2` (`VoxCpm2Engine.cs`)**: aggiunto `SemaphoreSlim(1, 1)` attorno a `EnsureHealthyAsync` e alle richieste `/tts` per serializzare l'accesso al sidecar single-slot (`-np 1`) ed evitare race condition o doppi riavvii sotto richieste concorrenti.
+- **Override API `flow_steps` e `cfg_scale` (`TextToSpeechService.cs`, `OpenAiEndpoints.cs`)**: `POST /v1/audio/speech` applica ora realmente i parametri per-richiesta su `VoxCPM2` (mantenendo invariata l'interfaccia pubblica `ITextToSpeechService`).
+- Rigenerato `site/assets/stats.js` per `v1.3.4`.
+
 ## [1.3.3] - 2026-12-31
 
 ### Aggiunto
