@@ -104,7 +104,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.0")
 
     // The same HTTP API as the Windows server, on the phone.
-    implementation("io.ktor:ktor-server-core:3.1.3")
+    implementation("io.ktor:ktor-server-core:3.6.3")
     implementation("io.ktor:ktor-server-cio:3.1.3")
     implementation("io.ktor:ktor-server-content-negotiation:3.1.3")
     implementation("io.ktor:ktor-server-cors:3.1.3")
